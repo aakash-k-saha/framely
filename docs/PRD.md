@@ -3,14 +3,15 @@
 Status: Approved to proceed. Open questions in section 9 are treated as confirmed.
 
 ## 1. Overview
-Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for creating Instagram posts, images and stories. There is no login and no network. All data and the AI model live on the device, and the app ships as a single package. Users edit on a canvas by touch, or by chatting with an on-device LLM, e.g. "move the second photo to the left", "delete the last frame", "write a caption for a beach trip".
+Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for creating Instagram posts, images and stories. There is no login and no network. All data and the AI model live on the device, and the app ships as a single package. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands the user's photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
 
 ## 2. Goals
 1. Create Instagram posts, images and stories.
 2. Provide a canvas with built-in templates and a blank canvas.
 3. Let users upload photos, then drag, drop, rearrange, resize, rotate and delete frames, and swap a frame's photo.
 4. Let users make these edits by chatting with a local LLM.
-5. Work 100% offline, with all data stored on the device.
+5. Let the model understand the photos, so users can refer to them by what they show and get photo-aware captions.
+6. Work 100% offline, with all data stored on the device.
 
 ## 3. Non-goals (v1)
 - Login, cloud sync, analytics or any network call.
@@ -18,7 +19,6 @@ Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for cre
 - Image generation or AI photo edits (background removal, filters via AI).
 - Android.
 - Direct posting to Instagram (users export or use the share sheet).
-- Photo understanding by the LLM (text-only model).
 
 ## 4. Target device and users
 - iPhone 14 Plus (A15 chip, 6 GB RAM, 6.7" screen), portrait only.
@@ -58,21 +58,30 @@ Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for cre
   - Swap or reorder frames
   - Apply a template or change layout (e.g. "make it a 3-photo grid")
   - Add or edit text
-  - Write a caption (from the user's description) and suggest hashtags
-- The LLM does not edit pixels. It converts the request into structured commands (see section 6).
+  - Write a caption and suggest hashtags, based on what the photos show plus any description the user gives
+  - Refer to photos by their content (e.g. "swap the sunset and the group photo", "make the dog photo bigger")
+  - Describe or suggest (e.g. "which photo should be the cover?", "arrange these by colour")
+- The model reads photos but does not edit pixels. It converts the request into structured commands (see section 6).
 - Every chat edit can be undone.
 - If a request is not understood, the assistant says so and suggests an example.
 
-### 5.6 Projects and storage
+### 5.6 Photo understanding
+- When a photo is added, the model analyses it once in the background and stores a short description, tags (people, place, objects, mood) and dominant colours with the project.
+- These descriptions go into the canvas snapshot, so normal chat edits stay fast and do not re-read the images.
+- For captions and "look at the photos" requests, the model reads the images again directly.
+- A frame shows a small spinner until its photo is analysed; chat still works meanwhile, using frame numbers.
+- All analysis runs on the device; images and descriptions never leave it.
+
+### 5.7 Projects and storage
 - Auto-save designs locally; a "My Designs" screen to open, duplicate and delete.
 - Nothing leaves the device.
 
-### 5.7 Export
+### 5.8 Export
 - Export PNG or JPG at full resolution (1080 px wide) to the Photos library.
 - iOS share sheet.
 
 ## 6. Chat-to-canvas design
-1. The app sends the LLM a compact JSON snapshot of the canvas (frame ids, position, size, rotation, order, text) and the user's message.
+1. The app sends the model a compact JSON snapshot of the canvas (frame ids, position, size, rotation, order, text, and each photo's stored description and tags) and the user's message. Images are attached only for caption and describe requests.
 2. The LLM replies with a list of commands from a fixed set, e.g. `move`, `resize`, `rotate`, `delete`, `swap`, `reorder`, `apply_template`, `add_text`, `set_caption`.
 3. The app validates the commands against a schema, rejects unknown or out-of-range ones, applies them, and records them as one undo step.
 4. Caption requests return plain text that the user can edit, copy or insert as a text box.
@@ -82,7 +91,7 @@ Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for cre
 |---|---|
 | App | React Native + TypeScript |
 | Canvas and gestures | `react-native-skia`, Gesture Handler, Reanimated |
-| On-device LLM | 1-3B model, 4-bit quantized (Qwen2.5 / Llama 3.2 class) via `llama.rn` (llama.cpp), bundled in the app (~1-2 GB) |
+| On-device model | One small vision-language model, 4-bit quantized GGUF (Qwen3-VL 2B class; SmolVLM2 2.2B or SmolVLM 500M as fallbacks), plus its vision projector (mmproj), via `llama.rn` multimodal support (`initMultimodal`). The same model handles text commands and images. Bundled in the app (~1.5-2 GB total). |
 | Logic layer ("backend") | TypeScript module inside the app: project model, command executor, LLM wrapper. Python is not used (see section 9, Q1). |
 | Storage | SQLite or MMKV for project JSON; images in the app file sandbox |
 | Export | Skia offscreen render, saved to Photos |
@@ -90,11 +99,16 @@ Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for cre
 
 Notes:
 - Model size is chosen to fit the iPhone 14 Plus memory budget and keep replies to a few seconds.
+- Peak memory with the vision projector loaded is roughly 2.5-3.5 GB. The app uses Apple's Increased Memory Limit and Extended Virtual Addressing entitlements, loads the projector only while analysing photos or writing captions, and releases it afterwards.
+- Images are downscaled before analysis to keep vision encoding to a few seconds per photo.
+- Photo analysis is queued in the background and limited to one photo at a time.
 - Constrained decoding (JSON grammar) is used so the model returns valid commands.
 
 ## 8. Success criteria
 - Works fully in airplane mode; no network permission or calls.
 - A simple chat edit (move, delete, resize, swap) completes in under ~5 s.
+- Analysing one photo takes under ~10 s in the background; a photo-aware caption for up to 4 photos takes under ~20 s.
+- At least 90% of content references ("the beach photo") pick the right frame in testing.
 - At least 90% of simple commands are understood in testing.
 - Exports are 1080 px wide and match the on-screen canvas.
 - Installed size under ~2.5 GB; no crashes from memory pressure on iPhone 14 Plus.
@@ -104,7 +118,7 @@ Notes:
 |---|---|---|
 | 1 | Python backend? On-device LLMs on iOS run through native code, and embedding Python adds size, complexity and App Store risk. | Replace with a TypeScript logic layer inside the app. |
 | 2 | Are Post, Square and Story enough formats? | Yes. |
-| 3 | Is text-only caption generation (no photo understanding) fine? | Yes. |
+| 3 | Should the model understand photos? | Yes, in v1: a small on-device vision-language model (section 5.6). |
 | 4 | Is a ~1-2 GB app download acceptable? | Yes. |
 | 5 | iOS builds need a Mac/Xcode or EAS Build. | Code written here, built and tested on a Mac or EAS. |
 
@@ -112,8 +126,8 @@ Notes:
 1. Project setup and canvas with frames (move, resize, rotate, delete, replace photo).
 2. Templates, text, undo/redo, auto-save, My Designs.
 3. Export to Photos and share.
-4. On-device LLM integration and command executor.
-5. Chat UI, caption writing, polish and testing on iPhone 14 Plus.
+4. On-device model integration, command executor and background photo analysis.
+5. Chat UI, photo-aware captions and content references, polish and testing on iPhone 14 Plus.
 
 ## 11. Future (post v1)
-Vision model for photo-aware captions, more templates and fonts, stickers, filters, Android, optional cloud backup.
+More templates and fonts, stickers, filters, Android, optional cloud backup.
