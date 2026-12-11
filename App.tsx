@@ -3,10 +3,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
 import { createEditor, FORMAT_IDS, FORMATS, useEditor, type Photo } from './src/core';
 import { CanvasView } from './src/ui/CanvasView';
 import { Chat } from './src/ui/Chat';
+import { useInsets } from './src/ui/insets';
 import { nextSamplePhoto } from './src/ui/samples';
 
 function Btn({ label, onPress, disabled, active }: { label: string; onPress: () => void; disabled?: boolean; active?: boolean }) {
@@ -24,6 +26,15 @@ function Btn({ label, onPress, disabled, active }: { label: string; onPress: () 
 }
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <Editor />
+    </SafeAreaProvider>
+  );
+}
+
+function Editor() {
+  const insets = useInsets();
   const editor = useMemo(() => createEditor(), []);
   const ai = useMemo(() => createAiService(), []);
   const project = useEditor(editor, (st) => st.history.present);
@@ -48,7 +59,7 @@ export default function App() {
   };
 
   return (
-    <GestureHandlerRootView style={s.root}>
+    <GestureHandlerRootView style={[s.root, { paddingTop: insets.top + 8 }]}>
       <StatusBar style="dark" />
       <View style={s.header}>
         <Text style={s.title}>Framely</Text>
@@ -70,13 +81,13 @@ export default function App() {
         <Btn label="Sample photo" onPress={() => addPhoto(nextSamplePhoto())} />
         <Btn label="Delete" disabled={!selectedId} onPress={() => selectedId && editor.run([{ type: 'delete', id: selectedId }])} />
       </View>
-      <Chat editor={editor} ai={ai} />
+      <Chat editor={editor} ai={ai} bottomInset={insets.bottom} />
     </GestureHandlerRootView>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f6f4fb', paddingTop: 44 },
+  root: { flex: 1, backgroundColor: '#f6f4fb' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
   title: { fontSize: 24, fontWeight: '800', color: '#1d1833', letterSpacing: -0.5 },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

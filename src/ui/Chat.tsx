@@ -7,7 +7,7 @@ interface Msg {
   text: string;
 }
 
-export function Chat({ editor, ai }: { editor: Editor; ai: AiService }) {
+export function Chat({ editor, ai, bottomInset = 0 }: { editor: Editor; ai: AiService; bottomInset?: number }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<Msg[]>([
@@ -31,7 +31,7 @@ export function Chat({ editor, ai }: { editor: Editor; ai: AiService }) {
   };
 
   return (
-    <View style={s.wrap}>
+    <View style={[s.wrap, { paddingBottom: 6 + bottomInset }]}>
       <View style={s.log}>
         {log.slice(-2).map((m, i) => (
           <Text key={i} style={[s.msg, m.from === 'you' ? s.you : s.ai]} numberOfLines={3}>

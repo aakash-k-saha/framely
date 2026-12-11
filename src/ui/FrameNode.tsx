@@ -33,16 +33,20 @@ export function FrameNode({ frame, selected, scale }: { frame: Frame; selected: 
       </Group>
       {selected && (
         <>
-          <Rect x={-w / 2} y={-h / 2} width={w} height={h} color="#6c4cf5" style="stroke" strokeWidth={stroke * 2} />
+          <Rect x={-w / 2} y={-h / 2} width={w} height={h} color="#6c4cf5" style="stroke" strokeWidth={stroke * 1.5} />
           {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => (
-            <Rect
-              key={`${sx}${sy}`}
-              x={(sx * w) / 2 - 7 / scale}
-              y={(sy * h) / 2 - 7 / scale}
-              width={14 / scale}
-              height={14 / scale}
-              color="#ffffff"
-            />
+            <Group key={`${sx}${sy}`}>
+              <Rect x={(sx * w) / 2 - 7 / scale} y={(sy * h) / 2 - 7 / scale} width={14 / scale} height={14 / scale} color="#ffffff" />
+              <Rect
+                x={(sx * w) / 2 - 7 / scale}
+                y={(sy * h) / 2 - 7 / scale}
+                width={14 / scale}
+                height={14 / scale}
+                color="#6c4cf5"
+                style="stroke"
+                strokeWidth={stroke}
+              />
+            </Group>
           ))}
         </>
       )}
