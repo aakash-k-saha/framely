@@ -26,6 +26,12 @@ function findFrames(text: string, s: CanvasSnapshot): Snap[] {
     const f = s.frames[toIndex(m[1] ?? m[2], s.frames.length) - 1];
     if (f && !out.includes(f)) out.push(f);
   }
+  // "frame 1 and 2": the second number shares the first one's noun.
+  const pair = text.match(new RegExp(String.raw`(?:frames?|photos?|pictures?|images?|pics?)\s+${NUM}\s+(?:and|&|with)\s+${NUM}\b`));
+  if (pair) {
+    const f = s.frames[toIndex(pair[2], s.frames.length) - 1];
+    if (f && !out.includes(f)) out.push(f);
+  }
   // Content references ("the beach photo") use the photo's tags and description.
   const STOP = new Set(['photo', 'picture', 'image', 'with', 'over', 'above', 'from', 'seen', 'that', 'this', 'frame']);
   const words = new Set(text.split(/\W+/).filter((w) => w.length > 3 && !STOP.has(w)));
@@ -139,19 +145,26 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
   };
 }
 
+// One object, so useSyncExternalStore sees a stable value.
+const PREVIEW_STATUS = { state: 'preview', detail: 'Preview: simple built-in rules, no model' } as const;
+
 export function createMockAiService(latencyMs = 0): AiService {
   return {
     name: 'Mock assistant (no model)',
+    status: () => PREVIEW_STATUS,
+    onStatus: () => () => {},
     async parseCommands({ snapshot, message }) {
       // A short pause so the UI's thinking state is visible, roughly like a fast on-device model.
       await new Promise((r) => setTimeout(r, latencyMs));
       return mockParse(message, snapshot);
     },
     async describePhoto() {
-      return { description: 'A photo', tags: [] };
+      // No model, so nothing to say about a photo the user picked.
+      return { description: '', tags: [] };
     },
-    async writeCaption({ prompt }) {
-      return { caption: prompt ? `${prompt} ✨` : 'Good times ✨', hashtags: ['#instagood', '#photooftheday'] };
+    async writeCaption({ prompt, notes = [] }) {
+      await new Promise((r) => setTimeout(r, latencyMs));
+      return mockCaption(prompt, notes);
     },
     async dispose() {},
   };
@@ -160,4 +173,30 @@ export function createMockAiService(latencyMs = 0): AiService {
 function isDarkHex(hex: string): boolean {
   const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
   return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128;
+}
+
+/** A caption built from the photos' stored descriptions, so the preview shows the flow. */
+export function mockCaption(prompt: string, notes: string[]): { caption: string; hashtags: string[] } {
+  const words = notes.join(' ').toLowerCase().split(/\W+/);
+  const pick = (opts: [RegExp, string][]) => opts.find(([re]) => words.some((w) => re.test(w)))?.[1];
+  const scene =
+    pick([
+      [/^(blossom|tulips?|flowers?)$/, 'Chasing blooms'],
+      [/^(waterfall|lake|water)$/, 'Slow days by the water'],
+      [/^(greenhouse|plants?|fern|cactus|leaf|bamboo)$/, 'Lost in the green'],
+      [/^(dress|red)$/, 'Red, always'],
+    ]) ?? 'Little moments';
+  const tags = new Set<string>();
+  for (const [re, tag] of [
+    [/^(blossom|tulips?|flowers?|spring)$/, '#springvibes'],
+    [/^(greenhouse|plants?|fern|cactus|leaf|bamboo|green)$/, '#plantlife'],
+    [/^(waterfall|lake|water|nature)$/, '#naturelovers'],
+    [/^(portrait|woman|person|face)$/, '#portrait'],
+    [/^(dress|red)$/, '#ootd'],
+  ] as [RegExp, string][]) if (words.some((w) => re.test(w))) tags.add(tag);
+  tags.add('#photodump');
+  // The rules cannot follow free-form notes, so only an explicit mood word changes the tone.
+  const mood = prompt.toLowerCase().match(/\b(funny|cosy|cozy|dreamy|moody|short)\b/)?.[1];
+  const tail = mood === 'funny' ? ' Plants are my therapists.' : mood === 'dreamy' ? ' Soft light, slow hours.' : '';
+  return { caption: `${scene}.${tail} ✨`, hashtags: [...tags].slice(0, 6) };
 }

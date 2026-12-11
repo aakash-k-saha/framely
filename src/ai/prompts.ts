@@ -1,10 +1,10 @@
-import { COMMAND_TYPES, type CanvasSnapshot } from '../core';
+import { COMMAND_TYPES, FONT_IDS, type CanvasSnapshot } from '../core';
 
 /** System prompt for turning a chat message into canvas commands. */
 export function commandPrompt(snapshot: CanvasSnapshot): string {
   return [
     'You edit an Instagram canvas. Reply only with JSON: {"reply": string, "commands": Command[]}.',
-    `Allowed command types: ${COMMAND_TYPES.join(', ')}.`,
+    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo').join(', ')}. Photos are placed by touch, not by you.`,
     'Coordinates are pixels; x and y are the frame centre; rotation is degrees clockwise.',
     'Users count frames from 1 ("frame 2" is n=2). Use frame ids from the canvas, never invent ids.',
     'Photos may have a description and tags: use them when the user names a photo by its content.',
@@ -14,22 +14,49 @@ export function commandPrompt(snapshot: CanvasSnapshot): string {
   ].join('\n');
 }
 
-/** JSON schema for constrained decoding, so the model can only emit this shape. */
-export const COMMAND_RESPONSE_SCHEMA = {
-  type: 'object',
-  properties: {
-    reply: { type: 'string' },
-    commands: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { type: { type: 'string', enum: [...COMMAND_TYPES] } },
-        required: ['type'],
-      },
-    },
-  },
-  required: ['reply', 'commands'],
-} as const;
+/**
+ * JSON schema for constrained decoding, built per request: each command type has its own
+ * fields, and frame ids can only be ones that exist on the canvas. A small model then cannot
+ * invent ids or fields, and core still validates every value afterwards.
+ * set_photo is left out: choosing a photo from the library is done by touch.
+ */
+export function commandSchema(snapshot: CanvasSnapshot) {
+  const ids = snapshot.frames.map((f) => f.id);
+  const textIds = snapshot.frames.filter((f) => f.text).map((f) => f.id);
+  const num = { type: 'number' };
+  const id = ids.length ? { type: 'string', enum: ids } : null;
+  const textId = textIds.length ? { type: 'string', enum: textIds } : null;
+  const color = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' };
+  const font = { type: 'string', enum: [...FONT_IDS] };
+  const align = { type: 'string', enum: ['left', 'center', 'right'] };
+  const cmd = (type: string, props: Record<string, object | null>, required: string[]) => {
+    if (Object.values(props).some((p) => p === null)) return null; // needs a frame and there is none
+    return { type: 'object', properties: { type: { const: type }, ...props }, required: ['type', ...required], additionalProperties: false };
+  };
+  const variants = [
+    cmd('move', { id, x: num, y: num }, ['id', 'x', 'y']),
+    cmd('move_by', { id, dx: num, dy: num }, ['id', 'dx', 'dy']),
+    cmd('resize', { id, width: num, height: num }, ['id', 'width', 'height']),
+    cmd('scale', { id, factor: num }, ['id', 'factor']),
+    cmd('rotate', { id, degrees: num }, ['id', 'degrees']),
+    cmd('rotate_by', { id, degrees: num }, ['id', 'degrees']),
+    cmd('delete', { id }, ['id']),
+    cmd('duplicate', { id }, ['id']),
+    ids.length > 1 ? cmd('swap', { a: id, b: id }, ['a', 'b']) : null,
+    cmd('reorder', { id, to: { type: 'string', enum: ['front', 'back', 'forward', 'backward'] } }, ['id', 'to']),
+    cmd('add_frame', { x: num, y: num, width: num, height: num, rotation: num }, []),
+    cmd('set_background', { color }, ['color']),
+    cmd('set_size', { width: num, height: num }, ['width', 'height']),
+    cmd('add_text', { content: { type: 'string' }, x: num, y: num, width: num, font, size: num, color, align }, ['content']),
+    cmd('set_text', { id: textId, content: { type: 'string' }, font, size: num, color, align }, ['id']),
+  ].filter((v): v is NonNullable<typeof v> => v !== null);
+  return {
+    type: 'object',
+    properties: { reply: { type: 'string' }, commands: { type: 'array', maxItems: 12, items: { anyOf: variants } } },
+    required: ['reply', 'commands'],
+    additionalProperties: false,
+  };
+}
 
 export const DESCRIBE_PROMPT =
   'Describe this photo for an Instagram editor in one short sentence, then give up to 6 one-word tags ' +
@@ -38,6 +65,15 @@ export const DESCRIBE_PROMPT =
 export function captionPrompt(userPrompt: string): string {
   return (
     'Write a short Instagram caption for these photos, and suggest up to 8 hashtags. ' +
+    `User notes: ${userPrompt || 'none'}. Reply as JSON: {"caption": string, "hashtags": string[]}.`
+  );
+}
+
+/** Caption from the stored photo descriptions, for when the vision projector is not available. */
+export function captionTextPrompt(userPrompt: string, notes: string[]): string {
+  return (
+    'Write a short Instagram caption for a post with these photos, and suggest up to 8 hashtags. ' +
+    `Photos: ${notes.length ? notes.map((n, i) => `${i + 1}. ${n}`).join(' ') : 'unknown'}. ` +
     `User notes: ${userPrompt || 'none'}. Reply as JSON: {"caption": string, "hashtags": string[]}.`
   );
 }

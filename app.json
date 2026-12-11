@@ -10,7 +10,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.aakashksaha.framely",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true
       }
     },
     "android": {
@@ -38,6 +40,7 @@
           "enableOpenCLAndHexagon": false
         }
       ],
+      "./plugins/withBundledModels",
       [
         "expo-media-library",
         {

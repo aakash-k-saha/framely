@@ -8,3 +8,4 @@ export * from './ai';
 export * from './store';
 export { newId } from './ids';
 export * from './templates';
+export * from './analyzer';

@@ -44,3 +44,6 @@ yarn-error.*
 public/canvaskit.wasm
 # On-device model files are large and not committed
 models/
+
+# On-device model files (large, downloaded by scripts/get-models.sh)
+models/*.gguf

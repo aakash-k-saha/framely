@@ -1,0 +1,224 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('llama.rn', () => ({ initLlama: vi.fn() }));
+
+import { createEditor, isCaptionRequest, newProject, startPhotoAnalysis, toSnapshot, validateCommands, type AiService } from '../../core';
+import { MODEL_CONFIG } from '../config';
+import { pickModelFiles } from '../modelFiles';
+import { extractJson, toCaption, toCommandResult, toPhotoDescription } from '../parse';
+import { commandSchema } from '../prompts';
+import { createLlamaAiService } from '../providers/llama';
+import { createMockAiService } from '../providers/mock';
+
+const cfg = { ...MODEL_CONFIG, timeoutMs: 200, visionIdleMs: 10 };
+const FILES = { model: '/m/model.gguf', visionProjector: '/m/mmproj.gguf' };
+
+/** A stand-in for a llama.rn context that answers with canned text. */
+function fakeContext(answers: string[] | ((p: any) => string), opts: { visionOk?: boolean } = {}) {
+  const calls: any[] = [];
+  const ctx = {
+    calls,
+    completion: vi.fn(async (p: any) => {
+      calls.push(p);
+      const text = typeof answers === 'function' ? answers(p) : answers.shift() ?? '';
+      return { text, content: text.replace(/<think>[\s\S]*?<\/think>/, '') };
+    }),
+    initMultimodal: vi.fn(async () => opts.visionOk ?? true),
+    releaseMultimodal: vi.fn(async () => {}),
+    stopCompletion: vi.fn(async () => {}),
+    release: vi.fn(async () => {}),
+  };
+  return ctx;
+}
+
+function service(ctx: ReturnType<typeof fakeContext> | Error, files: typeof FILES | null = FILES) {
+  const init = vi.fn(async () => {
+    if (ctx instanceof Error) throw ctx;
+    return ctx as any;
+  });
+  const ai = createLlamaAiService(cfg, { findFiles: async () => files, prepareImage: async (u) => `/small/${u}`, fallback: createMockAiService(), init });
+  return { ai, init };
+}
+
+const twoPhotos = () => {
+  const ed = createEditor(newProject());
+  ed.run([
+    { type: 'add_frame', id: 'a', x: 300, y: 400, width: 400, height: 500, photo: { uri: 'beach.jpg', width: 800, height: 1000 } },
+    { type: 'add_frame', id: 'b', x: 700, y: 900, width: 400, height: 500, photo: { uri: 'city.jpg', width: 800, height: 1000 } },
+  ]);
+  return ed;
+};
+
+describe('lenient parsing of model replies', () => {
+  it('reads JSON wrapped in think blocks, code fences and chatter', () => {
+    expect(extractJson('<think>hmm</think>```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(extractJson('Sure! Here you go: {"reply":"ok","commands":[]} hope that helps')).toEqual({ reply: 'ok', commands: [] });
+    expect(extractJson('text {"s":"a } inside"} more')).toEqual({ s: 'a } inside' });
+    expect(extractJson('no json here')).toBeNull();
+  });
+
+  it('turns junk into no commands with a helpful reply, never a throw', () => {
+    const r = toCommandResult('I cannot help');
+    expect(r.commands).toEqual([]);
+    expect(r.reply).toMatch(/move photo 1/);
+    expect(toCommandResult('{"commands":[{"type":"delete","id":"a"}, 3, null]}')).toEqual({ reply: 'Done.', commands: [{ type: 'delete', id: 'a' }] });
+  });
+
+  it('cleans descriptions and captions', () => {
+    expect(toPhotoDescription('{"description":" A beach ","tags":["Sea","",4,"Sand"]}')).toEqual({ description: 'A beach', tags: ['sea', 'sand'] });
+    expect(toCaption('{"caption":"Sun days","hashtags":["beach","#summer vibes","#"]}')).toEqual({ caption: 'Sun days', hashtags: ['#beach', '#summervibes'] });
+  });
+});
+
+describe('command schema for constrained decoding', () => {
+  it('only allows frame ids that exist, and leaves out set_photo', () => {
+    const ed = twoPhotos();
+    ed.run([{ type: 'add_text', id: 't1', content: 'Hi' }]);
+    const schema = commandSchema(toSnapshot(ed.project));
+    const variants = schema.properties.commands.items.anyOf as any[];
+    const types = variants.map((v) => v.properties.type.const);
+    expect(types).not.toContain('set_photo');
+    expect(variants.find((v) => v.properties.type.const === 'move').properties.id.enum).toEqual(['a', 'b', 't1']);
+    expect(variants.find((v) => v.properties.type.const === 'set_text').properties.id.enum).toEqual(['t1']);
+  });
+
+  it('drops frame commands on an empty canvas', () => {
+    const types = (commandSchema(toSnapshot(newProject())).properties.commands.items.anyOf as any[]).map((v) => v.properties.type.const);
+    expect(types).toEqual(['add_frame', 'set_background', 'set_size', 'add_text']);
+  });
+});
+
+describe('finding model files', () => {
+  const names = { modelFile: 'models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf', visionProjectorFile: 'models/mmproj-Qwen3-VL-2B-Instruct-F16.gguf' };
+  it('prefers the configured names and the Documents folder', () => {
+    const r = pickModelFiles(
+      [
+        { dir: '/docs/models', files: ['Qwen3-VL-2B-Instruct-Q4_K_M.gguf'] },
+        { dir: '/app/models/', files: ['Qwen3-VL-2B-Instruct-Q4_K_M.gguf', 'mmproj-Qwen3-VL-2B-Instruct-F16.gguf'] },
+      ],
+      names,
+    );
+    expect(r).toEqual({ model: '/docs/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf', visionProjector: '/app/models/mmproj-Qwen3-VL-2B-Instruct-F16.gguf' });
+  });
+  it('accepts other file names, and works without a projector', () => {
+    expect(pickModelFiles([{ dir: '/d', files: ['notes.txt', 'mmproj-x.gguf', 'Qwen3VL-2B-Q4.gguf'] }], names)).toEqual({ model: '/d/Qwen3VL-2B-Q4.gguf', visionProjector: '/d/mmproj-x.gguf' });
+    expect(pickModelFiles([{ dir: '/d', files: ['model.gguf'] }], names)).toEqual({ model: '/d/model.gguf', visionProjector: null });
+    expect(pickModelFiles([{ dir: '/d', files: ['mmproj-x.gguf'] }], names)).toBeNull();
+  });
+});
+
+describe('on-device provider (llama.rn stubbed)', () => {
+  it('sends the canvas and a per-canvas schema, and parses a fenced reply', async () => {
+    const ctx = fakeContext(['<think>x</think>```json\n{"reply":"Moved it.","commands":[{"type":"move_by","id":"a","dx":-100,"dy":0}]}\n```']);
+    const { ai } = service(ctx);
+    const ed = twoPhotos();
+    expect(ai.status().state).toBe('idle');
+    const reply = await ed.chat(ai, 'move the beach photo left');
+    expect(reply).toBe('Moved it.');
+    expect(ed.project.frames[0].x).toBe(200);
+    expect(ai.status().state).toBe('ready');
+    const p = ctx.calls[0];
+    expect(p.enable_thinking).toBe(false);
+    expect(p.messages[0].content).toContain('"id":"a"');
+    expect(p.response_format.json_schema.schema.properties.commands.items.anyOf.length).toBeGreaterThan(5);
+  });
+
+  it('falls back to the built-in rules when no model is installed, and says so', async () => {
+    const { ai, init } = service(fakeContext([]), null);
+    const ed = twoPhotos();
+    const reply = await ed.chat(ai, 'swap frame 1 and 2');
+    expect(init).not.toHaveBeenCalled();
+    expect(ai.status()).toEqual({ state: 'missing', detail: expect.stringMatching(/not installed/) });
+    expect(reply).toMatch(/swap/i);
+    expect(ed.getState().history.past.length).toBe(2);
+  });
+
+  it('falls back when the model fails to load, and looks again after dispose', async () => {
+    const { ai, init } = service(new Error('out of memory'));
+    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'hi' });
+    expect(ai.status().state).toBe('error');
+    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'hi' });
+    expect(init).toHaveBeenCalledTimes(1);
+    await ai.dispose();
+    expect(ai.status().state).toBe('idle');
+  });
+
+  it('runs one request at a time', async () => {
+    let active = 0;
+    let most = 0;
+    const ctx = fakeContext(() => '{"reply":"ok","commands":[]}');
+    ctx.completion.mockImplementation(async () => {
+      most = Math.max(most, ++active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      return { text: '{"reply":"ok","commands":[]}', content: '{"reply":"ok","commands":[]}' };
+    });
+    const { ai } = service(ctx);
+    const snap = toSnapshot(newProject());
+    await Promise.all([1, 2, 3].map(() => ai.parseCommands({ snapshot: snap, message: 'x' })));
+    expect(most).toBe(1);
+  });
+
+  it('stops a reply that runs too long', async () => {
+    const ctx = fakeContext([]);
+    ctx.completion.mockImplementation(() => new Promise((r) => ctx.stopCompletion.mockImplementation(async () => r({ text: '', content: '' }))));
+    const { ai } = service(ctx);
+    await expect(ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'x' })).rejects.toThrow(/timed out/);
+    expect(ctx.stopCompletion).toHaveBeenCalled();
+  });
+
+  it('reads photos with the vision projector, scaled down, and frees it when idle', async () => {
+    const ctx = fakeContext(['{"description":"Waves on a sandy beach","tags":["beach","sea"]}']);
+    const { ai } = service(ctx);
+    const d = await ai.describePhoto('beach.jpg');
+    expect(d).toEqual({ description: 'Waves on a sandy beach', tags: ['beach', 'sea'] });
+    expect(ctx.initMultimodal).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/mmproj.gguf', image_max_tokens: cfg.imageMaxTokens }));
+    expect(ctx.calls[0].messages[0].content[1].image_url.url).toBe('/small/beach.jpg');
+    await new Promise((r) => setTimeout(r, 40));
+    expect(ctx.releaseMultimodal).toHaveBeenCalled();
+  });
+
+  it('writes captions from stored notes when the projector will not load', async () => {
+    const ctx = fakeContext(['{"caption":"Salt air.","hashtags":["beach"]}'], { visionOk: false });
+    const { ai } = service(ctx);
+    const c = await ai.writeCaption({ photoUris: ['a.jpg'], prompt: 'fun', notes: ['A beach at sunset'] });
+    expect(c).toEqual({ caption: 'Salt air.', hashtags: ['#beach'] });
+    expect(ctx.calls[0].messages[0].content).toContain('A beach at sunset');
+  });
+});
+
+describe('photo analysis and captions in the editor', () => {
+  it('describes each new photo once, without adding an undo step', async () => {
+    const describe = vi.fn(async (uri: string) => ({ description: `About ${uri}`, tags: ['t'] }));
+    const ai = { ...createMockAiService(), describePhoto: describe } as AiService;
+    const ed = createEditor(newProject());
+    const stop = startPhotoAnalysis(ed, ai);
+    ed.run([{ type: 'add_frame', id: 'a', x: 300, y: 400, width: 400, height: 500, photo: { uri: 'x.jpg', width: 10, height: 10 } }]);
+    ed.run([{ type: 'duplicate', id: 'a', newId: 'b' }]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(describe).toHaveBeenCalledTimes(1);
+    expect(ed.project.frames.map((f) => f.photo?.description)).toEqual(['About x.jpg', 'About x.jpg']);
+    ed.undo();
+    expect(ed.project.frames[0].photo?.description).toBe('About x.jpg');
+    expect(ed.getState().history.past).toHaveLength(1);
+    stop();
+  });
+
+  it('tells caption requests apart from adding a text box', () => {
+    expect(isCaptionRequest('Write a caption for these photos')).toBe(true);
+    expect(isCaptionRequest('suggest some hashtags')).toBe(true);
+    expect(isCaptionRequest('caption ideas please')).toBe(true);
+    expect(isCaptionRequest('add a caption "hello"')).toBe(false);
+    expect(isCaptionRequest('add a caption saying hi')).toBe(false);
+    expect(isCaptionRequest('move frame 1 left')).toBe(false);
+  });
+
+  it('answers a caption request from the photos', async () => {
+    const ed = twoPhotos();
+    ed.annotatePhoto('beach.jpg', { description: 'Waterfall over rocks', tags: ['waterfall'] });
+    const reply = await ed.chat(createMockAiService(), 'write a caption');
+    expect(reply).toMatch(/^Here's a caption:\n\nSlow days by the water/);
+    expect(reply).toContain('#naturelovers');
+    expect(validateCommands([], ed.project).errors).toEqual([]);
+  });
+});

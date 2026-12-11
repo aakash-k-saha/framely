@@ -10,7 +10,7 @@ import { Caveat_700Bold } from '@expo-google-fonts/caveat/700Bold';
 import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue/400Regular';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
@@ -62,6 +62,14 @@ function readVariant(): Variant {
 function Screens({ variant }: { variant: Variant }) {
   const insets = useInsets();
   const ai = useMemo(() => createAiService(), []);
+  // Free the model's memory (about 2 GB) when the app goes to the background or iOS warns about memory.
+  useEffect(() => {
+    const subs = [
+      AppState.addEventListener('change', (s) => { if (s === 'background') void ai.dispose(); }),
+      AppState.addEventListener('memoryWarning', () => void ai.dispose()),
+    ];
+    return () => subs.forEach((x) => x?.remove());
+  }, [ai]);
   const [designs, setDesigns] = useState<Project[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
 

@@ -3,7 +3,7 @@ import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Typ
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { ratioLabel, useEditor, type AiService, type Editor, type Photo } from '../core';
+import { ratioLabel, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
 import { CanvasView } from './CanvasView';
 import { ChatSheet } from './ChatSheet';
 import { IconButton } from './components/IconButton';
@@ -35,6 +35,8 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   const [fillId, setFillId] = useState<string | null>(null);
   const selFrame = project.frames.find((f) => f.id === sel);
   useEffect(() => { if (!sel) setDial(false); }, [sel]);
+  // Reads each new photo once in the background, so chat can find it by what it shows.
+  useEffect(() => startPhotoAnalysis(editor, ai), [editor, ai]);
   const [sizeOpen, setSizeOpen] = useState(false);
   const [size, setSize] = useState({ width: project.width, height: project.height });
 

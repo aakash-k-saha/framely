@@ -21,6 +21,12 @@ export interface ModelConfig {
   imageMaxSide: number;
   temperature: number;
   maxReplyTokens: number;
+  /** A reply that takes longer than this is stopped. */
+  timeoutMs: number;
+  /** The vision projector is freed after this long without a photo request. */
+  visionIdleMs: number;
+  /** Most photos read for one caption (each costs up to imageMaxTokens). */
+  maxCaptionImages: number;
 }
 
 export const MODEL_CONFIG: ModelConfig = {
@@ -35,4 +41,7 @@ export const MODEL_CONFIG: ModelConfig = {
   imageMaxSide: 768,
   temperature: 0.2,
   maxReplyTokens: 384,
+  timeoutMs: 30_000,
+  visionIdleMs: 20_000,
+  maxCaptionImages: 4,
 };

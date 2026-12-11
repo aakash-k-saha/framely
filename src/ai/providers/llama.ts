@@ -1,127 +1,187 @@
 import { initLlama, type LlamaContext } from 'llama.rn';
-import type { AiService, Caption, PhotoDescription } from '../../core';
+import type { AiService, AiStatus, Caption, PhotoDescription } from '../../core';
 import type { ModelConfig } from '../config';
-import { captionPrompt, commandPrompt, COMMAND_RESPONSE_SCHEMA, DESCRIBE_PROMPT } from '../prompts';
+import type { ModelFiles } from '../modelFiles';
+import { toCaption, toCommandResult, toPhotoDescription } from '../parse';
+import { captionPrompt, captionTextPrompt, commandPrompt, commandSchema, DESCRIBE_PROMPT } from '../prompts';
+
+export interface LlamaDeps {
+  /** Finds the model files on the device; null when none are installed. */
+  findFiles(): Promise<ModelFiles | null>;
+  /** Scales a photo down to cfg.imageMaxSide and returns a local file path the model can read. */
+  prepareImage(uri: string): Promise<string>;
+  /** Used when the model is missing or fails to load, so chat still works. */
+  fallback: AiService;
+  /** For tests. */
+  init?: typeof initLlama;
+}
 
 /**
- * On-device provider using llama.rn (llama.cpp). It owns loading and unloading,
+ * On-device provider using llama.rn (llama.cpp with Metal). It owns loading and unloading,
  * so the rest of the app never touches the model or its memory.
  *
- * Not yet run on a device: the model files are not bundled until milestone 4.
+ * - One request at a time: the model has a single context.
+ * - The vision projector loads only when a photo is read, and is freed after a short idle time.
+ * - Every reply is parsed leniently (see parse.ts); a bad reply means no commands, never a crash.
+ * - If the model files are missing or the model fails to load, requests go to the fallback.
  */
-export function createLlamaAiService(cfg: ModelConfig, resolvePath: (file: string) => string): AiService {
+export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiService {
+  const init = deps.init ?? initLlama;
   let ctx: LlamaContext | null = null;
+  let files: ModelFiles | null | undefined; // undefined: not looked yet
   let visionOn = false;
+  let visionTimer: ReturnType<typeof setTimeout> | null = null;
   let queue: Promise<unknown> = Promise.resolve();
+  let status: AiStatus = { state: 'idle', detail: `${cfg.name} · loads on first use` };
+  const listeners = new Set<() => void>();
+  const setStatus = (s: AiStatus) => {
+    status = s;
+    listeners.forEach((l) => l());
+  };
 
-  // One request at a time: the model has a single context.
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = queue.then(fn, fn);
     queue = run.catch(() => undefined);
     return run;
   };
 
-  async function context(): Promise<LlamaContext> {
-    if (!ctx) {
-      ctx = await initLlama({
-        model: resolvePath(cfg.modelFile),
+  /** The loaded context, or null when the fallback should answer. */
+  async function context(): Promise<LlamaContext | null> {
+    if (ctx) return ctx;
+    if (status.state === 'missing' || status.state === 'error') return null;
+    if (files === undefined) files = await deps.findFiles();
+    if (!files) {
+      setStatus({ state: 'missing', detail: 'Model not installed: using simple built-in rules' });
+      return null;
+    }
+    setStatus({ state: 'loading', detail: `Loading ${cfg.name}…` });
+    try {
+      ctx = await init({
+        model: files.model,
         n_ctx: cfg.contextSize,
         n_gpu_layers: cfg.gpuLayers,
         use_mlock: false,
         ctx_shift: false,
+        flash_attn_type: 'auto',
       });
+      setStatus({ state: 'ready', detail: `${cfg.name} · on this phone` });
+      return ctx;
+    } catch (e) {
+      setStatus({ state: 'error', detail: `Model failed to load: using simple built-in rules (${String(e).slice(0, 80)})` });
+      return null;
     }
-    return ctx;
   }
 
-  async function withVision<T>(fn: (c: LlamaContext) => Promise<T>): Promise<T> {
-    const c = await context();
+  async function withVision<T>(c: LlamaContext, fn: () => Promise<T>): Promise<T | null> {
+    if (!files?.visionProjector) return null;
+    if (visionTimer) clearTimeout(visionTimer);
     if (!visionOn) {
-      visionOn = await c.initMultimodal({
-        path: resolvePath(cfg.visionProjectorFile),
-        use_gpu: true,
-        image_max_tokens: cfg.imageMaxTokens,
-      });
+      try {
+        visionOn = await c.initMultimodal({ path: files.visionProjector, use_gpu: true, image_max_tokens: cfg.imageMaxTokens });
+      } catch {
+        visionOn = false;
+      }
+      if (!visionOn) return null;
     }
     try {
-      return await fn(c);
+      return await fn();
     } finally {
-      // Free the projector between uses to keep peak memory down (PRD section 7).
-      await c.releaseMultimodal();
-      visionOn = false;
+      // Keep the projector for a moment (photos are often analysed in a row), then free it.
+      visionTimer = setTimeout(() => {
+        void serial(async () => {
+          if (visionOn && ctx) await ctx.releaseMultimodal();
+          visionOn = false;
+        });
+      }, cfg.visionIdleMs);
     }
   }
 
-  const json = <T>(text: string, fallback: T): T => {
+  type Params = Parameters<LlamaContext['completion']>[0];
+  async function complete(c: LlamaContext, params: Params): Promise<string> {
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      void c.stopCompletion();
+    }, cfg.timeoutMs);
     try {
-      return JSON.parse(text) as T;
-    } catch {
-      return fallback;
+      const res = await c.completion({ enable_thinking: false, reasoning_format: 'none', ...params });
+      if (timedOut && !res.text) throw new Error('timed out');
+      return res.content || res.text;
+    } finally {
+      clearTimeout(timer);
     }
-  };
+  }
 
   return {
     name: cfg.name,
-    parseCommands: ({ snapshot, message }) =>
+    status: () => status,
+    onStatus(l) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+
+    parseCommands: (input) =>
       serial(async () => {
         const c = await context();
-        const res = await c.completion({
+        if (!c) return deps.fallback.parseCommands(input);
+        const text = await complete(c, {
           messages: [
-            { role: 'system', content: commandPrompt(snapshot) },
-            { role: 'user', content: message },
+            { role: 'system', content: commandPrompt(input.snapshot) },
+            { role: 'user', content: input.message },
           ],
-          response_format: { type: 'json_schema', json_schema: { strict: true, schema: COMMAND_RESPONSE_SCHEMA } },
+          response_format: { type: 'json_schema', json_schema: { strict: true, schema: commandSchema(input.snapshot) } },
           temperature: cfg.temperature,
           n_predict: cfg.maxReplyTokens,
         });
-        const out = json<{ reply?: string; commands?: unknown[] }>(res.text, {});
-        return { reply: out.reply ?? '', commands: Array.isArray(out.commands) ? out.commands : [] };
+        return toCommandResult(text);
       }),
+
     describePhoto: (uri) =>
-      serial(() =>
-        withVision(async (c) => {
-          const res = await c.completion({
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: DESCRIBE_PROMPT },
-                  { type: 'image_url', image_url: { url: uri } },
-                ],
-              },
-            ],
+      serial(async (): Promise<PhotoDescription> => {
+        const c = await context();
+        if (!c) return deps.fallback.describePhoto(uri);
+        const path = await deps.prepareImage(uri);
+        const text = await withVision(c, () =>
+          complete(c, {
+            messages: [{ role: 'user', content: [{ type: 'text', text: DESCRIBE_PROMPT }, { type: 'image_url', image_url: { url: path } }] }],
             response_format: { type: 'json_object' },
             temperature: cfg.temperature,
             n_predict: 128,
-          });
-          return json<PhotoDescription>(res.text, { description: '', tags: [] });
-        }),
-      ),
-    writeCaption: ({ photoUris, prompt }) =>
-      serial(() =>
-        withVision(async (c) => {
-          const res = await c.completion({
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: captionPrompt(prompt) },
-                  ...photoUris.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
+          }),
+        );
+        return text ? toPhotoDescription(text) : { description: '', tags: [] };
+      }),
+
+    writeCaption: (input) =>
+      serial(async (): Promise<Caption> => {
+        const c = await context();
+        if (!c) return deps.fallback.writeCaption(input);
+        const params = { response_format: { type: 'json_object' as const }, temperature: 0.7, n_predict: 200 };
+        // Read the photos themselves when the projector is available; otherwise write from the stored notes.
+        const paths = await Promise.all(input.photoUris.slice(0, cfg.maxCaptionImages).map(deps.prepareImage));
+        const seen = paths.length
+          ? await withVision(c, () =>
+              complete(c, {
+                ...params,
+                messages: [
+                  { role: 'user', content: [{ type: 'text', text: captionPrompt(input.prompt) }, ...paths.map((url) => ({ type: 'image_url' as const, image_url: { url } }))] },
                 ],
-              },
-            ],
-            response_format: { type: 'json_object' },
-            temperature: 0.7,
-            n_predict: 200,
-          });
-          return json<Caption>(res.text, { caption: '', hashtags: [] });
-        }),
-      ),
+              }),
+            )
+          : null;
+        const text = seen ?? (await complete(c, { ...params, messages: [{ role: 'user', content: captionTextPrompt(input.prompt, input.notes ?? []) }] }));
+        return toCaption(text);
+      }),
+
     dispose: () =>
       serial(async () => {
+        if (visionTimer) clearTimeout(visionTimer);
         await ctx?.release();
         ctx = null;
         visionOn = false;
+        // Look for the files again next time: they may have been copied in meanwhile.
+        if (status.state === 'missing' || status.state === 'error') files = undefined;
+        if (status.state !== 'idle') setStatus({ state: 'idle', detail: `${cfg.name} · loads on first use` });
       }),
   };
 }

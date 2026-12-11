@@ -32,6 +32,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },
@@ -42,7 +44,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "web:build": "setup-skia-web public && expo export --platform web && node scripts/web-preview.mjs dist"
+    "web:build": "setup-skia-web public && expo export --platform web && node scripts/web-preview.mjs dist",
+    "lint": "expo lint"
   },
   "private": true
 }

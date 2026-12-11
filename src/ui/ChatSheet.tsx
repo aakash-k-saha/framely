@@ -1,5 +1,5 @@
 import { ArrowUp, Sparkles } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import type { AiService, Editor } from '../core';
@@ -13,7 +13,7 @@ interface Msg {
   text: string;
 }
 
-const SUGGESTIONS = ['Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
+const SUGGESTIONS = ['Write a caption for these photos', 'Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
 
 function Dot({ delay, color }: { delay: number; color: string }) {
   const v = useSharedValue(0);
@@ -27,6 +27,7 @@ function Dot({ delay, color }: { delay: number; color: string }) {
 /** The assistant, in a bottom sheet. */
 export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: Editor; ai: AiService; open: boolean; onClose: () => void; bottomInset: number }) {
   const t = useTheme();
+  const status = useSyncExternalStore(ai.onStatus, ai.status);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<Msg[]>([{ id: 0, from: 'ai', text: 'Tell me what to change. Everything runs on your phone, and every edit can be undone.' }]);
@@ -61,7 +62,10 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: t.ink }]}>Assistant</Text>
-          <Text style={[styles.sub, { color: t.muted }]}>{ai.name}</Text>
+          <View style={styles.statusRow}>
+            <View style={[styles.statusDot, { backgroundColor: status.state === 'ready' ? '#2FB463' : status.state === 'loading' ? t.accent : t.muted }]} />
+            <Text style={[styles.sub, { color: t.muted }]} numberOfLines={1} accessibilityLabel={`Assistant status: ${status.detail}`}>{status.detail}</Text>
+          </View>
         </View>
         <PressableScale onPress={onClose} style={[styles.done, { backgroundColor: t.well }]} accessibilityRole="button" accessibilityLabel="Done">
           <Text style={[styles.doneText, { color: t.ink }]}>Done</Text>
@@ -104,6 +108,8 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
 }
 
 const styles = StyleSheet.create({
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },
   orb: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   title: { ...font.heavy, fontSize: 20, letterSpacing: -0.5 },
