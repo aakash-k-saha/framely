@@ -13,5 +13,7 @@ export function useInsets() {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.innerWidth > DEVICE_FRAME_MIN_WIDTH) {
     return { top: 47, bottom: 34, left: 0, right: 0 };
   }
+  // On a phone browser the preview's version switcher sits at the top, so leave room for it.
+  if (Platform.OS === 'web') return { ...sys, top: sys.top + 44 };
   return sys;
 }

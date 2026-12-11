@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, Sparkles, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -10,10 +10,10 @@ import { IconButton } from './components/IconButton';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
-import { ColourCard, Dock, type DockAction } from './EditorParts';
+import { ColourCard, Dock, ToolGrid, type DockAction } from './EditorParts';
 import { nextSamplePhoto } from './samples';
 import { SizePicker } from './SizePicker';
-import { font, lift, radius, type, useTheme } from './theme';
+import { font, lift, radius, type, useTheme, useVariant } from './theme';
 
 export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; ai: AiService; onBack: () => void; insets: { top: number; bottom: number } }) {
   const t = useTheme();
@@ -21,6 +21,8 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   const sel = useEditor(editor, (s) => s.selectedId);
   const canUndo = useEditor(editor, (s) => s.history.past.length > 0);
   const canRedo = useEditor(editor, (s) => s.history.future.length > 0);
+  const v3 = useVariant() === 'v3';
+  const [toast, setToast] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
   const [colour, setColour] = useState(false);
   const [sizeOpen, setSizeOpen] = useState(false);
@@ -75,20 +77,48 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
             <ChevronDown size={13} color={t.muted} strokeWidth={2.4} />
           </View>
         </PressableScale>
-        <View style={[styles.undo, { backgroundColor: t.card }, lift(t)]}>
+        {v3 ? (
+          <PressableScale onPress={() => { setToast('Export to Photos arrives in a later milestone'); setTimeout(() => setToast(null), 2200); }} haptic="medium"
+            style={[styles.export, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="Export">
+            <Download size={16} color={t.onAccent} strokeWidth={2.4} />
+            <Text style={[styles.exportText, { color: t.onAccent }]}>Export</Text>
+          </PressableScale>
+        ) : (
+          <View style={[styles.undo, { backgroundColor: t.card }, lift(t)]}>
           <PressableScale onPress={editor.undo} disabled={!canUndo} style={[styles.undoBtn, !canUndo && { opacity: 0.3 }]} accessibilityLabel="Undo"><Undo2 size={19} color={t.ink} strokeWidth={2} /></PressableScale>
           <PressableScale onPress={editor.redo} disabled={!canRedo} style={[styles.undoBtn, !canRedo && { opacity: 0.3 }]} accessibilityLabel="Redo"><Redo2 size={19} color={t.ink} strokeWidth={2} /></PressableScale>
         </View>
+        )}
       </View>
 
       <View style={styles.stage}>
         <CanvasView editor={editor} />
+        {toast && (
+          <Animated.View entering={FadeIn.duration(180)} style={[styles.toast, { backgroundColor: t.primary }]}>
+            <Text style={[styles.toastText, { color: t.onPrimary }]}>{toast}</Text>
+          </Animated.View>
+        )}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
 
+      {v3 ? (
+        <ToolGrid bottomInset={insets.bottom} rows={[
+          [...canvasTools, { label: 'Ask AI', Icon: Sparkles, on: () => { setColour(false); setChat(true); }, accent: true }],
+          [
+            { label: 'Undo', Icon: Undo2, on: editor.undo, disabled: !canUndo },
+            { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
+            ...(sel ? photoTools.filter((a) => a.label !== 'Replace' && a.label !== 'Back') : [
+              { label: 'Duplicate', Icon: Copy, on: () => {}, disabled: true },
+              { label: 'Forward', Icon: BringToFront, on: () => {}, disabled: true },
+              { label: 'Delete', Icon: Trash2, on: () => {}, disabled: true },
+            ]),
+          ],
+        ]} />
+      ) : (
       <View style={{ paddingBottom: Math.max(insets.bottom, 12) + 2, paddingTop: 2 }}>
         <Dock mode={sel ? 'photo' : 'canvas'} actions={sel ? photoTools : canvasTools} onAsk={() => { setColour(false); setChat(true); }} />
       </View>
+      )}
 
       <ChatSheet editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
       <Sheet open={sizeOpen} onClose={() => setSizeOpen(false)} bottomInset={insets.bottom}>
@@ -108,6 +138,10 @@ const styles = StyleSheet.create({
   title: { ...font.heavy, fontSize: 17, letterSpacing: -0.4 },
   sizeRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 },
   sizeText: { ...font.semibold, fontSize: 12 },
+  export: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: radius.pill, paddingHorizontal: 16 },
+  exportText: { ...font.bold, fontSize: 14 },
+  toast: { position: 'absolute', top: 6, alignSelf: 'center', borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 10 },
+  toastText: { ...font.semibold, fontSize: 13 },
   undo: { flexDirection: 'row', borderRadius: radius.pill, height: 46, paddingHorizontal: 4, alignItems: 'center' },
   undoBtn: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
   stage: { flex: 1, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 10 },

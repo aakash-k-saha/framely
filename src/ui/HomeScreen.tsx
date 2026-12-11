@@ -1,7 +1,7 @@
-import { ArrowRight, ArrowUpRight, Moon, Plus, Sun } from 'lucide-react-native';
+import { Aperture, ArrowRight, ArrowUpRight, Moon, Plus, Sun } from 'lucide-react-native';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeInRight } from 'react-native-reanimated';
 import { ratioLabel, SIZE_PRESETS, type Project } from '../core';
 import { IconButton } from './components/IconButton';
 import { Pill } from './components/Pill';
@@ -9,18 +9,19 @@ import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { DesignThumb } from './DesignThumb';
 import { SizePicker, type Size } from './SizePicker';
-import { font, glass, lift, radius, springs, type, useTheme, useThemeToggle } from './theme';
+import { samplePhoto } from './samples';
+import { font, glass, lift, photoGlass, radius, springs, type, useTheme, useThemeToggle } from './theme';
 
 const PAD = 20;
 const enter = (i: number) => FadeInDown.delay(70 * i).springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness);
 
-function greeting() {
+export function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-export function HomeScreen({ designs, onOpen, onCreate, insets }: {
-  designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; insets: { top: number; bottom: number };
+export function HomeScreen({ designs, onOpen, onCreate, insets, photoHeader = false }: {
+  designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; insets: { top: number; bottom: number }; photoHeader?: boolean;
 }) {
   const t = useTheme();
   const toggle = useThemeToggle();
@@ -37,7 +38,11 @@ export function HomeScreen({ designs, onOpen, onCreate, insets }: {
 
   return (
     <View style={[styles.root, { backgroundColor: t.bg }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingTop: photoHeader ? 0 : insets.top + 12, paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
+        {photoHeader ? (
+          <PhotoHeader designs={designs} topInset={insets.top} onToggle={toggle} />
+        ) : (
+          <>
         <Animated.View entering={enter(0)} style={[styles.header, { paddingHorizontal: PAD }]}>
           <Text style={[styles.hello, { color: t.muted }]}>{greeting()}</Text>
           <IconButton icon={t.mode === 'light' ? Moon : Sun} label={t.mode === 'light' ? 'Dark mode' : 'Light mode'} onPress={toggle} />
@@ -47,6 +52,9 @@ export function HomeScreen({ designs, onOpen, onCreate, insets }: {
           <Text style={[type.display, { color: t.ink }]}>Frame your</Text>
           <Text style={[type.displayLight, { color: t.muted }]}>best moments.</Text>
         </Animated.View>
+
+          </>
+        )}
 
         {hero && (
           <Animated.View entering={enter(2)} style={{ paddingHorizontal: PAD }}>
@@ -163,4 +171,53 @@ const styles = StyleSheet.create({
   cardMeta: { ...font.medium, fontSize: 12, marginTop: 1 },
   cta: { position: 'absolute' },
   sheetSub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 18 },
+});
+
+/** V2: a full-bleed photo header with glass controls, a white display heading and stat chips. */
+function PhotoHeader({ designs, topInset, onToggle }: { designs: Project[]; topInset: number; onToggle: () => void }) {
+  const t = useTheme();
+  const photos = designs.reduce((n, d) => n + d.frames.length, 0);
+  return (
+    <Animated.View entering={FadeIn.duration(500)} style={[ph.wrap, { paddingTop: topInset + 8 }]}>
+      <Image source={{ uri: samplePhoto('blossom').uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,12,14,0.32)' }]} />
+      <View style={ph.top}>
+        <View style={[ph.brand, photoGlass()]}>
+          <View style={[ph.mark, { backgroundColor: t.accent }]}><Aperture size={16} color={t.onAccent} strokeWidth={2.4} /></View>
+          <View>
+            <Text style={ph.hello}>{greeting()}</Text>
+            <Text style={ph.studio}>Your studio</Text>
+          </View>
+        </View>
+        <PressableScale onPress={onToggle} style={[ph.round, photoGlass()]} accessibilityRole="button" accessibilityLabel={t.mode === 'light' ? 'Dark mode' : 'Light mode'}>
+          {t.mode === 'light' ? <Moon size={19} color="#FFFFFF" strokeWidth={2} /> : <Sun size={19} color="#FFFFFF" strokeWidth={2} />}
+        </PressableScale>
+      </View>
+      <Animated.View entering={enter(1)} style={ph.bottom}>
+        <Text style={[type.display, { color: '#FFFFFF' }]}>Frame your</Text>
+        <Text style={[type.displayLight, { color: 'rgba(255,255,255,0.78)' }]}>best moments.</Text>
+        <View style={ph.chips}>
+          {[`${designs.length} designs`, `${photos} photos`, 'Offline'].map((c, i) => (
+            <View key={c} style={[ph.chip, i === 2 ? { backgroundColor: t.accent } : photoGlass(12)]}>
+              <Text style={[ph.chipText, i === 2 && { color: t.onAccent }]}>{c}</Text>
+            </View>
+          ))}
+        </View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+const ph = StyleSheet.create({
+  wrap: { height: 360, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden', marginBottom: 24, paddingHorizontal: PAD, justifyContent: 'space-between', paddingBottom: 24 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: radius.pill, padding: 6, paddingRight: 16 },
+  mark: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  hello: { ...font.medium, fontSize: 11, color: 'rgba(255,255,255,0.75)' },
+  studio: { ...font.bold, fontSize: 14, color: '#FFFFFF', letterSpacing: -0.2 },
+  round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  bottom: {},
+  chips: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  chip: { borderRadius: radius.pill, paddingHorizontal: 14, height: 32, justifyContent: 'center' },
+  chipText: { ...font.bold, fontSize: 12, color: '#FFFFFF' },
 });

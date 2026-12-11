@@ -55,6 +55,50 @@ export const THEMES: Record<ThemeMode, Theme> = {
   },
 };
 
+/** Design versions kept side by side so they can be compared. V1 and V2 share a palette. */
+export type Variant = 'v1' | 'v2' | 'v3';
+export const VARIANTS: { id: Variant; name: string }[] = [
+  { id: 'v1', name: 'Soft cards' },
+  { id: 'v2', name: 'Soft cards + photo header' },
+  { id: 'v3', name: 'Photo-led, orange accent' },
+];
+
+const V3: Record<ThemeMode, Theme> = {
+  light: {
+    mode: 'light',
+    bg: '#F4F3F0', card: '#FFFFFF', well: '#F0EEEA',
+    ink: '#111113', inkSoft: '#3A3A3F', muted: '#8C8C93', line: 'rgba(17,17,19,0.07)',
+    accent: '#FF6A1F', onAccent: '#FFFFFF',
+    primary: '#111113', onPrimary: '#FFFFFF',
+    danger: '#E5484D', shadow: '#2A1A0E', shadowOpacity: 0.08,
+    glass: 'rgba(255,255,255,0.72)', glassLine: 'rgba(255,255,255,0.85)',
+    swatches: ['#FFFFFF', '#F4F1EC', '#EDE6DC', '#E4E9EE', '#EBEFE4', '#FBE3D4', '#FF6A1F', '#111113'],
+  },
+  dark: {
+    mode: 'dark',
+    bg: '#0C0C0E', card: '#18181B', well: '#232327',
+    ink: '#F5F5F7', inkSoft: '#D2D2D8', muted: '#8E8E96', line: 'rgba(255,255,255,0.08)',
+    accent: '#FF7A30', onAccent: '#FFFFFF',
+    primary: '#F5F5F7', onPrimary: '#0C0C0E',
+    danger: '#FF6369', shadow: '#000000', shadowOpacity: 0.4,
+    glass: 'rgba(30,30,34,0.62)', glassLine: 'rgba(255,255,255,0.10)',
+    swatches: ['#FFFFFF', '#F4F1EC', '#EDE6DC', '#2A2A2E', '#18181B', '#3A2A20', '#FF7A30', '#0C0C0E'],
+  },
+};
+
+export const themeFor = (v: Variant, m: ThemeMode): Theme => (v === 'v3' ? V3[m] : THEMES[m]);
+
+export const VariantContext = createContext<{ variant: Variant; setVariant: (v: Variant) => void }>({ variant: 'v3', setVariant: () => {} });
+export const useVariant = () => useContext(VariantContext).variant;
+
+/** Dark frosted glass that sits on photos in either theme, with white text on it. */
+export const photoGlass = (blur = 20) => ({
+  backgroundColor: 'rgba(18,18,20,0.38)',
+  borderWidth: 1,
+  borderColor: 'rgba(255,255,255,0.16)',
+  ...(Platform.OS === 'web' ? ({ backdropFilter: `blur(${blur}px) saturate(150%)`, WebkitBackdropFilter: `blur(${blur}px) saturate(150%)` } as object) : {}),
+});
+
 export const ThemeContext = createContext<{ t: Theme; toggle: () => void }>({ t: THEMES.light, toggle: () => {} });
 export const useTheme = () => useContext(ThemeContext).t;
 export const useThemeToggle = () => useContext(ThemeContext).toggle;

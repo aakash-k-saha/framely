@@ -1,0 +1,249 @@
+import { Aperture, ArrowRight, Images, LayoutGrid, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
+import { ratioLabel, SIZE_PRESETS, type Project } from '../core';
+import { Pill } from './components/Pill';
+import { PressableScale } from './components/PressableScale';
+import { Sheet } from './components/Sheet';
+import { DesignThumb } from './DesignThumb';
+import { greeting } from './HomeScreen';
+import { samplePhoto } from './samples';
+import { SizePicker, type Size } from './SizePicker';
+import { font, glass, lift, photoGlass, radius, springs, type, useTheme, useThemeToggle } from './theme';
+
+const PAD = 20;
+const enter = (i: number) => FadeInDown.delay(70 * i).springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness);
+
+type Filter = 'all' | 'post' | 'square' | 'story';
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'post', label: 'Posts' },
+  { id: 'square', label: 'Square' },
+  { id: 'story', label: 'Stories' },
+];
+const matches = (d: Project, f: Filter) =>
+  f === 'all' || (f === 'post' && d.height > d.width * 1.1 && d.height < d.width * 1.6) || (f === 'square' && d.width === d.height) || (f === 'story' && d.height >= d.width * 1.6);
+
+/**
+ * V3: photo-led home. A full-bleed photo hero with glass controls and an accent CTA, big
+ * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
+ * overlaid titles, and a floating glass nav with a raised centre + button.
+ */
+export function HomeV3({ designs, onOpen, onCreate, insets }: {
+  designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; insets: { top: number; bottom: number };
+}) {
+  const t = useTheme();
+  const toggle = useThemeToggle();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [designsY, setDesignsY] = useState(0);
+  const [newOpen, setNewOpen] = useState(false);
+  const [size, setSize] = useState<Size>({ width: 1080, height: 1350 });
+  const [filter, setFilter] = useState<Filter>('all');
+  const photos = designs.reduce((n, d) => n + d.frames.length, 0);
+  const shown = designs.filter((d) => matches(d, filter));
+  const tools = [
+    { label: 'Post', sub: '4:5', Icon: Smartphone, size: SIZE_PRESETS[0] },
+    { label: 'Square', sub: '1:1', Icon: Square, size: SIZE_PRESETS[1] },
+    { label: 'Story', sub: '9:16', Icon: Ratio, size: SIZE_PRESETS[2] },
+  ];
+
+  return (
+    <View style={[styles.root, { backgroundColor: t.bg }]}>
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: insets.bottom + 130 }} showsVerticalScrollIndicator={false}>
+        <Animated.View entering={FadeIn.duration(600)} style={[styles.hero, { paddingTop: insets.top + 8 }]}>
+          <Image source={{ uri: samplePhoto('leafeye').uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,12,0.42)' }]} />
+          <View style={styles.heroTop}>
+            <View style={[styles.brand, photoGlass()]}>
+              <View style={[styles.mark, { backgroundColor: t.accent }]}><Aperture size={16} color={t.onAccent} strokeWidth={2.4} /></View>
+              <View>
+                <Text style={styles.hello}>{greeting()}</Text>
+                <Text style={styles.brandName}>Framely</Text>
+              </View>
+            </View>
+            <PressableScale onPress={toggle} style={[styles.round, photoGlass()]} accessibilityRole="button" accessibilityLabel={t.mode === 'light' ? 'Dark mode' : 'Light mode'}>
+              {t.mode === 'light' ? <Moon size={19} color="#FFFFFF" strokeWidth={2} /> : <Sun size={19} color="#FFFFFF" strokeWidth={2} />}
+            </PressableScale>
+          </View>
+          <Animated.View entering={enter(1)}>
+            <Text style={[styles.kicker, { color: t.accent }]}>OFFLINE PHOTO STUDIO</Text>
+            <Text style={styles.display}>Turn moments</Text>
+            <Text style={styles.display}>into <Text style={{ color: t.accent }}>frames.</Text></Text>
+            <Text style={styles.heroSub}>Collages for posts and stories, laid out by hand or by asking. Nothing leaves your phone.</Text>
+            <View style={styles.heroActions}>
+              <PressableScale onPress={() => setNewOpen(true)} haptic="medium" pressedScale={0.96} style={[styles.cta, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="Start creating">
+                <Text style={[styles.ctaText, { color: t.onAccent }]}>Start creating</Text>
+                <View style={styles.ctaArrow}><ArrowRight size={16} color={t.accent} strokeWidth={2.6} /></View>
+              </PressableScale>
+              {designs[0] && (
+                <PressableScale onPress={() => onOpen(designs[0].id)} pressedScale={0.96} style={[styles.ghost, photoGlass()]} accessibilityRole="button" accessibilityLabel="Continue last design">
+                  <Text style={styles.ghostText}>Continue</Text>
+                </PressableScale>
+              )}
+            </View>
+          </Animated.View>
+        </Animated.View>
+
+        <Animated.View entering={enter(2)} style={[styles.stats, { backgroundColor: t.card }, lift(t, 2)]}>
+          {[
+            { n: String(designs.length), l: 'Designs' },
+            { n: String(photos), l: 'Photos' },
+            { n: '0', l: 'Uploads' },
+          ].map((s, i) => (
+            <View key={s.l} style={[styles.stat, i > 0 && { borderLeftWidth: 1, borderColor: t.line }]}>
+              <Text style={[styles.num, { color: t.ink }]}>{s.n}</Text>
+              <Text style={[styles.statLabel, { color: t.muted }]}>{s.l}</Text>
+            </View>
+          ))}
+        </Animated.View>
+
+        <Animated.View entering={enter(3)} style={styles.sectionRow}>
+          <Text style={[type.section, { color: t.ink }]}>Quick start</Text>
+          <PressableScale onPress={() => setNewOpen(true)} accessibilityRole="button" accessibilityLabel="All sizes">
+            <Text style={[styles.link, { color: t.accent }]}>All sizes</Text>
+          </PressableScale>
+        </Animated.View>
+        <Animated.View entering={enter(4)} style={styles.tools}>
+          {tools.map(({ label, sub, Icon, size: s }) => (
+            <PressableScale key={label} onPress={() => onCreate({ width: s.width, height: s.height })} pressedScale={0.95}
+              style={[styles.tool, { backgroundColor: t.card }, lift(t)]} accessibilityRole="button" accessibilityLabel={`New ${label}`}>
+              <View style={[styles.toolChip, { backgroundColor: t.mode === 'light' ? '#FFF0E6' : 'rgba(255,122,48,0.16)' }]}>
+                <Icon size={20} color={t.accent} strokeWidth={2} />
+              </View>
+              <Text style={[styles.toolLabel, { color: t.ink }]}>{label}</Text>
+              <Text style={[styles.toolSub, { color: t.muted }]}>{sub}</Text>
+            </PressableScale>
+          ))}
+          <PressableScale onPress={() => setNewOpen(true)} pressedScale={0.95} style={[styles.tool, { backgroundColor: t.primary }, lift(t)]} accessibilityRole="button" accessibilityLabel="Custom size">
+            <View style={[styles.toolChip, { backgroundColor: t.accent }]}>
+              <Sparkles size={20} color={t.onAccent} strokeWidth={2} />
+            </View>
+            <Text style={[styles.toolLabel, { color: t.onPrimary }]}>Custom</Text>
+            <Text style={[styles.toolSub, { color: t.onPrimary, opacity: 0.55 }]}>Any size</Text>
+          </PressableScale>
+        </Animated.View>
+
+        <View onLayout={(e) => setDesignsY(e.nativeEvent.layout.y)}>
+          <Animated.View entering={enter(5)} style={styles.sectionRow}>
+            <Text style={[type.section, { color: t.ink }]}>Your designs</Text>
+            <Text style={[styles.link, { color: t.muted }]}>{shown.length} of {designs.length}</Text>
+          </Animated.View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {FILTERS.map((f) => {
+              const on = f.id === filter;
+              return (
+                <PressableScale key={f.id} onPress={() => setFilter(f.id)} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={`Show ${f.label}`}
+                  style={[styles.chip, on ? { backgroundColor: t.accent } : { backgroundColor: t.card, borderColor: t.line, borderWidth: 1 }]}>
+                  <Text style={[styles.chipText, { color: on ? t.onAccent : t.inkSoft }]}>{f.label}</Text>
+                </PressableScale>
+              );
+            })}
+          </ScrollView>
+          <Animated.View layout={LinearTransition.springify().damping(springs.soft.damping)} style={styles.grid}>
+            {shown.map((d, i) => (
+              <Animated.View key={d.id} entering={FadeInRight.delay(80 * i).springify().damping(springs.soft.damping)} style={styles.cell}>
+                <PressableScale onPress={() => onOpen(d.id)} pressedScale={0.97} style={[styles.card, lift(t)]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}`}>
+                  <DesignThumb project={d} maxW={185} maxH={240} fit="cover" />
+                  <View style={[styles.cardRatio, photoGlass(12)]}>
+                    <Text style={styles.cardRatioText}>{ratioLabel(d.width, d.height)}</Text>
+                  </View>
+                  <View style={[styles.cardFoot, photoGlass()]}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>{d.name}</Text>
+                    <Text style={styles.cardMeta}>{d.frames.length} {d.frames.length === 1 ? 'photo' : 'photos'}</Text>
+                  </View>
+                </PressableScale>
+              </Animated.View>
+            ))}
+            {shown.length === 0 && (
+              <View style={[styles.empty, { backgroundColor: t.card }]}>
+                <Images size={22} color={t.muted} strokeWidth={1.8} />
+                <Text style={[styles.emptyText, { color: t.muted }]}>No designs in this size yet</Text>
+              </View>
+            )}
+          </Animated.View>
+        </View>
+      </ScrollView>
+
+      <View style={[styles.navWrap, { bottom: insets.bottom + 10 }]} pointerEvents="box-none">
+        <View style={[styles.nav, glass(t, 28), { backgroundColor: t.mode === 'light' ? 'rgba(255,255,255,0.9)' : 'rgba(28,28,32,0.88)' }, lift(t, 2)]}>
+          <NavItem Icon={House} label="Home" active onPress={() => scroll.current?.scrollTo({ y: 0, animated: true })} />
+          <NavItem Icon={LayoutGrid} label="Designs" onPress={() => scroll.current?.scrollTo({ y: designsY - 12, animated: true })} />
+          <PressableScale onPress={() => setNewOpen(true)} haptic="medium" pressedScale={0.9} style={[styles.plus, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="New design">
+            <Plus size={26} color={t.onAccent} strokeWidth={2.6} />
+          </PressableScale>
+          <NavItem Icon={Ratio} label="Sizes" onPress={() => setNewOpen(true)} />
+          <NavItem Icon={t.mode === 'light' ? Moon : Sun} label="Theme" onPress={toggle} />
+        </View>
+      </View>
+
+      <Sheet open={newOpen} onClose={() => setNewOpen(false)} bottomInset={insets.bottom}>
+        <Text style={[type.title, { color: t.ink }]}>New design</Text>
+        <Text style={[styles.sheetSub, { color: t.muted }]}>Choose a size. You can change it any time.</Text>
+        <SizePicker value={size} onChange={setSize} />
+        <Pill label="Create design" icon={ArrowRight} variant="accent" style={{ marginTop: 20 }} onPress={() => { setNewOpen(false); onCreate(size); }} />
+      </Sheet>
+    </View>
+  );
+}
+
+function NavItem({ Icon, label, active, onPress }: { Icon: typeof House; label: string; active?: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <PressableScale onPress={onPress} style={styles.navItem} accessibilityRole="button" accessibilityLabel={label}>
+      <Icon size={21} color={active ? t.accent : t.muted} strokeWidth={2} />
+      <Text style={[styles.navLabel, { color: active ? t.accent : t.muted }]}>{label}</Text>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  hero: { height: 540, paddingHorizontal: PAD, paddingBottom: 64, justifyContent: 'space-between', borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden' },
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: radius.pill, padding: 6, paddingRight: 16 },
+  mark: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  hello: { ...font.medium, fontSize: 11, color: 'rgba(255,255,255,0.75)' },
+  brandName: { ...font.heavy, fontSize: 15, color: '#FFFFFF', letterSpacing: -0.3 },
+  round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  kicker: { ...font.heavy, fontSize: 11, letterSpacing: 1.6, marginBottom: 8 },
+  display: { ...font.heavy, fontSize: 44, lineHeight: 47, letterSpacing: -2, color: '#FFFFFF' },
+  heroSub: { ...font.medium, fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.78)', marginTop: 12, maxWidth: 320 },
+  heroActions: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  cta: { height: 52, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', paddingLeft: 22, paddingRight: 6, gap: 12 },
+  ctaText: { ...font.bold, fontSize: 15 },
+  ctaArrow: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  ghost: { height: 52, borderRadius: radius.pill, paddingHorizontal: 22, justifyContent: 'center' },
+  ghostText: { ...font.bold, fontSize: 15, color: '#FFFFFF' },
+  stats: { flexDirection: 'row', marginHorizontal: PAD, marginTop: -40, borderRadius: 28, paddingVertical: 18, marginBottom: 30 },
+  stat: { flex: 1, alignItems: 'center' },
+  num: { ...font.light, fontSize: 34, letterSpacing: -1.4, lineHeight: 38 },
+  unit: { ...font.medium, fontSize: 13, letterSpacing: 0 },
+  statLabel: { ...font.semibold, fontSize: 12, marginTop: 2 },
+  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: PAD, marginBottom: 14 },
+  link: { ...font.bold, fontSize: 13 },
+  tools: { flexDirection: 'row', gap: 10, paddingHorizontal: PAD, marginBottom: 32 },
+  tool: { flex: 1, borderRadius: 24, paddingVertical: 14, alignItems: 'center' },
+  toolChip: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  toolLabel: { ...font.bold, fontSize: 13, letterSpacing: -0.2 },
+  toolSub: { ...font.medium, fontSize: 11, marginTop: 1 },
+  chips: { gap: 8, paddingHorizontal: PAD, marginBottom: 14 },
+  chip: { height: 36, borderRadius: radius.pill, paddingHorizontal: 18, justifyContent: 'center' },
+  chipText: { ...font.bold, fontSize: 13 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: PAD },
+  cell: { width: 185 },
+  card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
+  cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
+  cardRatioText: { ...font.bold, fontSize: 11, color: '#FFFFFF' },
+  cardFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 9 },
+  cardTitle: { ...font.bold, fontSize: 14, letterSpacing: -0.3, color: '#FFFFFF' },
+  cardMeta: { ...font.medium, fontSize: 11.5, marginTop: 1, color: 'rgba(255,255,255,0.75)' },
+  empty: { width: '100%', height: 120, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  emptyText: { ...font.semibold, fontSize: 13 },
+  navWrap: { position: 'absolute', left: PAD, right: PAD, alignItems: 'center' },
+  nav: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, paddingHorizontal: 10, height: 70, width: '100%', justifyContent: 'space-between' },
+  navItem: { width: 58, alignItems: 'center', gap: 3 },
+  navLabel: { ...font.semibold, fontSize: 10.5 },
+  plus: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', marginTop: -26, borderWidth: 4, borderColor: 'transparent' },
+  sheetSub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 18 },
+});

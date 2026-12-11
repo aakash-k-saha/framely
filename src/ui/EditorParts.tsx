@@ -12,6 +12,8 @@ export interface DockAction {
   on: () => void;
   active?: boolean;
   danger?: boolean;
+  disabled?: boolean;
+  accent?: boolean;
 }
 
 /**
@@ -43,6 +45,30 @@ export function Dock({ mode, actions, onAsk }: { mode: string; actions: DockActi
 
 const dangerTint = (m: 'light' | 'dark') => (m === 'light' ? '#FCECEC' : 'rgba(255,99,105,0.14)');
 
+/**
+ * V3: a two-row tool grid on a panel with a rounded top, like a video editor's toolbar.
+ * The top row is the canvas, the bottom row acts on the selected photo and dims without one.
+ */
+export function ToolGrid({ rows, bottomInset }: { rows: DockAction[][]; bottomInset: number }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.grid, { backgroundColor: t.card, paddingBottom: Math.max(bottomInset, 12) + 4 }, lift(t, 2)]}>
+      {rows.map((row, r) => (
+        <View key={r} style={[styles.gridRow, r > 0 && { borderTopWidth: 1, borderColor: t.line }]}>
+          {row.map(({ label, Icon, on, active, danger, disabled, accent }) => (
+            <PressableScale key={label} onPress={on} disabled={disabled} style={styles.gridItem} accessibilityRole="button" accessibilityLabel={label}>
+              <View style={[styles.gridChip, accent ? { backgroundColor: t.accent } : active ? { backgroundColor: t.primary } : null]}>
+                <Icon size={21} color={accent ? t.onAccent : active ? t.onPrimary : danger ? t.danger : t.ink} strokeWidth={1.9} />
+              </View>
+              <Text style={[styles.gridLabel, { color: accent ? t.accent : danger ? t.danger : t.muted }]} numberOfLines={1}>{label}</Text>
+            </PressableScale>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Canvas colour swatches in a card that springs up from the dock. */
 export function ColourCard({ value, onPick }: { value: string; onPick: (c: string) => void }) {
   const t = useTheme();
@@ -73,6 +99,11 @@ const styles = StyleSheet.create({
   toolChip: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   toolLabel: { ...font.semibold, fontSize: 10.5, marginTop: 4 },
   ask: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  grid: { borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingTop: 8, paddingHorizontal: 10 },
+  gridRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
+  gridItem: { flex: 1, alignItems: 'center' },
+  gridChip: { width: 44, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  gridLabel: { ...font.semibold, fontSize: 10.5, marginTop: 3 },
   colour: { position: 'absolute', bottom: 12, alignSelf: 'center', borderRadius: radius.lg, padding: 16, width: 300 },
   cardTitle: { ...font.bold, fontSize: 14, letterSpacing: -0.2, marginBottom: 12 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
