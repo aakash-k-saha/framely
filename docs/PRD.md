@@ -1,0 +1,119 @@
+# PRD: Framely - Offline Instagram Canvas Editor (v1)
+
+Status: Approved to proceed. Open questions in section 9 are treated as confirmed.
+
+## 1. Overview
+Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for creating Instagram posts, images and stories. There is no login and no network. All data and the AI model live on the device, and the app ships as a single package. Users edit on a canvas by touch, or by chatting with an on-device LLM, e.g. "move the second photo to the left", "delete the last frame", "write a caption for a beach trip".
+
+## 2. Goals
+1. Create Instagram posts, images and stories.
+2. Provide a canvas with built-in templates and a blank canvas.
+3. Let users upload photos, then drag, drop, rearrange, resize, rotate and delete frames, and swap a frame's photo.
+4. Let users make these edits by chatting with a local LLM.
+5. Work 100% offline, with all data stored on the device.
+
+## 3. Non-goals (v1)
+- Login, cloud sync, analytics or any network call.
+- Video and reels.
+- Image generation or AI photo edits (background removal, filters via AI).
+- Android.
+- Direct posting to Instagram (users export or use the share sheet).
+- Photo understanding by the LLM (text-only model).
+
+## 4. Target device and users
+- iPhone 14 Plus (A15 chip, 6 GB RAM, 6.7" screen), portrait only.
+- Casual users who want quick, good-looking Instagram content without a complex editor.
+
+## 5. Features
+
+### 5.1 Formats
+| Format | Size |
+|---|---|
+| Post | 1080 x 1350 (4:5) |
+| Square | 1080 x 1080 (1:1) |
+| Story | 1080 x 1920 (9:16) |
+
+### 5.2 Canvas and templates
+- Start from a blank canvas or from a built-in template (about 10-15 photo-collage layouts per format).
+- Templates are made of empty frames. Tapping a frame lets the user pick a photo from the gallery.
+- Background colour setting.
+
+### 5.3 Frame editing
+- Add a photo as a new frame, or fill an empty frame.
+- Drag to move; pinch or corner handles to resize; rotate handle or two-finger rotate.
+- Delete frame; replace the frame's photo.
+- Bring forward / send backward.
+- Undo and redo.
+- Optional: snap to guides and canvas edges.
+
+### 5.4 Text
+- Add and edit text boxes (font, size, colour, alignment). Text boxes move, resize, rotate and delete like frames.
+
+### 5.5 Chat assistant (on-device LLM)
+- A chat panel below or over the canvas.
+- Supported intents in v1:
+  - Move / reposition (e.g. "move frame 2 to the top right", "centre the first photo")
+  - Resize / rotate
+  - Delete
+  - Swap or reorder frames
+  - Apply a template or change layout (e.g. "make it a 3-photo grid")
+  - Add or edit text
+  - Write a caption (from the user's description) and suggest hashtags
+- The LLM does not edit pixels. It converts the request into structured commands (see section 6).
+- Every chat edit can be undone.
+- If a request is not understood, the assistant says so and suggests an example.
+
+### 5.6 Projects and storage
+- Auto-save designs locally; a "My Designs" screen to open, duplicate and delete.
+- Nothing leaves the device.
+
+### 5.7 Export
+- Export PNG or JPG at full resolution (1080 px wide) to the Photos library.
+- iOS share sheet.
+
+## 6. Chat-to-canvas design
+1. The app sends the LLM a compact JSON snapshot of the canvas (frame ids, position, size, rotation, order, text) and the user's message.
+2. The LLM replies with a list of commands from a fixed set, e.g. `move`, `resize`, `rotate`, `delete`, `swap`, `reorder`, `apply_template`, `add_text`, `set_caption`.
+3. The app validates the commands against a schema, rejects unknown or out-of-range ones, applies them, and records them as one undo step.
+4. Caption requests return plain text that the user can edit, copy or insert as a text box.
+
+## 7. Technical approach
+| Area | Choice |
+|---|---|
+| App | React Native + TypeScript |
+| Canvas and gestures | `react-native-skia`, Gesture Handler, Reanimated |
+| On-device LLM | 1-3B model, 4-bit quantized (Qwen2.5 / Llama 3.2 class) via `llama.rn` (llama.cpp), bundled in the app (~1-2 GB) |
+| Logic layer ("backend") | TypeScript module inside the app: project model, command executor, LLM wrapper. Python is not used (see section 9, Q1). |
+| Storage | SQLite or MMKV for project JSON; images in the app file sandbox |
+| Export | Skia offscreen render, saved to Photos |
+| Build | Xcode / EAS Build (needs a Mac or cloud iOS build) |
+
+Notes:
+- Model size is chosen to fit the iPhone 14 Plus memory budget and keep replies to a few seconds.
+- Constrained decoding (JSON grammar) is used so the model returns valid commands.
+
+## 8. Success criteria
+- Works fully in airplane mode; no network permission or calls.
+- A simple chat edit (move, delete, resize, swap) completes in under ~5 s.
+- At least 90% of simple commands are understood in testing.
+- Exports are 1080 px wide and match the on-screen canvas.
+- Installed size under ~2.5 GB; no crashes from memory pressure on iPhone 14 Plus.
+
+## 9. Open questions and assumptions
+| # | Question | Assumption until answered |
+|---|---|---|
+| 1 | Python backend? On-device LLMs on iOS run through native code, and embedding Python adds size, complexity and App Store risk. | Replace with a TypeScript logic layer inside the app. |
+| 2 | Are Post, Square and Story enough formats? | Yes. |
+| 3 | Is text-only caption generation (no photo understanding) fine? | Yes. |
+| 4 | Is a ~1-2 GB app download acceptable? | Yes. |
+| 5 | iOS builds need a Mac/Xcode or EAS Build. | Code written here, built and tested on a Mac or EAS. |
+
+## 10. Milestones
+1. Project setup and canvas with frames (move, resize, rotate, delete, replace photo).
+2. Templates, text, undo/redo, auto-save, My Designs.
+3. Export to Photos and share.
+4. On-device LLM integration and command executor.
+5. Chat UI, caption writing, polish and testing on iPhone 14 Plus.
+
+## 11. Future (post v1)
+Vision model for photo-aware captions, more templates and fonts, stickers, filters, Android, optional cloud backup.
