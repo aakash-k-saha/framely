@@ -129,3 +129,36 @@ describe('canvas size', () => {
     expect(ratioLabel(2000, 1000)).toBe('2:1');
   });
 });
+
+describe('text boxes', () => {
+  it('adds, styles and resizes text, scaling the type with the box', () => {
+    const ed = createEditor(newProject());
+    ed.run([{ type: 'add_text', id: 't', content: 'Hello', font: 'display', size: 100, width: 800 }]);
+    const t0 = ed.project.frames[0];
+    expect(t0.text).toMatchObject({ content: 'Hello', font: 'display', size: 100, align: 'center' });
+    ed.run([{ type: 'set_text', id: 't', color: '#FF6A1F', align: 'left' }]);
+    expect(ed.project.frames[0].text).toMatchObject({ color: '#FF6A1F', align: 'left' });
+    ed.run([{ type: 'resize', id: 't', width: 400, height: 100 }]);
+    expect(ed.project.frames[0].text?.size).toBe(50);
+    ed.undo();
+    expect(ed.project.frames[0].text?.size).toBe(100);
+  });
+
+  it('rejects bad text commands', () => {
+    const p: Project = { ...newProject(), frames: [{ id: 'a', x: 100, y: 100, width: 200, height: 200, rotation: 0, photo: null }] };
+    const r = validateCommands([
+      { type: 'add_text', content: '' },
+      { type: 'add_text', content: 'x', font: 'comic' },
+      { type: 'set_text', id: 'a', color: '#000000' },
+      { type: 'add_text', content: 'ok', size: 5 },
+    ], p);
+    expect(r.commands).toHaveLength(0);
+    expect(r.errors).toHaveLength(4);
+  });
+
+  it('lets the assistant add text', async () => {
+    const ed = createEditor(newProject());
+    await ed.chat(createMockAiService(), 'add text "Summer in Rome"');
+    expect(ed.project.frames[0].text?.content).toBe('Summer in Rome');
+  });
+});

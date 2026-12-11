@@ -8,6 +8,7 @@ export function commandPrompt(snapshot: CanvasSnapshot): string {
     'Coordinates are pixels; x and y are the frame centre; rotation is degrees clockwise.',
     'Users count frames from 1 ("frame 2" is n=2). Use frame ids from the canvas, never invent ids.',
     'Photos may have a description and tags: use them when the user names a photo by its content.',
+    'Text boxes have a text field. add_text needs content; font is one of modern, editorial, hand, display; colours are #rrggbb; align is left, center or right. Use set_text to change an existing text box.',
     'If the request is unclear, return no commands and a reply with an example request.',
     `Canvas: ${JSON.stringify(snapshot)}`,
   ].join('\n');

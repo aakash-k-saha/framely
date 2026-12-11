@@ -1,4 +1,5 @@
-import { Blur, Circle, Group, Image, Line, Path, RoundedRect, Rect, Skia, useImage, vec, type SkImage } from '@shopify/react-native-skia';
+import { Blur, Circle, Group, Image, Line, Paragraph, Path, RoundedRect, Rect, Skia, useImage, vec, type SkImage, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
+import { layoutText } from './text';
 import { useEffect, useMemo } from 'react';
 import { useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 import type { Frame } from '../core';
@@ -33,13 +34,15 @@ interface Props {
   knob: string;
   /** 'photo' draws the picture; 'overlay' draws only the selection outline and handles, on top of everything. */
   layer?: 'photo' | 'overlay';
+  /** Fonts for text boxes; text is skipped until they load. */
+  fonts?: SkTypefaceFontProvider | null;
 }
 
 /**
  * One frame on the Skia canvas. Motion runs on the UI thread through Reanimated values:
  * it pops in when added, lifts with a soft shadow while dragged, and its selection fades in.
  */
-export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFill, knob, layer = 'photo' }: Props) {
+export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFill, knob, layer = 'photo', fonts }: Props) {
   const img = useFrameImage(frame.photo?.uri);
   const { width: w, height: h, x, y, rotation } = frame;
   const px = 1 / scale;
@@ -75,7 +78,10 @@ export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFi
 
   return (
     <Group transform={transform} opacity={opacity}>
-      {layer === 'photo' && <>
+      {layer === 'photo' && frame.text && fonts && (
+        <Paragraph paragraph={layoutText(frame.text, w, fonts).para} x={-w / 2} y={-h / 2} width={w} />
+      )}
+      {layer === 'photo' && !frame.text && <>
       <RoundedRect x={-w / 2} y={shadowY} width={w} height={h} r={8 * px} color="#000000" opacity={shadowOpacity}>
         <Blur blur={18 * px} />
       </RoundedRect>

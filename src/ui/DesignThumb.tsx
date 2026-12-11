@@ -1,8 +1,18 @@
-import { Canvas, Group, Image, Rect, Skia, useImage } from '@shopify/react-native-skia';
+import { Canvas, Group, Image, Paragraph, Rect, Skia, useImage, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
+import { layoutText, useFontProvider } from './text';
 import type { Frame, Project } from '../core';
 
-function ThumbFrame({ f }: { f: Frame }) {
+function ThumbFrame({ f, fonts }: { f: Frame; fonts: SkTypefaceFontProvider | null }) {
   const img = useImage(f.photo?.uri ?? null);
+  if (f.text) {
+    if (!fonts) return null;
+    const { para, height } = layoutText(f.text, f.width, fonts);
+    return (
+      <Group transform={[{ translateX: f.x }, { translateY: f.y }, { rotate: (f.rotation * Math.PI) / 180 }]}>
+        <Paragraph paragraph={para} x={-f.width / 2} y={-height / 2} width={f.width} />
+      </Group>
+    );
+  }
   return (
     <Group transform={[{ translateX: f.x }, { translateY: f.y }, { rotate: (f.rotation * Math.PI) / 180 }]}>
       <Group clip={Skia.XYWHRect(-f.width / 2, -f.height / 2, f.width, f.height)}>
@@ -17,6 +27,7 @@ function ThumbFrame({ f }: { f: Frame }) {
  * `fit="cover"` fills exactly maxW × maxH and crops, for photo-led cards.
  */
 export function DesignThumb({ project, maxW, maxH, fit = 'contain' }: { project: Project; maxW: number; maxH: number; fit?: 'contain' | 'cover' }) {
+  const fonts = useFontProvider();
   const cover = fit === 'cover';
   const s = cover ? Math.max(maxW / project.width, maxH / project.height) : Math.min(maxW / project.width, maxH / project.height);
   const w = cover ? maxW : project.width * s;
@@ -27,7 +38,7 @@ export function DesignThumb({ project, maxW, maxH, fit = 'contain' }: { project:
     <Canvas style={{ width: w, height: h }} pointerEvents="none">
       <Group transform={[{ translateX: dx }, { translateY: dy }, { scale: s }]}>
         <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
-        {project.frames.map((f) => <ThumbFrame key={f.id} f={f} />)}
+        {project.frames.map((f) => <ThumbFrame key={f.id} f={f} fonts={fonts} />)}
       </Group>
     </Canvas>
   );

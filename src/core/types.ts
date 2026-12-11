@@ -17,6 +17,20 @@ export interface Photo {
   sample?: string;
 }
 
+/** Text styles. The UI maps each font id to a bundled font file. */
+export type FontId = 'modern' | 'editorial' | 'hand' | 'display';
+export const FONT_IDS: FontId[] = ['modern', 'editorial', 'hand', 'display'];
+export type TextAlign = 'left' | 'center' | 'right';
+
+export interface TextContent {
+  content: string;
+  font: FontId;
+  /** Font size in canvas pixels. */
+  size: number;
+  color: string;
+  align: TextAlign;
+}
+
 export interface Frame {
   id: string;
   x: number;
@@ -24,8 +38,13 @@ export interface Frame {
   width: number;
   height: number;
   rotation: number;
-  /** null means an empty frame waiting for a photo. */
+  /** null means an empty frame waiting for a photo (unless it holds text). */
   photo: Photo | null;
+  /**
+   * Set for a text box. Its width is the wrapping width; its height is an estimate that the
+   * UI replaces with the measured height when drawing.
+   */
+  text?: TextContent;
 }
 
 export interface Project {

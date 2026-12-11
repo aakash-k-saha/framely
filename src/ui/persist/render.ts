@@ -1,5 +1,6 @@
 import { ClipOp, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage } from '@shopify/react-native-skia';
 import type { Project } from '../../core';
+import { layoutText, loadFontProvider } from '../text';
 
 export type ExportFormat = 'jpg' | 'png';
 
@@ -26,8 +27,18 @@ export async function renderDesign(p: Project, format: ExportFormat): Promise<st
   const empty = Skia.Paint();
   empty.setColor(Skia.Color('#DDDDE2'));
 
+  const fonts = await loadFontProvider();
   const images = await Promise.all(p.frames.map((f) => (f.photo ? loadImage(f.photo.uri) : Promise.resolve(null))));
   p.frames.forEach((f, i) => {
+    if (f.text) {
+      const { para, height } = layoutText(f.text, f.width, fonts);
+      c.save();
+      c.translate(f.x, f.y);
+      c.rotate(f.rotation, 0, 0);
+      para.paint(c, -f.width / 2, -height / 2);
+      c.restore();
+      return;
+    }
     const img = images[i];
     const dst = Skia.XYWHRect(-f.width / 2, -f.height / 2, f.width, f.height);
     c.save();

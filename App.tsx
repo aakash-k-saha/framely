@@ -5,6 +5,9 @@ import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
 import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { useFonts } from '@expo-google-fonts/manrope/useFonts';
+import { PlayfairDisplay_700Bold_Italic } from '@expo-google-fonts/playfair-display/700Bold_Italic';
+import { Caveat_700Bold } from '@expo-google-fonts/caveat/700Bold';
+import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue/400Regular';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -22,7 +25,7 @@ import { HomeV3 } from './src/ui/HomeV3';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
 export default function App() {
-  const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
+  const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold, PlayfairDisplay_700Bold_Italic, Caveat_700Bold, BebasNeue_400Regular });
   const [mode, setMode] = useState<ThemeMode>('light');
   const [variant, setVariant] = useState<Variant>(readVariant);
   useEffect(() => {

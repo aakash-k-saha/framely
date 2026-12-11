@@ -1,5 +1,5 @@
 import { isValidSize } from './sizes';
-import type { Photo, Project } from './types';
+import { FONT_IDS, type Photo, type Project, type TextContent } from './types';
 
 /**
  * The fixed set of edits (PRD section 6). Touch gestures and the AI both produce
@@ -19,12 +19,17 @@ export type Command =
   | { type: 'swap'; a: string; b: string }
   | { type: 'reorder'; id: string; to: 'front' | 'back' | 'forward' | 'backward' }
   | { type: 'set_background'; color: string }
-  | { type: 'set_size'; width: number; height: number };
+  | { type: 'set_size'; width: number; height: number }
+  | { type: 'add_text'; id?: string; content: string; x?: number; y?: number; width?: number; rotation?: number; font?: TextContent['font']; size?: number; color?: string; align?: TextContent['align'] }
+  | { type: 'set_text'; id: string; content?: string; font?: TextContent['font']; size?: number; color?: string; align?: TextContent['align'] };
 
 export const COMMAND_TYPES = [
   'add_frame', 'move', 'move_by', 'resize', 'scale', 'rotate', 'rotate_by', 'delete', 'duplicate',
-  'set_photo', 'swap', 'reorder', 'set_background', 'set_size',
+  'set_photo', 'swap', 'reorder', 'set_background', 'set_size', 'add_text', 'set_text',
 ] as const;
+
+export const MAX_TEXT_LENGTH = 500;
+export const TEXT_SIZE_RANGE = [12, 600] as const;
 
 export const MIN_FRAME_SIZE = 40;
 export const MAX_SCALE_OF_CANVAS = 3;
@@ -57,6 +62,16 @@ export function validateCommands(input: unknown, project: Project): ValidationRe
   const okW = (v: unknown) => isNum(v) && v >= MIN_FRAME_SIZE && v <= maxW;
   const okH = (v: unknown) => isNum(v) && v >= MIN_FRAME_SIZE && v <= maxH;
   const hasFrame = (id: unknown) => isStr(id) && ids.has(id);
+  const textIds = new Set(project.frames.filter((f) => f.text).map((f) => f.id));
+  /** Checks the optional style fields shared by add_text and set_text. */
+  const badStyle = (c: Record<string, unknown>): string | null => {
+    if (c.content !== undefined && (typeof c.content !== 'string' || c.content.length > MAX_TEXT_LENGTH)) return `text must be at most ${MAX_TEXT_LENGTH} characters`;
+    if (c.font !== undefined && !FONT_IDS.includes(c.font as never)) return `font must be one of ${FONT_IDS.join(', ')}`;
+    if (c.size !== undefined && (!isNum(c.size) || c.size < TEXT_SIZE_RANGE[0] || c.size > TEXT_SIZE_RANGE[1])) return 'text size out of range';
+    if (c.color !== undefined && !isColor(c.color)) return 'colour must look like #rrggbb';
+    if (c.align !== undefined && !['left', 'center', 'right'].includes(c.align as string)) return 'align must be left, center or right';
+    return null;
+  };
 
   input.forEach((raw, i) => {
     const c = raw as Record<string, unknown>;
@@ -110,8 +125,32 @@ export function validateCommands(input: unknown, project: Project): ValidationRe
           ids.add(c.newId);
         }
         break;
+      case 'add_text': {
+        if (typeof c.content !== 'string' || !c.content.trim()) return fail('text is empty');
+        const why = badStyle(c);
+        if (why) return fail(why);
+        if (c.x !== undefined && !inX(c.x)) return fail('x out of range');
+        if (c.y !== undefined && !inY(c.y)) return fail('y out of range');
+        if (c.width !== undefined && !okW(c.width)) return fail('width out of range');
+        if (c.rotation !== undefined && !isNum(c.rotation)) return fail('rotation must be a number');
+        if (c.id !== undefined) {
+          if (!isStr(c.id) || ids.has(c.id)) return fail('id is taken');
+          ids.add(c.id);
+          textIds.add(c.id);
+        }
+        break;
+      }
+      case 'set_text': {
+        if (!hasFrame(c.id)) return fail('no such frame');
+        if (!textIds.has(c.id as string)) return fail('that frame is not a text box');
+        if (c.content !== undefined && (typeof c.content !== 'string' || !c.content.trim())) return fail('text is empty');
+        const why = badStyle(c);
+        if (why) return fail(why);
+        break;
+      }
       case 'set_photo': {
         if (!hasFrame(c.id)) return fail('no such frame');
+        if (textIds.has(c.id as string)) return fail('a text box cannot hold a photo');
         const p = c.photo as Photo | null;
         if (p !== null && (!p || !isStr(p.uri) || !isNum(p.width) || !isNum(p.height))) return fail('bad photo');
         break;

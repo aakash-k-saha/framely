@@ -1,6 +1,22 @@
 import { MIN_FRAME_SIZE, type Command } from './commands';
 import { newId } from './ids';
-import type { Frame, Project } from './types';
+import type { Frame, Project, TextContent } from './types';
+
+/** Rough text height before the UI measures it: lines × size × 1.2. */
+export function estimateTextHeight(t: TextContent, width: number): number {
+  const perLine = Math.max(1, Math.floor(width / (t.size * 0.55)));
+  const lines = t.content.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
+  return Math.round(lines * t.size * 1.2);
+}
+
+/** Resizing a text box scales its type with it, so the words keep their look. */
+function resized(f: Frame, width: number, height: number): Frame {
+  if (!f.text) return { ...f, width: clampSize(width), height: clampSize(height) };
+  const k = width / f.width;
+  const text = { ...f.text, size: Math.max(12, Math.min(600, Math.round(f.text.size * k * 10) / 10)) };
+  const w = clampSize(width);
+  return { ...f, width: w, height: clampSize(estimateTextHeight(text, w)), text };
+}
 
 const clampSize = (v: number) => Math.max(MIN_FRAME_SIZE, v);
 const normDeg = (d: number) => ((d % 360) + 540) % 360 - 180;
@@ -33,9 +49,9 @@ export function applyCommand(p: Project, c: Command): Project {
     case 'move_by':
       return mapFrame(p, c.id, (f) => ({ ...f, x: f.x + c.dx, y: f.y + c.dy }));
     case 'resize':
-      return mapFrame(p, c.id, (f) => ({ ...f, width: clampSize(c.width), height: clampSize(c.height) }));
+      return mapFrame(p, c.id, (f) => resized(f, c.width, c.height));
     case 'scale':
-      return mapFrame(p, c.id, (f) => ({ ...f, width: clampSize(f.width * c.factor), height: clampSize(f.height * c.factor) }));
+      return mapFrame(p, c.id, (f) => resized(f, f.width * c.factor, f.height * c.factor));
     case 'rotate':
       return mapFrame(p, c.id, (f) => ({ ...f, rotation: normDeg(c.degrees) }));
     case 'rotate_by':
@@ -52,14 +68,47 @@ export function applyCommand(p: Project, c: Command): Project {
       return { ...p, frames };
     }
     case 'set_photo':
-      return mapFrame(p, c.id, (f) => ({ ...f, photo: c.photo }));
+      return mapFrame(p, c.id, (f) => (f.text ? f : { ...f, photo: c.photo }));
+    case 'add_text': {
+      const width = c.width ?? Math.round(p.width * 0.8);
+      const text: TextContent = {
+        content: c.content,
+        font: c.font ?? 'editorial',
+        size: c.size ?? Math.round(Math.min(p.width, p.height) * 0.085),
+        color: c.color ?? '#111113',
+        align: c.align ?? 'center',
+      };
+      const frame: Frame = {
+        id: c.id ?? newId('t'),
+        x: c.x ?? p.width / 2,
+        y: c.y ?? p.height / 2,
+        width,
+        height: clampSize(estimateTextHeight(text, width)),
+        rotation: c.rotation ?? 0,
+        photo: null,
+        text,
+      };
+      return { ...p, frames: [...p.frames, frame] };
+    }
+    case 'set_text':
+      return mapFrame(p, c.id, (f) => {
+        if (!f.text) return f;
+        const text: TextContent = {
+          content: c.content ?? f.text.content,
+          font: c.font ?? f.text.font,
+          size: c.size ?? f.text.size,
+          color: c.color ?? f.text.color,
+          align: c.align ?? f.text.align,
+        };
+        return { ...f, text, height: clampSize(estimateTextHeight(text, f.width)) };
+      });
     case 'swap': {
       const a = p.frames.find((f) => f.id === c.a);
       const b = p.frames.find((f) => f.id === c.b);
       if (!a || !b) return p;
       return {
         ...p,
-        frames: p.frames.map((f) => (f.id === a.id ? { ...f, photo: b.photo } : f.id === b.id ? { ...f, photo: a.photo } : f)),
+        frames: a.text || b.text ? p.frames : p.frames.map((f) => (f.id === a.id ? { ...f, photo: b.photo } : f.id === b.id ? { ...f, photo: a.photo } : f)),
       };
     }
     case 'reorder': {

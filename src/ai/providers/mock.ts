@@ -67,6 +67,16 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
     return { commands: [{ type: 'set_size', width, height }], reply: `Canvas is now ${fmt[1]} size (${width} × ${height}).` };
   }
 
+  // "add text Summer in Rome", "add a title 'Weekend'": a text box in the upper third.
+  const add = message.match(/\badd\s+(?:a\s+)?(?:text|title|caption|heading|words?)\s*(?:saying|that says|:)?\s*["'“‘]?([^"'”’]+?)["'”’]?\s*$/i);
+  if (add && add[1].trim()) {
+    const content = add[1].trim();
+    return {
+      commands: [{ type: 'add_text', content, y: Math.round(s.canvas.height * (s.frames.some((fr) => fr.text && fr.y < s.canvas.height * 0.4) ? 0.88 : 0.16)), color: isDarkHex(s.canvas.background) ? '#FFFFFF' : '#111113' }],
+      reply: `Added the text "${content}". Tap it to change the font, size or colour.`,
+    };
+  }
+
   if (/background|bg/.test(t)) {
     const c = Object.keys(COLORS).find((k) => t.includes(k));
     const hex = t.match(/#[0-9a-f]{6}\b/)?.[0];
@@ -145,4 +155,9 @@ export function createMockAiService(latencyMs = 0): AiService {
     },
     async dispose() {},
   };
+}
+
+function isDarkHex(hex: string): boolean {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128;
 }

@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, RotateCw, Sparkles, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -15,6 +15,7 @@ import { nextSamplePhoto } from './samples';
 import { ExportSheet } from './ExportSheet';
 import { keepPhoto } from './persist/storage';
 import { RotateDial } from './RotateDial';
+import { TextSheet } from './TextSheet';
 import { SizePicker } from './SizePicker';
 import { font, lift, radius, type, useTheme, useVariant } from './theme';
 
@@ -29,6 +30,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   const [chat, setChat] = useState(false);
   const [colour, setColour] = useState(false);
   const [dial, setDial] = useState(false);
+  const [textOpen, setTextOpen] = useState(false);
   const selFrame = project.frames.find((f) => f.id === sel);
   useEffect(() => { if (!sel) setDial(false); }, [sel]);
   const [sizeOpen, setSizeOpen] = useState(false);
@@ -53,15 +55,26 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
     return !res.canceled && a ? keepPhoto({ uri: a.uri, width: a.width || 800, height: a.height || 1000 }) : null;
   };
 
+  const addText = () => {
+    setColour(false);
+    const dark = isDarkHex(project.background);
+    editor.run([{ type: 'add_text', content: 'Your words here', font: 'editorial', y: Math.round(project.height * 0.2), color: dark ? '#FFFFFF' : '#111113' }]);
+    editor.select(editor.project.frames[editor.project.frames.length - 1]?.id ?? null);
+    setTextOpen(true);
+  };
   const openSize = () => { setColour(false); setSize({ width: project.width, height: project.height }); setSizeOpen(true); };
   const canvasTools: DockAction[] = [
     { label: 'Photos', Icon: Images, on: async () => { const p = await pickPhoto(); if (p) addPhoto(p); } },
-    { label: 'Samples', Icon: WandSparkles, on: () => addPhoto(nextSamplePhoto()) },
+    { label: 'Text', Icon: Type, on: addText },
     { label: 'Size', Icon: Ratio, on: openSize },
     { label: 'Colour', Icon: Palette, on: () => setColour((c) => !c), active: colour },
   ];
+  const samplesTool: DockAction = { label: 'Samples', Icon: WandSparkles, on: () => addPhoto(nextSamplePhoto()) };
+  const isText = !!selFrame?.text;
   const photoTools: DockAction[] = sel ? [
-    { label: 'Replace', Icon: Replace, on: async () => { const p = await pickPhoto(); if (p) editor.run([{ type: 'set_photo', id: sel, photo: p }]); } },
+    isText
+      ? { label: 'Edit', Icon: Type, on: () => { setDial(false); setTextOpen(true); } }
+      : { label: 'Replace', Icon: Replace, on: async () => { const p = await pickPhoto(); if (p) editor.run([{ type: 'set_photo', id: sel, photo: p }]); } },
     { label: 'Duplicate', Icon: Copy, on: () => {
       editor.run([{ type: 'duplicate', id: sel }]);
       const i = editor.project.frames.findIndex((f) => f.id === sel);
@@ -98,7 +111,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
       </View>
 
       <View style={styles.stage}>
-        <CanvasView editor={editor} />
+        <CanvasView editor={editor} onEditText={() => { setDial(false); setTextOpen(true); }} />
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
@@ -124,17 +137,18 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
           [
             { label: 'Undo', Icon: Undo2, on: editor.undo, disabled: !canUndo },
             { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
-            { label: 'Rotate', Icon: RotateCw, on: () => {}, disabled: true },
+            samplesTool,
             { label: 'Forward', Icon: BringToFront, on: () => {}, disabled: true },
             { label: 'Delete', Icon: Trash2, on: () => {}, disabled: true },
           ],
         ]} />
       ) : (
       <View style={{ paddingBottom: Math.max(insets.bottom, 12) + 2, paddingTop: 2 }}>
-        <Dock mode={sel ? 'photo' : 'canvas'} actions={sel ? photoTools : canvasTools} onAsk={() => { setColour(false); setChat(true); }} />
+        <Dock mode={sel ? 'photo' : 'canvas'} actions={sel ? photoTools : [...canvasTools, samplesTool]} onAsk={() => { setColour(false); setChat(true); }} />
       </View>
       )}
 
+      <TextSheet editor={editor} frame={selFrame} open={textOpen && !!selFrame?.text} onClose={() => setTextOpen(false)} bottomInset={insets.bottom} />
       <ExportSheet project={project} open={exportOpen} onClose={() => setExportOpen(false)} bottomInset={insets.bottom} />
       <ChatSheet editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
       <Sheet open={sizeOpen} onClose={() => setSizeOpen(false)} bottomInset={insets.bottom}>
@@ -161,3 +175,8 @@ const styles = StyleSheet.create({
   stage: { flex: 1, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 10 },
   sheetSub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 18 },
 });
+
+function isDarkHex(hex: string): boolean {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128;
+}

@@ -8,6 +8,7 @@ import { MIN_FRAME_SIZE, useEditor, type Editor, type Frame } from '../core';
 import { FrameNode } from './FrameNode';
 import { hitTest, toLocal } from './geometry';
 import { live, snapAngle, useLive, wrapAngle } from './livePreview';
+import { measured, useFontProvider } from './text';
 import { font, lift, springs, useTheme } from './theme';
 
 type Mode = 'move' | 'scale' | 'rotate';
@@ -36,11 +37,16 @@ const ROTATE_KNOB = 34;
  * selected photo. While a finger is down the change is only previewed; on release one command
  * is sent, so each gesture is a single undo step.
  */
-export function CanvasView({ editor }: { editor: Editor }) {
+export function CanvasView({ editor, onEditText }: { editor: Editor; onEditText?: (id: string) => void }) {
   const t = useTheme();
   const project = useEditor(editor, (s) => s.history.present);
   const selectedId = useEditor(editor, (s) => s.selectedId);
   const patch = useLive();
+  const fonts = useFontProvider();
+  // Text boxes are drawn and hit-tested at their measured height.
+  const frames = measured(project.frames, fonts);
+  const framesRef = useRef(frames);
+  framesRef.current = frames;
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [dragId, setDragId] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -54,7 +60,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
   const maxH = project.height * 1.9;
   const sized = (f: Frame, k: number) => {
     const s = Math.max(MIN_FRAME_SIZE / Math.min(f.width, f.height), Math.min(k, maxW / f.width, maxH / f.height));
-    return { width: Math.round(f.width * s), height: Math.round(f.height * s) };
+    return { width: Math.round(f.width * s), height: Math.round(f.height * s), ...(f.text ? { text: { ...f.text, size: f.text.size * s } } : {}) };
   };
 
   /** Which handle of the selected frame, if any, is under a canvas point. */
@@ -73,7 +79,10 @@ export function CanvasView({ editor }: { editor: Editor }) {
     runOnJS: true,
     onActivate: (e) => {
       const p = toCanvas(e.x, e.y);
-      editor.select(hitTest(editor.project.frames, p.x, p.y)?.id ?? null);
+      const hit = hitTest(framesRef.current, p.x, p.y);
+      // Tapping a text box that is already selected opens its editor.
+      if (hit?.text && hit.id === editor.getState().selectedId) onEditText?.(hit.id);
+      editor.select(hit?.id ?? null);
     },
   });
 
@@ -83,14 +92,14 @@ export function CanvasView({ editor }: { editor: Editor }) {
     maxPointers: 1,
     onActivate: (e) => {
       const p = toCanvas(e.x - e.translationX, e.y - e.translationY);
-      const sel = editor.project.frames.find((f) => f.id === editor.getState().selectedId);
+      const sel = framesRef.current.find((f) => f.id === editor.getState().selectedId);
       const handle = sel ? handleAt(sel, p.x, p.y) : null;
       if (sel && handle) {
         drag.current = { id: sel.id, mode: handle, f0: sel, sx: p.x, sy: p.y };
         setDragId(sel.id);
         return;
       }
-      const hit = hitTest(editor.project.frames, p.x, p.y);
+      const hit = hitTest(framesRef.current, p.x, p.y);
       // Prefer the selected frame if the touch is on it, so overlapping frames are easy to drag.
       const target: Frame | null = sel && hit && hitTest([sel], p.x, p.y) ? sel : hit;
       if (!target) return;
@@ -131,7 +140,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
   const startTwo = (fx: number, fy: number) => {
     if (two.current) return;
     const p = toCanvas(fx, fy);
-    const fs = editor.project.frames;
+    const fs = framesRef.current;
     const target = fs.find((f) => f.id === editor.getState().selectedId) ?? hitTest(fs, p.x, p.y);
     if (!target) return;
     editor.select(target.id);
@@ -181,11 +190,11 @@ export function CanvasView({ editor }: { editor: Editor }) {
               <Canvas style={{ width: cw, height: ch }}>
                 <Group transform={[{ scale }]}>
                   <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
-                  {project.frames.map((f) => (
+                  {frames.map((f) => (
                     <FrameNode key={f.id} frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
-                      dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} />
+                      dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
                   ))}
-                  {project.frames.filter((f) => f.id === selectedId).map((f) => (
+                  {frames.filter((f) => f.id === selectedId).map((f) => (
                     <FrameNode key={`sel-${f.id}`} layer="overlay" frame={patch?.id === f.id ? { ...f, ...patch } : f} selected
                       dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} />
                   ))}

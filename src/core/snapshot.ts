@@ -12,6 +12,8 @@ export interface CanvasSnapshot {
     height: number;
     rotation: number;
     hasPhoto: boolean;
+    /** Present for text boxes. */
+    text?: { content: string; font: string; size: number; color: string; align: string };
     description?: string;
     tags?: string[];
   }>;
@@ -31,6 +33,7 @@ export function toSnapshot(p: Project, selectedId?: string): CanvasSnapshot {
       height: Math.round(fr.height),
       rotation: Math.round(fr.rotation),
       hasPhoto: !!fr.photo,
+      ...(fr.text ? { text: { ...fr.text, size: Math.round(fr.text.size) } } : {}),
       ...(fr.photo?.description ? { description: fr.photo.description } : {}),
       ...(fr.photo?.tags ? { tags: fr.photo.tags } : {}),
     })),
