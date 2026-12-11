@@ -12,12 +12,20 @@ function ThumbFrame({ f }: { f: Frame }) {
   );
 }
 
-/** A small static render of a design, for the home screen. */
-export function DesignThumb({ project, maxW, maxH }: { project: Project; maxW: number; maxH: number }) {
-  const s = Math.min(maxW / project.width, maxH / project.height);
+/**
+ * A static render of a design. `fit="contain"` shows the whole canvas within maxW × maxH;
+ * `fit="cover"` fills exactly maxW × maxH and crops, for photo-led cards.
+ */
+export function DesignThumb({ project, maxW, maxH, fit = 'contain' }: { project: Project; maxW: number; maxH: number; fit?: 'contain' | 'cover' }) {
+  const cover = fit === 'cover';
+  const s = cover ? Math.max(maxW / project.width, maxH / project.height) : Math.min(maxW / project.width, maxH / project.height);
+  const w = cover ? maxW : project.width * s;
+  const h = cover ? maxH : project.height * s;
+  const dx = (w - project.width * s) / 2;
+  const dy = (h - project.height * s) / 2;
   return (
-    <Canvas style={{ width: project.width * s, height: project.height * s }}>
-      <Group transform={[{ scale: s }]}>
+    <Canvas style={{ width: w, height: h }} pointerEvents="none">
+      <Group transform={[{ translateX: dx }, { translateY: dy }, { scale: s }]}>
         <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
         {project.frames.map((f) => <ThumbFrame key={f.id} f={f} />)}
       </Group>

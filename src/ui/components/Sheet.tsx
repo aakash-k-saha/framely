@@ -21,7 +21,7 @@ export function Sheet({ open, onClose, children, bottomInset = 0, height }: { op
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.kav} pointerEvents="box-none">
         <Animated.View onLayout={(e) => setH(e.nativeEvent.layout.height)}
           style={[styles.sheet, { backgroundColor: t.card, paddingBottom: 16 + bottomInset, height }, lift(t, 2), sheet]}>
-          <View style={[styles.grabber, { backgroundColor: t.line }]} />
+          <View style={[styles.grabber, { backgroundColor: t.muted, opacity: 0.35 }]} />
           {children}
         </Animated.View>
       </KeyboardAvoidingView>
@@ -31,6 +31,6 @@ export function Sheet({ open, onClose, children, bottomInset = 0, height }: { op
 
 const styles = StyleSheet.create({
   kav: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: 20, paddingTop: 10 },
+  sheet: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: 20, paddingTop: 10, borderTopWidth: 1, borderColor: 'transparent' },
   grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, marginBottom: 14 },
 });

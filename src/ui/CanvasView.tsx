@@ -79,7 +79,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
     <View style={styles.fill} onLayout={onLayout}>
       {scale > 0 && (
         <Animated.View layout={LinearTransition.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)}
-          style={[{ width: cw, height: ch, backgroundColor: project.background }, lift(t, 2)]}>
+          style={[{ width: cw, height: ch, backgroundColor: project.background, borderRadius: 6 }, lift(t, 2)]}>
           <GestureDetector gesture={gesture}>
             <View style={styles.clip}>
               <Canvas style={{ width: cw, height: ch }}>
@@ -116,7 +116,7 @@ function isDark(hex: string): boolean {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  clip: { flex: 1, overflow: 'hidden' },
+  clip: { flex: 1, overflow: 'hidden', borderRadius: 6 },
   empty: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   emptyTitle: { ...font.bold, fontSize: 18, letterSpacing: -0.3, marginBottom: 4 },

@@ -13,7 +13,7 @@ interface Msg {
   text: string;
 }
 
-const SUGGESTIONS = ['Move the beach photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
+const SUGGESTIONS = ['Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
 
 function Dot({ delay, color }: { delay: number; color: string }) {
   const v = useSharedValue(0);

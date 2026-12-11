@@ -1,21 +1,31 @@
 import { newProject, type Project } from '../core';
 import { samplePhoto } from './samples';
 
-/** Sample designs so the home screen isn't empty on first launch. Marked as samples in the UI. */
+/** Sample designs so the home screen isn't empty on first launch. */
 export function sampleDesigns(): Project[] {
-  const a = newProject(1080, 1350, 'Summer trip');
-  a.background = '#F4F1EC';
+  const a = newProject(1080, 1350, 'Greenhouse days');
+  a.background = '#EFEBE4';
   a.frames = [
-    { id: 's1', x: 330, y: 470, width: 520, height: 650, rotation: -4, photo: samplePhoto(0) },
-    { id: 's2', x: 760, y: 900, width: 520, height: 650, rotation: 5, photo: samplePhoto(2) },
+    { id: 'a1', x: 345, y: 500, width: 560, height: 700, rotation: -3, photo: samplePhoto('greenhouse') },
+    { id: 'a2', x: 765, y: 760, width: 480, height: 636, rotation: 4, photo: samplePhoto('reddress') },
+    { id: 'a3', x: 400, y: 1060, width: 360, height: 453, rotation: 2, photo: samplePhoto('leafeye') },
   ];
-  const b = newProject(1080, 1080, 'Mountain weekend');
+  const b = newProject(1080, 1080, 'Spring walks');
   b.frames = [
-    { id: 's3', x: 290, y: 540, width: 500, height: 960, rotation: 0, photo: samplePhoto(1) },
-    { id: 's4', x: 790, y: 540, width: 500, height: 960, rotation: 0, photo: samplePhoto(3) },
+    { id: 'b1', x: 275, y: 540, width: 510, height: 1040, rotation: 0, photo: samplePhoto('tulips') },
+    { id: 'b2', x: 805, y: 275, width: 510, height: 510, rotation: 0, photo: samplePhoto('blossom') },
+    { id: 'b3', x: 805, y: 805, width: 510, height: 510, rotation: 0, photo: samplePhoto('waterfall') },
   ];
-  const c = newProject(1080, 1920, 'Coffee mornings');
+  const c = newProject(1080, 1920, 'Red in the city');
   c.background = '#141416';
-  c.frames = [{ id: 's5', x: 540, y: 960, width: 900, height: 1125, rotation: 0, photo: samplePhoto(3) }];
-  return [a, b, c].map((p) => ({ ...p, sample: true }));
+  c.frames = [
+    { id: 'c1', x: 540, y: 740, width: 1000, height: 1325, rotation: 0, photo: samplePhoto('reddress') },
+    { id: 'c2', x: 540, y: 1650, width: 1000, height: 420, rotation: 0, photo: samplePhoto('portrait') },
+  ];
+  const d = newProject(1080, 1350, 'Into the green');
+  d.frames = [
+    { id: 'd1', x: 540, y: 675, width: 1080, height: 1350, rotation: 0, photo: samplePhoto('window') },
+    { id: 'd2', x: 760, y: 1000, width: 400, height: 520, rotation: 0, photo: samplePhoto('cactus') },
+  ];
+  return [a, b, c, d].map((p) => ({ ...p, sample: true }));
 }

@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { ChevronLeft, Redo2, Undo2 } from 'lucide-react-native';
+import { BringToFront, ChevronDown, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -10,10 +10,10 @@ import { IconButton } from './components/IconButton';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
-import { ColourCard, Dock, SelectionBar } from './EditorParts';
+import { ColourCard, Dock, type DockAction } from './EditorParts';
 import { nextSamplePhoto } from './samples';
 import { SizePicker } from './SizePicker';
-import { font, lift, radius, useTheme } from './theme';
+import { font, lift, radius, type, useTheme } from './theme';
 
 export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; ai: AiService; onBack: () => void; insets: { top: number; bottom: number } }) {
   const t = useTheme();
@@ -27,10 +27,16 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   const [size, setSize] = useState({ width: project.width, height: project.height });
 
   const addPhoto = (photo: Photo) => {
+    // Size the frame to the photo's own shape, then scatter new photos gently so they don't stack.
     const n = project.frames.length;
-    const w = Math.round(Math.min(project.width, project.height) * 0.46);
-    const off = (n % 5) * 60 - 120;
-    editor.run([{ type: 'add_frame', photo, x: project.width / 2 + off, y: project.height / 2 + off, width: w, height: Math.round(w * 1.25) }]);
+    const base = Math.min(project.width, project.height) * 0.58;
+    const r = photo.width / photo.height || 0.8;
+    const width = Math.round(r >= 1 ? base * 1.15 : base * Math.max(r, 0.6) * 1.1);
+    const height = Math.round(width / r);
+    const spots = [[0.5, 0.45], [0.36, 0.34], [0.64, 0.62], [0.62, 0.3], [0.38, 0.66]];
+    const [fx, fy] = spots[n % spots.length];
+    const rot = [0, -4, 3, 5, -3][n % 5];
+    editor.run([{ type: 'add_frame', photo, x: Math.round(project.width * fx), y: Math.round(project.height * fy), width, height, rotation: rot }]);
     editor.select(editor.project.frames[editor.project.frames.length - 1]?.id ?? null);
   };
   const pickPhoto = async (): Promise<Photo | null> => {
@@ -39,55 +45,54 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
     return !res.canceled && a ? { uri: a.uri, width: a.width || 800, height: a.height || 1000 } : null;
   };
 
+  const openSize = () => { setColour(false); setSize({ width: project.width, height: project.height }); setSizeOpen(true); };
+  const canvasTools: DockAction[] = [
+    { label: 'Photos', Icon: Images, on: async () => { const p = await pickPhoto(); if (p) addPhoto(p); } },
+    { label: 'Samples', Icon: WandSparkles, on: () => addPhoto(nextSamplePhoto()) },
+    { label: 'Size', Icon: Ratio, on: openSize },
+    { label: 'Colour', Icon: Palette, on: () => setColour((c) => !c), active: colour },
+  ];
+  const photoTools: DockAction[] = sel ? [
+    { label: 'Replace', Icon: Replace, on: async () => { const p = await pickPhoto(); if (p) editor.run([{ type: 'set_photo', id: sel, photo: p }]); } },
+    { label: 'Duplicate', Icon: Copy, on: () => {
+      editor.run([{ type: 'duplicate', id: sel }]);
+      const i = editor.project.frames.findIndex((f) => f.id === sel);
+      editor.select(editor.project.frames[i + 1]?.id ?? sel);
+    } },
+    { label: 'Forward', Icon: BringToFront, on: () => editor.run([{ type: 'reorder', id: sel, to: 'front' }]) },
+    { label: 'Back', Icon: SendToBack, on: () => editor.run([{ type: 'reorder', id: sel, to: 'back' }]) },
+    { label: 'Delete', Icon: Trash2, on: () => editor.run([{ type: 'delete', id: sel }]), danger: true },
+  ] : [];
+
   return (
     <Animated.View entering={FadeIn.duration(350)} style={[styles.root, { backgroundColor: t.bg, paddingTop: insets.top + 6 }]}>
       <View style={styles.top}>
         <IconButton icon={ChevronLeft} label="Back to designs" onPress={onBack} />
-        <View style={styles.titleBox}>
+        <PressableScale onPress={openSize} style={styles.titleBox} accessibilityRole="button" accessibilityLabel="Canvas size">
           <Text style={[styles.title, { color: t.ink }]} numberOfLines={1}>{project.name}</Text>
-          <PressableScale onPress={() => { setSize({ width: project.width, height: project.height }); setSizeOpen(true); }} accessibilityRole="button" accessibilityLabel="Canvas size"
-            style={[styles.sizeChip, { backgroundColor: t.card }]}>
-            <Text style={[styles.sizeText, { color: t.inkSoft }]}>{ratioLabel(project.width, project.height)} · {project.width}×{project.height}</Text>
-          </PressableScale>
-        </View>
+          <View style={styles.sizeRow}>
+            <Text style={[styles.sizeText, { color: t.muted }]}>{ratioLabel(project.width, project.height)} · {project.width}×{project.height}</Text>
+            <ChevronDown size={13} color={t.muted} strokeWidth={2.4} />
+          </View>
+        </PressableScale>
         <View style={[styles.undo, { backgroundColor: t.card }, lift(t)]}>
-          <PressableScale onPress={editor.undo} disabled={!canUndo} style={styles.undoBtn} accessibilityLabel="Undo"><Undo2 size={19} color={t.ink} strokeWidth={2} /></PressableScale>
-          <PressableScale onPress={editor.redo} disabled={!canRedo} style={styles.undoBtn} accessibilityLabel="Redo"><Redo2 size={19} color={t.ink} strokeWidth={2} /></PressableScale>
+          <PressableScale onPress={editor.undo} disabled={!canUndo} style={[styles.undoBtn, !canUndo && { opacity: 0.3 }]} accessibilityLabel="Undo"><Undo2 size={19} color={t.ink} strokeWidth={2} /></PressableScale>
+          <PressableScale onPress={editor.redo} disabled={!canRedo} style={[styles.undoBtn, !canRedo && { opacity: 0.3 }]} accessibilityLabel="Redo"><Redo2 size={19} color={t.ink} strokeWidth={2} /></PressableScale>
         </View>
       </View>
 
       <View style={styles.stage}>
         <CanvasView editor={editor} />
-        {sel && !colour && (
-          <SelectionBar
-            onReplace={async () => { const p = await pickPhoto(); if (p) editor.run([{ type: 'set_photo', id: sel, photo: p }]); }}
-            onDuplicate={() => {
-              editor.run([{ type: 'duplicate', id: sel }]);
-              const i = editor.project.frames.findIndex((f) => f.id === sel);
-              editor.select(editor.project.frames[i + 1]?.id ?? sel);
-            }}
-            onFront={() => editor.run([{ type: 'reorder', id: sel, to: 'front' }])}
-            onBack={() => editor.run([{ type: 'reorder', id: sel, to: 'back' }])}
-            onDelete={() => editor.run([{ type: 'delete', id: sel }])}
-          />
-        )}
-        {colour && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
+        {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
 
-      <View style={{ paddingBottom: Math.max(insets.bottom, 12) + 4, paddingTop: 4 }}>
-        <Dock
-          onPhotos={async () => { const p = await pickPhoto(); if (p) addPhoto(p); }}
-          onSample={() => addPhoto(nextSamplePhoto())}
-          onSize={() => { setColour(false); setSize({ width: project.width, height: project.height }); setSizeOpen(true); }}
-          onColour={() => setColour((c) => !c)}
-          colourOpen={colour}
-          onAsk={() => { setColour(false); setChat(true); }}
-        />
+      <View style={{ paddingBottom: Math.max(insets.bottom, 12) + 2, paddingTop: 2 }}>
+        <Dock mode={sel ? 'photo' : 'canvas'} actions={sel ? photoTools : canvasTools} onAsk={() => { setColour(false); setChat(true); }} />
       </View>
 
       <ChatSheet editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
       <Sheet open={sizeOpen} onClose={() => setSizeOpen(false)} bottomInset={insets.bottom}>
-        <Text style={[styles.sheetTitle, { color: t.ink }]}>Canvas size</Text>
+        <Text style={[type.title, { color: t.ink }]}>Canvas size</Text>
         <Text style={[styles.sheetSub, { color: t.muted }]}>Photos keep their place as the canvas changes.</Text>
         <SizePicker key={`${sizeOpen}`} value={size} onChange={setSize} />
         <Pill label="Apply size" style={{ marginTop: 18 }} onPress={() => { editor.run([{ type: 'set_size', ...size }]); setSizeOpen(false); }} />
@@ -99,13 +104,12 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
 const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
-  titleBox: { flex: 1, alignItems: 'center', gap: 4 },
+  titleBox: { flex: 1, alignItems: 'center' },
   title: { ...font.heavy, fontSize: 17, letterSpacing: -0.4 },
-  sizeChip: { borderRadius: radius.pill, paddingHorizontal: 12, height: 26, justifyContent: 'center' },
+  sizeRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 },
   sizeText: { ...font.semibold, fontSize: 12 },
   undo: { flexDirection: 'row', borderRadius: radius.pill, height: 46, paddingHorizontal: 4, alignItems: 'center' },
   undoBtn: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
-  stage: { flex: 1, paddingHorizontal: 16, paddingVertical: 18 },
-  sheetTitle: { ...font.heavy, fontSize: 24, letterSpacing: -0.7 },
-  sheetSub: { ...font.medium, fontSize: 14, marginTop: 2, marginBottom: 16 },
+  stage: { flex: 1, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 10 },
+  sheetSub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 18 },
 });
