@@ -16,6 +16,15 @@ export function newProject(width = 1080, height = 1350, name = 'Untitled'): Proj
   return { id: newId('p'), name, width, height, background: '#ffffff', frames: [] };
 }
 
+/** A copy of a design with a new id, named "<name> copy" (or "copy 2", "copy 3"… if taken). */
+export function duplicateProject(p: Project, existingNames: string[] = []): Project {
+  const base = `${p.name.replace(/ copy( \d+)?$/, '')} copy`;
+  const taken = new Set(existingNames);
+  let name = base;
+  for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
+  return { ...p, id: newId('p'), name, frames: p.frames.map((f) => ({ ...f, photo: f.photo ? { ...f.photo } : f.photo })) };
+}
+
 /** A small store: the single place where edits happen. UI and chat both call into it. */
 export function createEditor(initial: Project = newProject()) {
   let state: EditorState = { history: createHistory(initial), selectedId: null };

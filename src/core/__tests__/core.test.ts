@@ -183,3 +183,15 @@ describe('templates', () => {
     }
   });
 });
+
+describe('duplicateProject', () => {
+  it('copies with a new id and a free "copy" name', async () => {
+    const { duplicateProject } = await import('..');
+    const p = { ...newProject(), name: 'Trip' };
+    const a = duplicateProject(p, ['Trip']);
+    expect(a.id).not.toBe(p.id);
+    expect(a.name).toBe('Trip copy');
+    expect(duplicateProject(a, ['Trip', 'Trip copy']).name).toBe('Trip copy 2');
+    expect(duplicateProject(p, ['Trip', 'Trip copy', 'Trip copy 2']).name).toBe('Trip copy 3');
+  });
+});

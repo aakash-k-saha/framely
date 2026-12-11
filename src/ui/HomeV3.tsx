@@ -1,4 +1,4 @@
-import { Aperture, ArrowRight, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
+import { Aperture, ArrowRight, Ellipsis, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
@@ -7,6 +7,7 @@ import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
+import { DesignActionsSheet } from './DesignActions';
 import { DesignThumb } from './DesignThumb';
 import { greeting } from './HomeScreen';
 import { samplePhoto } from './samples';
@@ -32,8 +33,10 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, insets }: {
-  designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void; insets: { top: number; bottom: number };
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, insets }: {
+  designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void;
+  onRename: (id: string, name: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
+  insets: { top: number; bottom: number };
 }) {
   const t = useTheme();
   const toggle = useThemeToggle();
@@ -44,6 +47,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, insets }: {
   const [filter, setFilter] = useState<Filter>('all');
   const [tplFormat, setTplFormat] = useState<TemplateFormat>('portrait');
   const [templatesY, setTemplatesY] = useState(0);
+  const [actionsId, setActionsId] = useState<string | null>(null);
+  const actionsFor = designs.find((d) => d.id === actionsId) ?? null;
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   const shown = designs.filter((d) => matches(d, filter));
   const tools = [
@@ -181,11 +186,15 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, insets }: {
           <Animated.View layout={LinearTransition.springify().damping(springs.soft.damping)} style={styles.grid}>
             {shown.map((d, i) => (
               <Animated.View key={d.id} entering={FadeInRight.delay(80 * i).springify().damping(springs.soft.damping)} style={styles.cell}>
-                <PressableScale onPress={() => onOpen(d.id)} pressedScale={0.97} style={[styles.card, lift(t)]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}`}>
+                <PressableScale onPress={() => onOpen(d.id)} onLongPress={() => setActionsId(d.id)} delayLongPress={350} pressedScale={0.97} style={[styles.card, lift(t)]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}`}
+                  accessibilityHint="Long press for rename, duplicate and delete">
                   <DesignThumb project={d} maxW={185} maxH={240} fit="cover" />
                   <View style={[styles.cardRatio, photoGlass(12)]}>
                     <Text style={styles.cardRatioText}>{ratioLabel(d.width, d.height)}</Text>
                   </View>
+                  <PressableScale onPress={() => setActionsId(d.id)} hitSlop={8} pressedScale={0.88} style={[styles.cardMore, photoGlass(15)]} accessibilityRole="button" accessibilityLabel={`More for ${d.name}`}>
+                    <Ellipsis size={16} color="#FFFFFF" strokeWidth={2.6} />
+                  </PressableScale>
                   <View style={[styles.cardFoot, photoGlass()]}>
                     <Text style={styles.cardTitle} numberOfLines={1}>{d.name}</Text>
                     <Text style={styles.cardMeta}>{d.frames.length} {d.frames.length === 1 ? 'photo' : 'photos'}</Text>
@@ -214,6 +223,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, insets }: {
           <NavItem Icon={t.mode === 'light' ? Moon : Sun} label="Theme" onPress={toggle} />
         </View>
       </View>
+
+      <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} bottomInset={insets.bottom} />
 
       <Sheet open={newOpen} onClose={() => setNewOpen(false)} bottomInset={insets.bottom}>
         <Text style={[type.title, { color: t.ink }]}>New design</Text>
@@ -278,6 +289,7 @@ const styles = StyleSheet.create({
   cell: { width: 185 },
   card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
+  cardMore: { position: 'absolute', top: 10, right: 10, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   cardRatioText: { ...font.bold, fontSize: 11, color: '#FFFFFF' },
   cardFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 9 },
   cardTitle: { ...font.bold, fontSize: 14, letterSpacing: -0.3, color: '#FFFFFF' },

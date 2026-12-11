@@ -14,7 +14,7 @@ import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
-import { createEditor, newProject, type Editor, type Project } from './src/core';
+import { createEditor, duplicateProject, newProject, type Editor, type Project } from './src/core';
 import { sampleDesigns } from './src/ui/designs';
 import { loadDesigns, saveDesigns } from './src/ui/persist/storage';
 import { relinkSamples } from './src/ui/samples';
@@ -22,6 +22,7 @@ import { EditorScreen } from './src/ui/EditorScreen';
 import { HomeScreen } from './src/ui/HomeScreen';
 import { useInsets } from './src/ui/insets';
 import { HomeV3 } from './src/ui/HomeV3';
+import { UndoToast } from './src/ui/DesignActions';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
 export default function App() {
@@ -106,6 +107,38 @@ function Screens({ variant }: { variant: Variant }) {
   };
   const back = () => setEditor(null);
 
+  // Delete with a few seconds to undo, instead of an "are you sure?" dialog.
+  const [deleted, setDeleted] = useState<{ design: Project; index: number } | null>(null);
+  useEffect(() => {
+    if (!deleted) return;
+    const id = setTimeout(() => setDeleted(null), 6000);
+    return () => clearTimeout(id);
+  }, [deleted]);
+  const remove = (id: string) => {
+    const index = (designs ?? []).findIndex((d) => d.id === id);
+    if (index < 0 || !designs) return;
+    setDeleted({ design: designs[index], index });
+    setDesigns((ds) => (ds ?? []).filter((d) => d.id !== id));
+  };
+  const restore = () => {
+    if (!deleted) return;
+    setDesigns((ds) => {
+      const next = [...(ds ?? [])];
+      next.splice(Math.min(deleted.index, next.length), 0, deleted.design);
+      return next;
+    });
+    setDeleted(null);
+  };
+  const rename = (id: string, name: string) => setDesigns((ds) => (ds ?? []).map((d) => (d.id === id ? { ...d, name } : d)));
+  const duplicate = (id: string) =>
+    setDesigns((ds) => {
+      const list = ds ?? [];
+      const i = list.findIndex((d) => d.id === id);
+      if (i < 0) return list;
+      const copy = duplicateProject(list[i], list.map((d) => d.name));
+      return [...list.slice(0, i + 1), copy, ...list.slice(i + 1)];
+    });
+
   if (!designs) return <View style={{ flex: 1 }} />;
 
   return (
@@ -120,9 +153,10 @@ function Screens({ variant }: { variant: Variant }) {
             onOpen: (id: string) => { const d = designs.find((x) => x.id === id); if (d) open(d); },
             onCreate: (s: { width: number; height: number }) => open(newProject(s.width, s.height, `Design ${designs.length + 1}`)),
           };
-          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
+          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onRename={rename} onDuplicate={duplicate} onDelete={remove} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
         })()
       )}
+      {!editor && <UndoToast text={deleted ? `Deleted “${deleted.design.name}”` : null} onUndo={restore} bottom={insets.bottom + 100} />}
     </View>
   );
 }
