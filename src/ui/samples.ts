@@ -45,3 +45,5 @@ export function relinkSamples<T extends { frames: { photo: Photo | null }[] }>(p
     frames: p.frames.map((f) => (f.photo?.sample && f.photo.sample in SAMPLES ? { ...f, photo: { ...f.photo, uri: samplePhoto(f.photo.sample as SampleKey).uri } } : f)),
   };
 }
+
+export const SAMPLE_KEYS = ORDER;

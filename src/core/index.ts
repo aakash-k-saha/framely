@@ -7,3 +7,4 @@ export * from './snapshot';
 export * from './ai';
 export * from './store';
 export { newId } from './ids';
+export * from './templates';

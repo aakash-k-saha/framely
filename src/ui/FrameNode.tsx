@@ -73,7 +73,6 @@ export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFi
   const shadowOpacity = useDerivedValue(() => 0.06 + 0.22 * lift.value + 0.04 * sel.value);
   const shadowY = useDerivedValue(() => -h / 2 + (6 + 22 * lift.value) * px);
 
-  const plus = Math.min(w, h) * 0.08;
   const hr = 7 * px;
 
   return (
@@ -91,8 +90,9 @@ export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFi
         ) : (
           <>
             <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={emptyFill} />
-            <Line p1={vec(-plus, 0)} p2={vec(plus, 0)} color={ink} strokeWidth={3 * px} strokeCap="round" />
-            <Line p1={vec(0, -plus)} p2={vec(0, plus)} color={ink} strokeWidth={3 * px} strokeCap="round" />
+            <Circle cx={0} cy={0} r={22 * px} color={knob} />
+            <Line p1={vec(-8 * px, 0)} p2={vec(8 * px, 0)} color="#FFFFFF" strokeWidth={2.6 * px} strokeCap="round" />
+            <Line p1={vec(0, -8 * px)} p2={vec(0, 8 * px)} color="#FFFFFF" strokeWidth={2.6 * px} strokeCap="round" />
           </>
         )}
       </Group>

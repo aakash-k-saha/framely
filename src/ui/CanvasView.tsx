@@ -37,7 +37,7 @@ const ROTATE_KNOB = 34;
  * selected photo. While a finger is down the change is only previewed; on release one command
  * is sent, so each gesture is a single undo step.
  */
-export function CanvasView({ editor, onEditText }: { editor: Editor; onEditText?: (id: string) => void }) {
+export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor; onEditText?: (id: string) => void; onFillFrame?: (id: string) => void }) {
   const t = useTheme();
   const project = useEditor(editor, (s) => s.history.present);
   const selectedId = useEditor(editor, (s) => s.selectedId);
@@ -82,6 +82,8 @@ export function CanvasView({ editor, onEditText }: { editor: Editor; onEditText?
       const hit = hitTest(framesRef.current, p.x, p.y);
       // Tapping a text box that is already selected opens its editor.
       if (hit?.text && hit.id === editor.getState().selectedId) onEditText?.(hit.id);
+      // Tapping an empty frame asks for a photo.
+      if (hit && !hit.text && !hit.photo) onFillFrame?.(hit.id);
       editor.select(hit?.id ?? null);
     },
   });

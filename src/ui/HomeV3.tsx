@@ -1,8 +1,9 @@
-import { Aperture, ArrowRight, Images, LayoutGrid, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
+import { Aperture, ArrowRight, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
-import { ratioLabel, SIZE_PRESETS, type Project } from '../core';
+import { projectFromTemplate, ratioLabel, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Project, type TemplateFormat } from '../core';
+import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
@@ -13,6 +14,7 @@ import { SizePicker, type Size } from './SizePicker';
 import { font, glass, lift, photoGlass, radius, springs, type, useTheme, useThemeToggle } from './theme';
 
 const PAD = 20;
+const TPL_W = 150;
 const enter = (i: number) => FadeInDown.delay(70 * i).springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness);
 
 type Filter = 'all' | 'post' | 'square' | 'story';
@@ -30,8 +32,8 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, insets }: {
-  designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; insets: { top: number; bottom: number };
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, insets }: {
+  designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void; insets: { top: number; bottom: number };
 }) {
   const t = useTheme();
   const toggle = useThemeToggle();
@@ -40,6 +42,8 @@ export function HomeV3({ designs, onOpen, onCreate, insets }: {
   const [newOpen, setNewOpen] = useState(false);
   const [size, setSize] = useState<Size>({ width: 1080, height: 1350 });
   const [filter, setFilter] = useState<Filter>('all');
+  const [tplFormat, setTplFormat] = useState<TemplateFormat>('portrait');
+  const [templatesY, setTemplatesY] = useState(0);
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   const shown = designs.filter((d) => matches(d, filter));
   const tools = [
@@ -124,6 +128,40 @@ export function HomeV3({ designs, onOpen, onCreate, insets }: {
           </PressableScale>
         </Animated.View>
 
+        <View onLayout={(e) => setTemplatesY(e.nativeEvent.layout.y)}>
+          <Animated.View entering={enter(5)} style={styles.sectionRow}>
+            <Text style={[type.section, { color: t.ink }]}>Templates</Text>
+            <Text style={[styles.link, { color: t.muted }]}>{TEMPLATES[tplFormat].length} layouts</Text>
+          </Animated.View>
+          <View style={[styles.chips, { flexDirection: 'row' }]}>
+            {TEMPLATE_FORMATS.map((f) => {
+              const on = f.id === tplFormat;
+              return (
+                <PressableScale key={f.id} onPress={() => setTplFormat(f.id)} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={`${f.label} templates`}
+                  style={[styles.chip, on ? { backgroundColor: t.primary } : { backgroundColor: t.card, borderColor: t.line, borderWidth: 1 }]}>
+                  <Text style={[styles.chipText, { color: on ? t.onPrimary : t.inkSoft }]}>{f.label}</Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+          <ScrollView key={tplFormat} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tplRow} decelerationRate="fast" snapToInterval={TPL_W + 12}>
+            {TEMPLATES[tplFormat].map((tpl, i) => (
+              <Animated.View key={tpl.id} entering={FadeInRight.delay(Math.min(i, 5) * 60).springify().damping(springs.soft.damping)}>
+                <PressableScale onPress={() => onCreateFrom(projectFromTemplate(tpl))} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`Use template ${tpl.name}`}
+                  style={[styles.tplCard, { backgroundColor: t.card }, lift(t)]}>
+                  <View style={[styles.tplWell, { backgroundColor: t.well, height: TPL_W * 1.25 }]}>
+                    <View style={styles.tplShadow}>
+                      <TemplateThumb tpl={tpl} width={tplFormat === 'story' ? TPL_W * 0.6 : tplFormat === 'square' ? TPL_W * 0.86 : TPL_W * 0.78} offset={i * 2} />
+                    </View>
+                  </View>
+                  <Text style={[styles.tplName, { color: t.ink }]} numberOfLines={1}>{tpl.name}</Text>
+                  <Text style={[styles.tplMeta, { color: t.muted }]}>{tpl.slots.length} {tpl.slots.length === 1 ? 'photo' : 'photos'}{tpl.texts.length ? ' · title' : ''}</Text>
+                </PressableScale>
+              </Animated.View>
+            ))}
+          </ScrollView>
+        </View>
+
         <View onLayout={(e) => setDesignsY(e.nativeEvent.layout.y)}>
           <Animated.View entering={enter(5)} style={styles.sectionRow}>
             <Text style={[type.section, { color: t.ink }]}>Your designs</Text>
@@ -172,7 +210,7 @@ export function HomeV3({ designs, onOpen, onCreate, insets }: {
           <PressableScale onPress={() => setNewOpen(true)} haptic="medium" pressedScale={0.9} style={[styles.plus, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="New design">
             <Plus size={26} color={t.onAccent} strokeWidth={2.6} />
           </PressableScale>
-          <NavItem Icon={Ratio} label="Sizes" onPress={() => setNewOpen(true)} />
+          <NavItem Icon={LayoutTemplate} label="Templates" onPress={() => scroll.current?.scrollTo({ y: templatesY - 12, animated: true })} />
           <NavItem Icon={t.mode === 'light' ? Moon : Sun} label="Theme" onPress={toggle} />
         </View>
       </View>
@@ -231,6 +269,12 @@ const styles = StyleSheet.create({
   chip: { height: 36, borderRadius: radius.pill, paddingHorizontal: 18, justifyContent: 'center' },
   chipText: { ...font.bold, fontSize: 13 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: PAD },
+  tplRow: { gap: 12, paddingHorizontal: PAD, paddingBottom: 30 },
+  tplCard: { width: TPL_W, borderRadius: 24, padding: 8, paddingBottom: 12 },
+  tplWell: { borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  tplShadow: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  tplName: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 10, paddingHorizontal: 4 },
+  tplMeta: { ...font.medium, fontSize: 11, marginTop: 1, paddingHorizontal: 4 },
   cell: { width: 185 },
   card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },

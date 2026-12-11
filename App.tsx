@@ -112,7 +112,7 @@ function Screens({ variant }: { variant: Variant }) {
             onOpen: (id: string) => { const d = designs.find((x) => x.id === id); if (d) open(d); },
             onCreate: (s: { width: number; height: number }) => open(newProject(s.width, s.height, `Design ${designs.length + 1}`)),
           };
-          return variant === 'v3' ? <HomeV3 {...props} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
+          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
         })()
       )}
     </View>

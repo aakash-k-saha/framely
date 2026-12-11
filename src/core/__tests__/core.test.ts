@@ -162,3 +162,24 @@ describe('text boxes', () => {
     expect(ed.project.frames[0].text?.content).toBe('Summer in Rome');
   });
 });
+
+describe('templates', () => {
+  it('has 10 to 15 layouts per format, all inside the canvas', async () => {
+    const { TEMPLATES, projectFromTemplate } = await import('..');
+    for (const list of Object.values(TEMPLATES)) {
+      expect(list.length).toBeGreaterThanOrEqual(10);
+      expect(list.length).toBeLessThanOrEqual(15);
+      for (const tpl of list) {
+        const p = projectFromTemplate(tpl);
+        for (const f of p.frames) {
+          expect(f.width).toBeGreaterThanOrEqual(40);
+          expect(f.x).toBeGreaterThan(0);
+          expect(f.x).toBeLessThan(p.width);
+          expect(f.y).toBeGreaterThan(0);
+          expect(f.y).toBeLessThan(p.height);
+        }
+        expect(p.frames.filter((f) => !f.text).every((f) => f.photo === null)).toBe(true);
+      }
+    }
+  });
+});
