@@ -15,6 +15,11 @@ const SAMPLES = [
 
 let next = 0;
 
+export function samplePhoto(i: number): Photo {
+  const s = SAMPLES[i % SAMPLES.length];
+  return { uri: Asset.fromModule(s.mod).uri, width: 800, height: 1000, description: s.description, tags: s.tags };
+}
+
 export function nextSamplePhoto(): Photo {
   const s = SAMPLES[next % SAMPLES.length];
   next += 1;

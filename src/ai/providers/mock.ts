@@ -60,9 +60,12 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
   const n = (fr: Snap) => `frame ${fr.n}`;
   const need = () => ({ commands: [], reply: 'Which frame? Try "frame 2" or tap one first.' });
 
-  const fmt = t.match(/\b(story|square|post)\b/);
-  if (fmt && /\b(make|change|switch|turn|format)\b/.test(t))
-    return { commands: [{ type: 'set_format', format: fmt[1] }], reply: `Switched to ${fmt[1]}.` };
+  const SIZES: Record<string, [number, number]> = { story: [1080, 1920], square: [1080, 1080], portrait: [1080, 1350], post: [1080, 1350], landscape: [1080, 566] };
+  const fmt = t.match(/\b(story|square|portrait|post|landscape)\b/);
+  if (fmt && /\b(make|change|switch|turn|format|resize)\b/.test(t) && !/\bframe|photo\b/.test(t)) {
+    const [width, height] = SIZES[fmt[1]];
+    return { commands: [{ type: 'set_size', width, height }], reply: `Canvas is now ${fmt[1]} size (${width} × ${height}).` };
+  }
 
   if (/background|bg/.test(t)) {
     const c = Object.keys(COLORS).find((k) => t.includes(k));

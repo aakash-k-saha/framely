@@ -6,15 +6,6 @@
  * its centre, and rotation is in degrees, clockwise, about that centre.
  */
 
-export type FormatId = 'post' | 'square' | 'story';
-
-export interface Format {
-  id: FormatId;
-  label: string;
-  width: number;
-  height: number;
-}
-
 export interface Photo {
   uri: string;
   width: number;
@@ -38,8 +29,12 @@ export interface Frame {
 export interface Project {
   id: string;
   name: string;
-  format: FormatId;
+  /** Canvas size in pixels. Any size within limits; presets live in sizes.ts. */
+  width: number;
+  height: number;
   background: string;
+  /** True for the sample designs shipped with the app. */
+  sample?: boolean;
   /** Drawing order: the last frame is on top. */
   frames: Frame[];
 }

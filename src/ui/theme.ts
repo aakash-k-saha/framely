@@ -1,45 +1,82 @@
+import { createContext, useContext } from 'react';
+
 /**
- * Design tokens. Apple-style restraint: neutral system greys, solid fills,
- * one accent colour, frosted glass for floating surfaces, and the system font.
+ * Design tokens. Soft grey ground, white cards with diffuse shadows, pill shapes,
+ * one signature accent, and Manrope type. No gradients. Light and dark share the layout.
  */
-export const colors = {
-  bg: '#F2F2F7',
-  ink: '#1C1C1E',
-  inkSoft: '#3A3A3C',
-  muted: '#8E8E93',
-  line: 'rgba(60,60,67,0.12)',
-  fill: 'rgba(118,118,128,0.12)',
-  glass: 'rgba(255,255,255,0.68)',
-  glassStrong: 'rgba(255,255,255,0.84)',
-  glassBorder: 'rgba(255,255,255,0.7)',
-  accent: '#007AFF',
-  accentSoft: 'rgba(0,122,255,0.1)',
-  danger: '#FF3B30',
-  white: '#FFFFFF',
+export type ThemeMode = 'light' | 'dark';
+
+export interface Theme {
+  mode: ThemeMode;
+  bg: string;
+  card: string;
+  /** Inset wells inside cards (thumbnails, inputs). */
+  well: string;
+  ink: string;
+  inkSoft: string;
+  muted: string;
+  line: string;
+  /** Signature accent and the ink that sits on it. */
+  accent: string;
+  onAccent: string;
+  /** Strong pill buttons. */
+  primary: string;
+  onPrimary: string;
+  danger: string;
+  shadow: string;
+  shadowOpacity: number;
+  swatches: string[];
+}
+
+export const THEMES: Record<ThemeMode, Theme> = {
+  light: {
+    mode: 'light',
+    bg: '#ECECEE', card: '#FFFFFF', well: '#F3F3F5',
+    ink: '#141416', inkSoft: '#3A3A3F', muted: '#8E8E95', line: 'rgba(20,20,22,0.07)',
+    accent: '#D4F25C', onAccent: '#141416',
+    primary: '#141416', onPrimary: '#FFFFFF',
+    danger: '#E5484D', shadow: '#1A1A2E', shadowOpacity: 0.07,
+    swatches: ['#FFFFFF', '#F4F1EC', '#E9E7E2', '#E4E9EE', '#EBEFE4', '#F3E8E5', '#D4F25C', '#141416'],
+  },
+  dark: {
+    mode: 'dark',
+    bg: '#0F0F11', card: '#1B1B1E', well: '#242428',
+    ink: '#F4F4F6', inkSoft: '#D0D0D6', muted: '#8A8A92', line: 'rgba(255,255,255,0.07)',
+    accent: '#B983F2', onAccent: '#FFFFFF',
+    primary: '#F4F4F6', onPrimary: '#0F0F11',
+    danger: '#FF6369', shadow: '#000000', shadowOpacity: 0.35,
+    swatches: ['#FFFFFF', '#F4F1EC', '#E9E7E2', '#E4E9EE', '#2A2A2E', '#1B1B1E', '#B983F2', '#0F0F11'],
+  },
 };
 
-/** System font (SF Pro on iPhone), set by weight. */
-export const fonts = {
-  regular: { fontWeight: '400' as const },
-  medium: { fontWeight: '500' as const },
-  semibold: { fontWeight: '600' as const },
-  bold: { fontWeight: '700' as const },
-  heavy: { fontWeight: '800' as const },
+export const ThemeContext = createContext<{ t: Theme; toggle: () => void }>({ t: THEMES.light, toggle: () => {} });
+export const useTheme = () => useContext(ThemeContext).t;
+export const useThemeToggle = () => useContext(ThemeContext).toggle;
+
+/** Manrope weights. Loaded in App. */
+export const font = {
+  light: { fontFamily: 'Manrope_300Light' },
+  regular: { fontFamily: 'Manrope_400Regular' },
+  medium: { fontFamily: 'Manrope_500Medium' },
+  semibold: { fontFamily: 'Manrope_600SemiBold' },
+  bold: { fontFamily: 'Manrope_700Bold' },
+  heavy: { fontFamily: 'Manrope_800ExtraBold' },
 };
 
-export const radius = { sm: 12, md: 18, lg: 26, xl: 32, pill: 999 };
+export const radius = { sm: 14, md: 20, lg: 28, xl: 32, pill: 999 };
 
-/** Spring presets: snappy for taps, soft for panels. Same values work on device and web. */
+/** Spring presets: snappy for taps, soft for sheets. Same values on device and web. */
 export const springs = {
   snappy: { damping: 18, stiffness: 320, mass: 0.6 },
-  soft: { damping: 22, stiffness: 180, mass: 0.9 },
-  bouncy: { damping: 12, stiffness: 220, mass: 0.7 },
+  soft: { damping: 24, stiffness: 190, mass: 0.9 },
+  bouncy: { damping: 13, stiffness: 230, mass: 0.7 },
 };
 
-export const shadow = {
-  card: { shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
-  float: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
-};
-
-/** Canvas background colours: soft neutrals plus white and black. */
-export const backgroundSwatches = ['#FFFFFF', '#F5F2EC', '#EDEBE7', '#E8EDF2', '#EEF0EA', '#F4ECEA', '#D9D9DE', '#1C1C1E'];
+/** Very soft, diffuse elevation. */
+export const lift = (t: Theme, level: 1 | 2 = 1) => ({
+  shadowColor: t.shadow,
+  shadowOpacity: level === 1 ? t.shadowOpacity : t.shadowOpacity * 1.8,
+  shadowRadius: level === 1 ? 24 : 32,
+  shadowOffset: { width: 0, height: level === 1 ? 10 : 16 },
+  elevation: level === 1 ? 4 : 10,
+});

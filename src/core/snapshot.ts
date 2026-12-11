@@ -1,4 +1,3 @@
-import { FORMATS } from './formats';
 import type { Project } from './types';
 
 /** What the AI sees (PRD section 6): compact, numbered the way users talk ("frame 2"). */
@@ -20,7 +19,7 @@ export interface CanvasSnapshot {
 }
 
 export function toSnapshot(p: Project, selectedId?: string): CanvasSnapshot {
-  const f = FORMATS[p.format];
+  const f = { width: p.width, height: p.height };
   return {
     canvas: { width: f.width, height: f.height, background: p.background },
     frames: p.frames.map((fr, i) => ({

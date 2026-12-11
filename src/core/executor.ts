@@ -1,5 +1,4 @@
 import { MIN_FRAME_SIZE, type Command } from './commands';
-import { FORMATS } from './formats';
 import { newId } from './ids';
 import type { Frame, Project } from './types';
 
@@ -14,7 +13,7 @@ function mapFrame(p: Project, id: string, fn: (f: Frame) => Frame): Project {
 export function applyCommand(p: Project, c: Command): Project {
   switch (c.type) {
     case 'add_frame': {
-      const fmt = FORMATS[p.format];
+      const fmt = { width: p.width, height: p.height };
       const width = c.width ?? Math.round(fmt.width * 0.5);
       const ratio = c.photo ? c.photo.height / c.photo.width : 1.25;
       const height = c.height ?? Math.round(width * ratio);
@@ -75,12 +74,11 @@ export function applyCommand(p: Project, c: Command): Project {
     }
     case 'set_background':
       return { ...p, background: c.color };
-    case 'set_format': {
+    case 'set_size': {
       // Keep frames in the same relative place when the canvas changes shape.
-      const from = FORMATS[p.format];
-      const to = FORMATS[c.format];
-      const sy = to.height / from.height;
-      return { ...p, format: c.format, frames: p.frames.map((f) => ({ ...f, y: f.y * sy })) };
+      const sx = c.width / p.width;
+      const sy = c.height / p.height;
+      return { ...p, width: c.width, height: c.height, frames: p.frames.map((f) => ({ ...f, x: f.x * sx, y: f.y * sy })) };
     }
   }
 }

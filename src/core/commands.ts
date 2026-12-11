@@ -1,5 +1,5 @@
-import { FORMATS } from './formats';
-import type { FormatId, Photo, Project } from './types';
+import { isValidSize } from './sizes';
+import type { Photo, Project } from './types';
 
 /**
  * The fixed set of edits (PRD section 6). Touch gestures and the AI both produce
@@ -19,11 +19,11 @@ export type Command =
   | { type: 'swap'; a: string; b: string }
   | { type: 'reorder'; id: string; to: 'front' | 'back' | 'forward' | 'backward' }
   | { type: 'set_background'; color: string }
-  | { type: 'set_format'; format: FormatId };
+  | { type: 'set_size'; width: number; height: number };
 
 export const COMMAND_TYPES = [
   'add_frame', 'move', 'move_by', 'resize', 'scale', 'rotate', 'rotate_by', 'delete', 'duplicate',
-  'set_photo', 'swap', 'reorder', 'set_background', 'set_format',
+  'set_photo', 'swap', 'reorder', 'set_background', 'set_size',
 ] as const;
 
 export const MIN_FRAME_SIZE = 40;
@@ -48,7 +48,7 @@ export function validateCommands(input: unknown, project: Project): ValidationRe
   const commands: Command[] = [];
   if (!Array.isArray(input)) return { commands, errors: ['Expected a list of commands.'] };
 
-  const format = FORMATS[project.format];
+  const format = { width: project.width, height: project.height };
   const maxW = format.width * MAX_SCALE_OF_CANVAS;
   const maxH = format.height * MAX_SCALE_OF_CANVAS;
   const ids = new Set(project.frames.map((f) => f.id));
@@ -127,8 +127,8 @@ export function validateCommands(input: unknown, project: Project): ValidationRe
       case 'set_background':
         if (!isColor(c.color)) return fail('colour must look like #rrggbb');
         break;
-      case 'set_format':
-        if (!(typeof c.format === 'string' && c.format in FORMATS)) return fail('unknown format');
+      case 'set_size':
+        if (!isValidSize(c.width, c.height)) return fail('size must be 320 to 4096 px on each side');
         break;
     }
     commands.push(c as unknown as Command);

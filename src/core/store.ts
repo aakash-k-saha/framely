@@ -12,8 +12,8 @@ export interface EditorState {
   selectedId: string | null;
 }
 
-export function newProject(): Project {
-  return { id: newId('p'), name: 'Untitled', format: 'post', background: '#ffffff', frames: [] };
+export function newProject(width = 1080, height = 1350, name = 'Untitled'): Project {
+  return { id: newId('p'), name, width, height, background: '#ffffff', frames: [] };
 }
 
 /** A small store: the single place where edits happen. UI and chat both call into it. */

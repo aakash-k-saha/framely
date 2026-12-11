@@ -1,23 +1,11 @@
-import { ArrowUp, Sparkles, X } from 'lucide-react-native';
+import { ArrowUp, Sparkles } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
-import Animated, {
-  FadeIn,
-  FadeInUp,
-  LinearTransition,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import Animated, { FadeIn, FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import type { AiService, Editor } from '../core';
-import { AiOrb } from './components/AiOrb';
-import { Glass } from './components/Glass';
 import { PressableScale } from './components/PressableScale';
-import { colors, fonts, radius, shadow, springs } from './theme';
+import { Sheet } from './components/Sheet';
+import { font, radius, springs, useTheme } from './theme';
 
 interface Msg {
   id: number;
@@ -25,41 +13,25 @@ interface Msg {
   text: string;
 }
 
-const SUGGESTIONS = [
-  'Move the beach photo to the top left',
-  'Make frame 1 bigger',
-  'Rotate it 10 degrees',
-  'Swap frame 1 and 2',
-  'Make the background pink',
-  'Duplicate this photo',
-];
+const SUGGESTIONS = ['Move the beach photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
 
-function Dot({ delay }: { delay: number }) {
+function Dot({ delay, color }: { delay: number; color: string }) {
   const v = useSharedValue(0);
   useEffect(() => {
     v.value = withDelay(delay, withRepeat(withSequence(withTiming(1, { duration: 320 }), withTiming(0, { duration: 320 })), -1));
   }, [delay, v]);
-  const st = useAnimatedStyle(() => ({ opacity: 0.35 + v.value * 0.65, transform: [{ translateY: -3 * v.value }] }));
-  return <Animated.View style={[styles.dot, st]} />;
+  const st = useAnimatedStyle(() => ({ opacity: 0.3 + v.value * 0.7, transform: [{ translateY: -3 * v.value }] }));
+  return <Animated.View style={[styles.dot, { backgroundColor: color }, st]} />;
 }
 
-/** The assistant: a spring-loaded sheet with a chat like a current AI app. */
+/** The assistant, in a bottom sheet. */
 export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: Editor; ai: AiService; open: boolean; onClose: () => void; bottomInset: number }) {
+  const t = useTheme();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [log, setLog] = useState<Msg[]>([
-    { id: 0, from: 'ai', text: 'Hi! Tell me what to change and I’ll do it. Everything stays on your phone, and you can undo any edit.' },
-  ]);
+  const [log, setLog] = useState<Msg[]>([{ id: 0, from: 'ai', text: 'Tell me what to change. Everything runs on your phone, and every edit can be undone.' }]);
   const seq = useRef(1);
   const scroll = useRef<ScrollViewInstance>(null);
-  const [h, setH] = useState(420);
-
-  const y = useSharedValue(1);
-  useEffect(() => {
-    y.value = withSpring(open ? 0 : 1, springs.soft);
-  }, [open, y]);
-  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * (h + 40) }] }));
-  const backdrop = useAnimatedStyle(() => ({ opacity: (1 - y.value) * 0.18 }));
 
   const send = async (raw?: string) => {
     const msg = (raw ?? text).trim();
@@ -78,115 +50,76 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
   };
 
   useEffect(() => {
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
   }, [log.length, busy]);
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.ink }, backdrop]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close assistant" />
-      </Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.kav} pointerEvents="box-none">
-        <Animated.View style={[styles.sheetWrap, sheet]} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
-          <Glass strong intensity={60} style={[styles.sheet, { paddingBottom: 12 + bottomInset }]}>
-            <View style={styles.grabber} />
-            <View style={styles.head}>
-              <AiOrb size={34}>
-                <Sparkles size={17} color={colors.white} strokeWidth={2.2} />
-              </AiOrb>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.title}>Framely AI</Text>
-                <Text style={styles.sub}>{ai.name}</Text>
-              </View>
-              <PressableScale onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
-                <X size={18} color={colors.inkSoft} strokeWidth={2.2} />
-              </PressableScale>
-            </View>
+    <Sheet open={open} onClose={onClose} bottomInset={bottomInset} height={500}>
+      <View style={styles.head}>
+        <View style={[styles.orb, { backgroundColor: t.accent }]}>
+          <Sparkles size={18} color={t.onAccent} strokeWidth={2.2} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: t.ink }]}>Assistant</Text>
+          <Text style={[styles.sub, { color: t.muted }]}>{ai.name}</Text>
+        </View>
+        <PressableScale onPress={onClose} style={[styles.done, { backgroundColor: t.well }]} accessibilityRole="button" accessibilityLabel="Done">
+          <Text style={[styles.doneText, { color: t.ink }]}>Done</Text>
+        </PressableScale>
+      </View>
 
-            <ScrollView ref={scroll} style={styles.log} contentContainerStyle={{ gap: 8, paddingVertical: 6 }} showsVerticalScrollIndicator={false}>
-              {log.map((m) => (
-                <Animated.View
-                  key={m.id}
-                  entering={FadeInUp.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)}
-                  layout={LinearTransition.springify()}
-                  style={[styles.row, m.from === 'you' && { justifyContent: 'flex-end' }]}
-                >
-                  {m.from === 'you' ? (
-                    <View style={[styles.bubble, styles.youBubble]}>
-                      <Text style={[styles.msg, { color: colors.white }]}>{m.text}</Text>
-                    </View>
-                  ) : (
-                    <View style={[styles.bubble, styles.aiBubble]}>
-                      <Text style={styles.msg}>{m.text}</Text>
-                    </View>
-                  )}
-                </Animated.View>
-              ))}
-              {busy && (
-                <Animated.View entering={FadeIn.duration(150)} style={[styles.bubble, styles.aiBubble, styles.typing]}>
-                  <Dot delay={0} />
-                  <Dot delay={140} />
-                  <Dot delay={280} />
-                </Animated.View>
-              )}
-            </ScrollView>
+      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingVertical: 8 }} showsVerticalScrollIndicator={false}>
+        {log.map((m) => (
+          <Animated.View key={m.id} entering={FadeInUp.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)}
+            style={[styles.bubble, m.from === 'you' ? [styles.you, { backgroundColor: t.primary }] : [styles.ai, { backgroundColor: t.well }]]}>
+            <Text style={[styles.msg, { color: m.from === 'you' ? t.onPrimary : t.ink }]}>{m.text}</Text>
+          </Animated.View>
+        ))}
+        {busy && (
+          <Animated.View entering={FadeIn.duration(150)} style={[styles.bubble, styles.ai, styles.typing, { backgroundColor: t.well }]}>
+            <Dot delay={0} color={t.muted} />
+            <Dot delay={140} color={t.muted} />
+            <Dot delay={280} color={t.muted} />
+          </Animated.View>
+        )}
+      </ScrollView>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
-              {SUGGESTIONS.map((s) => (
-                <PressableScale key={s} onPress={() => send(s)} style={styles.chip} accessibilityRole="button">
-                  <Text style={styles.chipText}>{s}</Text>
-                </PressableScale>
-              ))}
-            </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chips}>
+        {SUGGESTIONS.map((s) => (
+          <PressableScale key={s} onPress={() => send(s)} style={[styles.chip, { borderColor: t.line }]} accessibilityRole="button">
+            <Text style={[styles.chipText, { color: t.inkSoft }]}>{s}</Text>
+          </PressableScale>
+        ))}
+      </ScrollView>
 
-            <View style={styles.inputRow}>
-              <TextInput
-                style={styles.input}
-                value={text}
-                onChangeText={setText}
-                onSubmitEditing={() => send()}
-                placeholder="Describe a change…"
-                placeholderTextColor={colors.muted}
-                returnKeyType="send"
-              />
-              <PressableScale onPress={() => send()} disabled={!text.trim() || busy} haptic="medium" style={styles.send} accessibilityLabel="Send">
-                <View style={styles.sendIcon}>
-                  <ArrowUp size={20} color={colors.white} strokeWidth={2.6} />
-                </View>
-              </PressableScale>
-            </View>
-          </Glass>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </View>
+      <View style={[styles.inputRow, { backgroundColor: t.well }]}>
+        <TextInput style={[styles.input, { color: t.ink }]} value={text} onChangeText={setText} onSubmitEditing={() => send()}
+          placeholder="Describe a change…" placeholderTextColor={t.muted} returnKeyType="send" />
+        <PressableScale onPress={() => send()} disabled={!text.trim() || busy} haptic="medium" style={[styles.send, { backgroundColor: t.accent }]} accessibilityLabel="Send">
+          <ArrowUp size={20} color={t.onAccent} strokeWidth={2.6} />
+        </PressableScale>
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  kav: { flex: 1, justifyContent: 'flex-end' },
-  sheetWrap: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, ...shadow.float },
-  sheet: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderRadius: 0, paddingHorizontal: 16, paddingTop: 8, height: 470 },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(27,21,48,0.15)', marginBottom: 10 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
-  title: { ...fonts.bold, fontSize: 16, color: colors.ink },
-  sub: { ...fonts.medium, fontSize: 11.5, color: colors.muted },
-  close: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(27,21,48,0.06)', alignItems: 'center', justifyContent: 'center' },
-  log: { flex: 1 },
-  row: { flexDirection: 'row' },
-  bubble: { maxWidth: '84%', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, overflow: 'hidden' },
-  youBubble: { backgroundColor: colors.accent, borderBottomRightRadius: 6 },
-  aiBubble: { backgroundColor: '#E9E9EB', borderBottomLeftRadius: 6 },
-  msg: { ...fonts.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink },
-  typing: { flexDirection: 'row', gap: 5, alignSelf: 'flex-start', paddingVertical: 14 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },
+  orb: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  title: { ...font.heavy, fontSize: 20, letterSpacing: -0.5 },
+  sub: { ...font.medium, fontSize: 12 },
+  done: { paddingHorizontal: 16, height: 36, borderRadius: radius.pill, justifyContent: 'center' },
+  doneText: { ...font.bold, fontSize: 14 },
+  bubble: { maxWidth: '84%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11 },
+  you: { alignSelf: 'flex-end', borderBottomRightRadius: 8 },
+  ai: { alignSelf: 'flex-start', borderBottomLeftRadius: 8 },
+  msg: { ...font.medium, fontSize: 15, lineHeight: 21 },
+  typing: { flexDirection: 'row', gap: 5, paddingVertical: 15 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
   chips: { gap: 8, paddingVertical: 10 },
-  chip: { paddingHorizontal: 14, height: 34, borderRadius: radius.pill, backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, justifyContent: 'center' },
-  chipText: { ...fonts.medium, fontSize: 13, color: colors.inkSoft },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: {
-    flex: 1, height: 50, borderRadius: radius.pill, paddingHorizontal: 18, fontSize: 16, ...fonts.medium, color: colors.ink,
-    backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
-  },
-  sendIcon: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  send: { width: 50, height: 50, borderRadius: 25, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  chip: { paddingHorizontal: 14, height: 36, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
+  chipText: { ...font.semibold, fontSize: 13 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, paddingLeft: 20, padding: 5 },
+  input: { flex: 1, height: 46, fontSize: 16, ...font.medium },
+  send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
 });

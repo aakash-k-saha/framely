@@ -1,5 +1,5 @@
 export * from './types';
-export * from './formats';
+export * from './sizes';
 export * from './commands';
 export * from './executor';
 export * from './history';

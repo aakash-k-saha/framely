@@ -2,7 +2,7 @@ import { Blur, Circle, Group, Image, Line, RoundedRect, Rect, Skia, useImage, ve
 import { useEffect, useMemo } from 'react';
 import { useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 import type { Frame } from '../core';
-import { colors, springs } from './theme';
+import { springs } from './theme';
 
 function useFrameImage(uri: string | undefined): SkImage | null {
   // data: URIs (photos picked on web) are decoded directly; others are loaded by Skia.
@@ -21,13 +21,17 @@ interface Props {
   dragging: boolean;
   /** Canvas pixels per screen point, so strokes and handles stay the same size on screen. */
   scale: number;
+  /** Selection outline colour and the halo around it. */
+  ink: string;
+  halo: string;
+  emptyFill: string;
 }
 
 /**
  * One frame on the Skia canvas. Motion runs on the UI thread through Reanimated values:
  * it pops in when added, lifts with a soft shadow while dragged, and its selection fades in.
  */
-export function FrameNode({ frame, selected, dragging, scale }: Props) {
+export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFill }: Props) {
   const img = useFrameImage(frame.photo?.uri);
   const { width: w, height: h, x, y, rotation } = frame;
   const px = 1 / scale;
@@ -71,18 +75,19 @@ export function FrameNode({ frame, selected, dragging, scale }: Props) {
           <Image image={img} x={-w / 2} y={-h / 2} width={w} height={h} fit="cover" />
         ) : (
           <>
-            <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={colors.accentSoft} />
-            <Line p1={vec(-plus, 0)} p2={vec(plus, 0)} color={colors.accent} strokeWidth={3 * px} strokeCap="round" />
-            <Line p1={vec(0, -plus)} p2={vec(0, plus)} color={colors.accent} strokeWidth={3 * px} strokeCap="round" />
+            <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={emptyFill} />
+            <Line p1={vec(-plus, 0)} p2={vec(plus, 0)} color={ink} strokeWidth={3 * px} strokeCap="round" />
+            <Line p1={vec(0, -plus)} p2={vec(0, plus)} color={ink} strokeWidth={3 * px} strokeCap="round" />
           </>
         )}
       </Group>
       <Group opacity={sel}>
-        <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={colors.accent} style="stroke" strokeWidth={2.5 * px} />
+        <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={halo} style="stroke" strokeWidth={5 * px} />
+        <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={ink} style="stroke" strokeWidth={2 * px} />
         {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => (
           <Group key={`${sx}${sy}`}>
-            <Circle cx={(sx * w) / 2} cy={(sy * h) / 2} r={hr} color={colors.white} />
-            <Circle cx={(sx * w) / 2} cy={(sy * h) / 2} r={hr} color={colors.accent} style="stroke" strokeWidth={2.5 * px} />
+            <Circle cx={(sx * w) / 2} cy={(sy * h) / 2} r={hr + 1.5 * px} color={ink} />
+            <Circle cx={(sx * w) / 2} cy={(sy * h) / 2} r={hr - 0.5 * px} color={halo} />
           </Group>
         ))}
       </Group>

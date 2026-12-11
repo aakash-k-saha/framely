@@ -4,10 +4,10 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { FORMATS, useEditor, type Editor, type Frame } from '../core';
+import { useEditor, type Editor, type Frame } from '../core';
 import { FrameNode } from './FrameNode';
 import { hitTest } from './geometry';
-import { colors, fonts, shadow, springs } from './theme';
+import { font, lift, springs, useTheme } from './theme';
 
 interface Drag {
   id: string;
@@ -20,17 +20,17 @@ interface Drag {
  * the frame moves locally; on release one `move` command is sent, so a drag is one undo step.
  */
 export function CanvasView({ editor }: { editor: Editor }) {
+  const t = useTheme();
   const project = useEditor(editor, (s) => s.history.present);
   const selectedId = useEditor(editor, (s) => s.selectedId);
-  const fmt = FORMATS[project.format];
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [live, setLive] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
 
-  const scale = box.w && box.h ? Math.min(box.w / fmt.width, box.h / fmt.height) : 0;
-  const cw = fmt.width * scale;
-  const ch = fmt.height * scale;
+  const scale = box.w && box.h ? Math.min(box.w / project.width, box.h / project.height) : 0;
+  const cw = project.width * scale;
+  const ch = project.height * scale;
   const toCanvas = (x: number, y: number) => ({ x: x / scale, y: y / scale });
 
   const tap = useTapGesture({
@@ -72,24 +72,22 @@ export function CanvasView({ editor }: { editor: Editor }) {
 
   const gesture = useExclusiveGestures(pan, tap);
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
+  const ink = t.mode === 'dark' ? t.accent : t.ink;
+  const darkPaper = isDark(project.background);
 
   return (
     <View style={styles.fill} onLayout={onLayout}>
       {scale > 0 && (
-        <Animated.View layout={LinearTransition.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)} style={[styles.paper, { width: cw, height: ch }]}>
+        <Animated.View layout={LinearTransition.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)}
+          style={[{ width: cw, height: ch, backgroundColor: project.background }, lift(t, 2)]}>
           <GestureDetector gesture={gesture}>
             <View style={styles.clip}>
               <Canvas style={{ width: cw, height: ch }}>
                 <Group transform={[{ scale }]}>
-                  <Rect x={0} y={0} width={fmt.width} height={fmt.height} color={project.background} />
+                  <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
                   {project.frames.map((f) => (
-                    <FrameNode
-                      key={f.id}
-                      frame={live?.id === f.id ? { ...f, x: live.x, y: live.y } : f}
-                      selected={f.id === selectedId}
-                      dragging={f.id === dragId}
-                      scale={scale}
-                    />
+                    <FrameNode key={f.id} frame={live?.id === f.id ? { ...f, x: live.x, y: live.y } : f} selected={f.id === selectedId}
+                      dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} />
                   ))}
                 </Group>
               </Canvas>
@@ -97,11 +95,11 @@ export function CanvasView({ editor }: { editor: Editor }) {
           </GestureDetector>
           {project.frames.length === 0 && (
             <Animated.View entering={FadeIn.duration(400)} exiting={FadeOut.duration(200)} style={styles.empty} pointerEvents="none">
-              <View style={styles.emptyIcon}>
-                <ImagePlus size={26} color={colors.accent} strokeWidth={2} />
+              <View style={[styles.emptyIcon, { backgroundColor: t.accent }]}>
+                <ImagePlus size={24} color={t.onAccent} strokeWidth={2.2} />
               </View>
-              <Text style={styles.emptyTitle}>Start your design</Text>
-              <Text style={styles.emptyText}>Add photos from the dock, or ask Framely below.</Text>
+              <Text style={[styles.emptyTitle, { color: darkPaper ? '#FFFFFF' : '#141416' }]}>Add your first photo</Text>
+              <Text style={[styles.emptyText, { color: darkPaper ? 'rgba(255,255,255,0.6)' : '#8E8E95' }]}>Use Photos in the dock, or ask the assistant.</Text>
             </Animated.View>
           )}
         </Animated.View>
@@ -110,12 +108,17 @@ export function CanvasView({ editor }: { editor: Editor }) {
   );
 }
 
+function isDark(hex: string): boolean {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b < 128;
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  paper: { borderRadius: 6, backgroundColor: colors.white, ...shadow.float },
-  clip: { flex: 1, borderRadius: 6, overflow: 'hidden' },
+  clip: { flex: 1, overflow: 'hidden' },
   empty: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  emptyTitle: { ...fonts.bold, fontSize: 18, color: colors.ink, marginBottom: 4 },
-  emptyText: { ...fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'center' },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  emptyTitle: { ...font.bold, fontSize: 18, letterSpacing: -0.3, marginBottom: 4 },
+  emptyText: { ...font.medium, fontSize: 14, textAlign: 'center' },
 });

@@ -1,128 +1,66 @@
-import * as ImagePicker from 'expo-image-picker';
+import { Manrope_300Light } from '@expo-google-fonts/manrope/300Light';
+import { Manrope_400Regular } from '@expo-google-fonts/manrope/400Regular';
+import { Manrope_500Medium } from '@expo-google-fonts/manrope/500Medium';
+import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
+import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
+import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
+import { useFonts } from '@expo-google-fonts/manrope/useFonts';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
-import { createEditor, FORMAT_IDS, FORMATS, useEditor, type FormatId, type Photo } from './src/core';
-import { BackgroundPicker } from './src/ui/BackgroundPicker';
-import { CanvasView } from './src/ui/CanvasView';
-import { ChatSheet } from './src/ui/ChatSheet';
-import { Segmented } from './src/ui/components/Segmented';
-import { Dock } from './src/ui/Dock';
+import { createEditor, newProject, type Editor, type Project } from './src/core';
+import { sampleDesigns } from './src/ui/designs';
+import { EditorScreen } from './src/ui/EditorScreen';
+import { HomeScreen } from './src/ui/HomeScreen';
 import { useInsets } from './src/ui/insets';
-import { nextSamplePhoto } from './src/ui/samples';
-import { SelectionBar } from './src/ui/SelectionBar';
-import { colors } from './src/ui/theme';
-import { TopBar } from './src/ui/TopBar';
+import { ThemeContext, THEMES, type ThemeMode } from './src/ui/theme';
 
 export default function App() {
+  const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
+  const [mode, setMode] = useState<ThemeMode>('light');
+  const theme = useMemo(() => ({ t: THEMES[mode], toggle: () => setMode((m) => (m === 'light' ? 'dark' : 'light')) }), [mode]);
   return (
     <SafeAreaProvider>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Backdrop />
-        <Editor />
-      </GestureHandlerRootView>
+      <ThemeContext.Provider value={theme}>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.t.bg }}>
+          <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
+          {fontsLoaded && <Screens />}
+        </GestureHandlerRootView>
+      </ThemeContext.Provider>
     </SafeAreaProvider>
   );
 }
 
-/** Plain system-grey background. */
-function Backdrop() {
-  return <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} pointerEvents="none" />;
-}
-
-const FORMAT_OPTIONS = FORMAT_IDS.map((id) => ({ id, label: FORMATS[id].label }));
-
-function Editor() {
+function Screens() {
   const insets = useInsets();
-  const editor = useMemo(() => createEditor(), []);
   const ai = useMemo(() => createAiService(), []);
-  const project = useEditor(editor, (st) => st.history.present);
-  const selectedId = useEditor(editor, (st) => st.selectedId);
-  const canUndo = useEditor(editor, (st) => st.history.past.length > 0);
-  const canRedo = useEditor(editor, (st) => st.history.future.length > 0);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [bgOpen, setBgOpen] = useState(false);
+  const [designs, setDesigns] = useState<Project[]>(() => sampleDesigns());
+  const [editor, setEditor] = useState<Editor | null>(null);
 
-  const addPhoto = (photo: Photo) => {
-    const n = project.frames.length;
-    const fmt = FORMATS[project.format];
-    // Cascade new frames so they don't land exactly on top of each other.
-    const off = (n % 5) * 70 - 140;
-    editor.run([{ type: 'add_frame', photo, x: fmt.width / 2 + off, y: fmt.height / 2 + off * 0.8, width: 480, height: 600 }]);
-    const last = editor.project.frames[editor.project.frames.length - 1];
-    editor.select(last?.id ?? null);
+  const open = (p: Project) => setEditor(createEditor(p));
+  const back = () => {
+    if (!editor) return;
+    // Save the edited design back to the list, most recent first.
+    const p = editor.project;
+    setDesigns((ds) => [p, ...ds.filter((d) => d.id !== p.id)]);
+    setEditor(null);
   };
 
-  const pickPhoto = async (): Promise<Photo | null> => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
-    const a = res.assets?.[0];
-    return !res.canceled && a ? { uri: a.uri, width: a.width || 800, height: a.height || 1000 } : null;
-  };
-
-  const sel = selectedId;
   return (
-    <Animated.View entering={FadeIn.duration(500)} style={[styles.root, { paddingTop: insets.top + 6 }]}>
-      <StatusBar style="dark" />
-      <TopBar canUndo={canUndo} canRedo={canRedo} onUndo={editor.undo} onRedo={editor.redo} count={project.frames.length} />
-      <View style={styles.formats}>
-        <Segmented<FormatId> options={FORMAT_OPTIONS} value={project.format} onChange={(id) => editor.run([{ type: 'set_format', format: id }])} />
-      </View>
-
-      <View style={styles.stage}>
-        <CanvasView editor={editor} />
-        {sel && !bgOpen && (
-          <SelectionBar
-            onReplace={async () => {
-              const p = await pickPhoto();
-              if (p) editor.run([{ type: 'set_photo', id: sel, photo: p }]);
-            }}
-            onDuplicate={() => {
-              editor.run([{ type: 'duplicate', id: sel }]);
-              const i = editor.project.frames.findIndex((f) => f.id === sel);
-              editor.select(editor.project.frames[i + 1]?.id ?? sel);
-            }}
-            onFront={() => editor.run([{ type: 'reorder', id: sel, to: 'front' }])}
-            onBack={() => editor.run([{ type: 'reorder', id: sel, to: 'back' }])}
-            onDelete={() => editor.run([{ type: 'delete', id: sel }])}
-          />
-        )}
-        {bgOpen && (
-          <BackgroundPicker
-            value={project.background}
-            onPick={(c) => {
-              editor.run([{ type: 'set_background', color: c }]);
-            }}
-          />
-        )}
-      </View>
-
-      <View style={{ paddingBottom: Math.max(insets.bottom, 10) }}>
-        <Dock
-          onPhotos={async () => {
-            const p = await pickPhoto();
-            if (p) addPhoto(p);
-          }}
-          onSample={() => addPhoto(nextSamplePhoto())}
-          onBackground={() => setBgOpen((o) => !o)}
-          backgroundOpen={bgOpen}
-          onAsk={() => {
-            setBgOpen(false);
-            setChatOpen(true);
-          }}
+    <View style={{ flex: 1 }}>
+      {editor ? (
+        <EditorScreen editor={editor} ai={ai} onBack={back} insets={insets} />
+      ) : (
+        <HomeScreen
+          designs={designs}
+          insets={insets}
+          onOpen={(id) => { const d = designs.find((x) => x.id === id); if (d) open(d); }}
+          onCreate={(s) => open(newProject(s.width, s.height, `Design ${designs.length + 1}`))}
         />
-      </View>
-
-      <ChatSheet editor={editor} ai={ai} open={chatOpen} onClose={() => setChatOpen(false)} bottomInset={insets.bottom} />
-    </Animated.View>
+      )}
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  formats: { paddingHorizontal: 18, paddingTop: 12 },
-  stage: { flex: 1, paddingHorizontal: 18, paddingVertical: 16 },
-});

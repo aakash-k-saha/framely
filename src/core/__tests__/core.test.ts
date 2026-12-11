@@ -108,3 +108,24 @@ describe('chat through the AiService port (mock provider)', () => {
     expect(ed.project).toBe(before);
   });
 });
+
+describe('canvas size', () => {
+  it('resizes the canvas and keeps frames in the same relative place', () => {
+    const ed = withFrames();
+    ed.run([{ type: 'set_size', width: 1080, height: 1920 }]);
+    expect(ed.project).toMatchObject({ width: 1080, height: 1920 });
+    expect(ed.project.frames[0].y).toBeCloseTo((400 * 1920) / 1350);
+  });
+
+  it('rejects sizes outside the limits', () => {
+    const ed = withFrames();
+    expect(ed.run([{ type: 'set_size', width: 100, height: 1920 }])).toHaveLength(1);
+    expect(ed.project.width).toBe(1080);
+  });
+
+  it('labels ratios', async () => {
+    const { ratioLabel } = await import('..');
+    expect(ratioLabel(1080, 1350)).toBe('4:5');
+    expect(ratioLabel(2000, 1000)).toBe('2:1');
+  });
+});
