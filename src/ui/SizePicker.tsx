@@ -66,7 +66,7 @@ export function SizePicker({ value, onChange }: { value: Size; onChange: (s: Siz
           const on = !custom && p.id === preset?.id;
           const s = 18;
           return (
-            <PressableScale key={p.id} pressedScale={0.92} accessibilityRole="button" accessibilityLabel={`${p.name} ${p.ratio}`} style={styles.chipCol}
+            <PressableScale accessibilityState={{ selected: on }} key={p.id} pressedScale={0.92} accessibilityRole="button" accessibilityLabel={`${p.name} ${p.ratio}`} style={styles.chipCol}
               onPress={() => { setCustom(false); onChange({ width: p.width, height: p.height }); }}>
               <View style={[styles.chip, { backgroundColor: on ? t.primary : t.well }]}>
                 <View style={{ borderWidth: 1.8, borderRadius: 3, borderColor: on ? t.accent : t.ink, width: p.width >= p.height ? s : (s * p.width) / p.height, height: p.height >= p.width ? s : (s * p.height) / p.width }} />

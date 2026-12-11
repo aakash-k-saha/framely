@@ -9,6 +9,32 @@ import type { Photo, Project } from '../../core';
 const dir = new Directory(Paths.document, 'framely');
 const file = new File(dir, 'designs.json');
 const photos = new Directory(dir, 'photos');
+const prefsFile = new File(dir, 'prefs.json');
+
+/** Small settings: the theme the person picked (null follows the system) and whether they saw the intro. */
+export interface Prefs {
+  theme: 'light' | 'dark' | null;
+  onboarded: boolean;
+}
+export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false };
+
+export async function loadPrefs(): Promise<Prefs> {
+  try {
+    if (!prefsFile.exists) return DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS, ...JSON.parse(await prefsFile.text()) };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+export async function savePrefs(p: Prefs): Promise<void> {
+  try {
+    if (!dir.exists) dir.create({ intermediates: true });
+    await prefsFile.write(JSON.stringify(p));
+  } catch {
+    // Not worth interrupting anyone over.
+  }
+}
 
 export async function loadDesigns(): Promise<Project[] | null> {
   try {

@@ -142,7 +142,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             {TEMPLATE_FORMATS.map((f) => {
               const on = f.id === tplFormat;
               return (
-                <PressableScale key={f.id} onPress={() => setTplFormat(f.id)} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={`${f.label} templates`}
+                <PressableScale accessibilityState={{ selected: on }} key={f.id} onPress={() => setTplFormat(f.id)} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={`${f.label} templates`}
                   style={[styles.chip, on ? { backgroundColor: t.primary } : { backgroundColor: t.card, borderColor: t.line, borderWidth: 1 }]}>
                   <Text style={[styles.chipText, { color: on ? t.onPrimary : t.inkSoft }]}>{f.label}</Text>
                 </PressableScale>
@@ -176,7 +176,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             {FILTERS.map((f) => {
               const on = f.id === filter;
               return (
-                <PressableScale key={f.id} onPress={() => setFilter(f.id)} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={`Show ${f.label}`}
+                <PressableScale accessibilityState={{ selected: on }} key={f.id} onPress={() => setFilter(f.id)} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={`Show ${f.label}`}
                   style={[styles.chip, on ? { backgroundColor: t.accent } : { backgroundColor: t.card, borderColor: t.line, borderWidth: 1 }]}>
                   <Text style={[styles.chipText, { color: on ? t.onAccent : t.inkSoft }]}>{f.label}</Text>
                 </PressableScale>
@@ -202,10 +202,20 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
                 </PressableScale>
               </Animated.View>
             ))}
-            {shown.length === 0 && (
+            {shown.length === 0 && designs.length > 0 && (
               <View style={[styles.empty, { backgroundColor: t.card }]}>
                 <Images size={22} color={t.muted} strokeWidth={1.8} />
                 <Text style={[styles.emptyText, { color: t.muted }]}>No designs in this size yet</Text>
+              </View>
+            )}
+            {designs.length === 0 && (
+              <View style={[styles.emptyAll, { backgroundColor: t.card }, lift(t)]}>
+                <View style={[styles.emptyIcon, { backgroundColor: t.accent }]}>
+                  <Images size={24} color={t.onAccent} strokeWidth={2.2} />
+                </View>
+                <Text style={[styles.emptyTitle, { color: t.ink }]}>No designs yet</Text>
+                <Text style={[styles.emptyBody, { color: t.muted }]}>Pick a template above, or start with a blank canvas in any size.</Text>
+                <Pill label="Start creating" icon={Plus} variant="accent" style={{ marginTop: 18, alignSelf: 'stretch' }} onPress={() => setNewOpen(true)} />
               </View>
             )}
           </Animated.View>
@@ -289,6 +299,10 @@ const styles = StyleSheet.create({
   cell: { width: 185 },
   card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
+  emptyAll: { flex: 1, borderRadius: 28, padding: 24, alignItems: 'center' },
+  emptyIcon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  emptyTitle: { ...font.heavy, fontSize: 18, letterSpacing: -0.4 },
+  emptyBody: { ...font.medium, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 4, maxWidth: 280 },
   cardMore: { position: 'absolute', top: 10, right: 10, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   cardRatioText: { ...font.bold, fontSize: 11, color: '#FFFFFF' },
   cardFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 9 },

@@ -6,6 +6,30 @@ import type { Photo, Project } from '../../core';
  * designs stay in memory for this visit.
  */
 const KEY = 'framely.designs.v1';
+const PREFS = 'framely.prefs.v1';
+
+export interface Prefs {
+  theme: 'light' | 'dark' | null;
+  onboarded: boolean;
+}
+export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false };
+
+export async function loadPrefs(): Promise<Prefs> {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(PREFS) : null;
+    return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+export async function savePrefs(p: Prefs): Promise<void> {
+  try {
+    localStorage.setItem(PREFS, JSON.stringify(p));
+  } catch {
+    // Storage blocked: the intro shows again next visit, nothing worse.
+  }
+}
 
 export async function loadDesigns(): Promise<Project[] | null> {
   try {

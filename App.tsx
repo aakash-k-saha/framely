@@ -10,13 +10,15 @@ import { Caveat_700Bold } from '@expo-google-fonts/caveat/700Bold';
 import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue/400Regular';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Platform, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
 import { createEditor, duplicateProject, newProject, type Editor, type Project } from './src/core';
 import { sampleDesigns } from './src/ui/designs';
-import { loadDesigns, saveDesigns } from './src/ui/persist/storage';
+import { DEFAULT_PREFS, loadDesigns, loadPrefs, saveDesigns, savePrefs, type Prefs } from './src/ui/persist/storage';
+import { Onboarding } from './src/ui/Onboarding';
+import * as SplashScreen from 'expo-splash-screen';
 import { relinkSamples } from './src/ui/samples';
 import { EditorScreen } from './src/ui/EditorScreen';
 import { HomeScreen } from './src/ui/HomeScreen';
@@ -25,9 +27,19 @@ import { HomeV3 } from './src/ui/HomeV3';
 import { UndoToast } from './src/ui/DesignActions';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
+// Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
 export default function App() {
   const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold, PlayfairDisplay_700Bold_Italic, Caveat_700Bold, BebasNeue_400Regular });
-  const [mode, setMode] = useState<ThemeMode>('light');
+  // The theme follows the system until the person picks one with the toggle; that choice is kept.
+  const system = useColorScheme();
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
+  useEffect(() => { loadPrefs().then(setPrefs); }, []);
+  const updatePrefs = (p: Partial<Prefs>) => setPrefs((cur) => { const next = { ...(cur ?? DEFAULT_PREFS), ...p }; void savePrefs(next); return next; });
+  const mode: ThemeMode = prefs?.theme ?? (system === 'dark' ? 'dark' : 'light');
+  const ready = fontsLoaded && !!prefs;
+  useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   const [variant, setVariant] = useState<Variant>(readVariant);
   useEffect(() => {
     // The web preview switches versions through the URL hash (#v1, #v2, #v3).
@@ -36,7 +48,7 @@ export default function App() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const theme = useMemo(() => ({ t: themeFor(variant, mode), toggle: () => setMode((m) => (m === 'light' ? 'dark' : 'light')) }), [mode, variant]);
+  const theme = useMemo(() => ({ t: themeFor(variant, mode), toggle: () => updatePrefs({ theme: mode === 'light' ? 'dark' : 'light' }) }), [mode, variant]); // eslint-disable-line react-hooks/exhaustive-deps
   const variantValue = useMemo(() => ({ variant, setVariant }), [variant]);
   return (
     <SafeAreaProvider>
@@ -44,12 +56,19 @@ export default function App() {
       <ThemeContext.Provider value={theme}>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.t.bg }}>
           <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
-          {fontsLoaded && <Screens key={variant} variant={variant} />}
+          {ready && (variant === 'v3' && !prefs.onboarded
+            ? <OnboardingGate onDone={() => updatePrefs({ onboarded: true })} />
+            : <Screens key={variant} variant={variant} />)}
         </GestureHandlerRootView>
       </ThemeContext.Provider>
       </VariantContext.Provider>
     </SafeAreaProvider>
   );
+}
+
+function OnboardingGate({ onDone }: { onDone: () => void }) {
+  const insets = useInsets();
+  return <Onboarding onDone={onDone} insets={insets} />;
 }
 
 function readVariant(): Variant {

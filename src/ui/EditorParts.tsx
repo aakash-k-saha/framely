@@ -77,7 +77,7 @@ export function ColourCard({ value, onPick }: { value: string; onPick: (c: strin
       <Text style={[styles.cardTitle, { color: t.ink }]}>Canvas colour</Text>
       <View style={styles.swatches}>
         {t.swatches.map((c) => (
-          <PressableScale key={c} onPress={() => onPick(c)} accessibilityRole="button" accessibilityLabel={`Background ${c}`}
+          <PressableScale key={c} onPress={() => onPick(c)} accessibilityRole="button" accessibilityState={{ selected: c.toLowerCase() === value.toLowerCase() }} accessibilityLabel={`Background ${c}`}
             style={[styles.sw, { backgroundColor: c, borderColor: t.line }, c.toLowerCase() === value.toLowerCase() && { borderColor: t.ink, borderWidth: 2 }]}>
             {c.toLowerCase() === value.toLowerCase() && <Check size={15} color={isLight(c) ? '#141416' : '#FFFFFF'} strokeWidth={3} />}
           </PressableScale>

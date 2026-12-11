@@ -62,7 +62,7 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
         {FORMATS.map((f) => {
           const on = f.id === format;
           return (
-            <PressableScale key={f.id} onPress={() => { setFormat(f.id); setStage({ k: 'idle' }); }} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`${f.name} format`}
+            <PressableScale accessibilityState={{ selected: on }} key={f.id} onPress={() => { setFormat(f.id); setStage({ k: 'idle' }); }} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`${f.name} format`}
               style={[styles.format, { backgroundColor: on ? t.primary : t.well }]}>
               <Text style={[styles.fName, { color: on ? t.onPrimary : t.ink }]}>{f.name}</Text>
               <Text style={[styles.fNote, { color: on ? t.onPrimary : t.muted, opacity: on ? 0.65 : 1 }]}>{f.note}</Text>

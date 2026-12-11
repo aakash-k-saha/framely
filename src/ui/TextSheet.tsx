@@ -59,7 +59,7 @@ export function TextSheet({ editor, frame, open, onClose, bottomInset }: { edito
             {FONT_IDS.map((id) => {
               const on = id === tx.font;
               return (
-                <PressableScale key={id} onPress={() => set({ font: id })} pressedScale={0.95} accessibilityRole="button" accessibilityLabel={`${FONTS[id].label} font`}
+                <PressableScale accessibilityState={{ selected: on }} key={id} onPress={() => set({ font: id })} pressedScale={0.95} accessibilityRole="button" accessibilityLabel={`${FONTS[id].label} font`}
                   style={[styles.fontCard, { backgroundColor: on ? t.primary : t.well }]}>
                   <Text style={[styles.aa, { fontFamily: RN_FONT[id], color: on ? t.onPrimary : t.ink }]}>Aa</Text>
                   <Text style={[styles.fontName, { color: on ? t.onPrimary : t.muted }]} numberOfLines={1}>{FONTS[id].label}</Text>
@@ -83,7 +83,7 @@ export function TextSheet({ editor, frame, open, onClose, bottomInset }: { edito
                 {ALIGNS.map(({ id, Icon, label }) => {
                   const on = id === tx.align;
                   return (
-                    <PressableScale key={id} onPress={() => set({ align: id })} style={[styles.segBtn, on && { backgroundColor: t.card }]} accessibilityRole="button" accessibilityLabel={label}>
+                    <PressableScale accessibilityState={{ selected: on }} key={id} onPress={() => set({ align: id })} style={[styles.segBtn, on && { backgroundColor: t.card }]} accessibilityRole="button" accessibilityLabel={label}>
                       <Icon size={18} color={on ? t.ink : t.muted} strokeWidth={2.2} />
                     </PressableScale>
                   );
@@ -97,7 +97,7 @@ export function TextSheet({ editor, frame, open, onClose, bottomInset }: { edito
             {colours.map((c) => {
               const on = c.toLowerCase() === tx.color.toLowerCase();
               return (
-                <PressableScale key={c} onPress={() => set({ color: c })} accessibilityRole="button" accessibilityLabel={`Text colour ${c}`}
+                <PressableScale accessibilityState={{ selected: on }} key={c} onPress={() => set({ color: c })} accessibilityRole="button" accessibilityLabel={`Text colour ${c}`}
                   style={[styles.sw, { backgroundColor: c, borderColor: on ? t.accent : t.line, borderWidth: on ? 3 : 1 }]} />
               );
             })}
