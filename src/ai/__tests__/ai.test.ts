@@ -84,7 +84,7 @@ describe('command schema for constrained decoding', () => {
 
   it('drops frame commands on an empty canvas', () => {
     const types = (commandSchema(toSnapshot(newProject())).properties.commands.items.anyOf as any[]).map((v) => v.properties.type.const);
-    expect(types).toEqual(['add_frame', 'set_background', 'set_size', 'add_text']);
+    expect(types).toEqual(['add_frame', 'set_background', 'set_size', 'add_text', 'apply_layout']);
   });
 });
 

@@ -1,4 +1,4 @@
-import { Check, Download } from 'lucide-react-native';
+import { Check, Download, Share } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
@@ -9,6 +9,7 @@ import { Sheet } from './components/Sheet';
 import { DesignThumb } from './DesignThumb';
 import { renderDesign, type ExportFormat } from './persist/render';
 import { SAVE_LABEL, saveImage } from './persist/save';
+import { SHARE_LABEL, shareImage } from './persist/share';
 import { font, lift, radius, springs, type, useTheme } from './theme';
 
 type Stage = { k: 'idle' } | { k: 'busy' } | { k: 'done'; msg: string } | { k: 'error'; msg: string };
@@ -25,10 +26,15 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
   const [stage, setStage] = useState<Stage>({ k: 'idle' });
   useEffect(() => { if (open) setStage({ k: 'idle' }); }, [open]);
 
-  const run = async () => {
+  const run = async (how: 'save' | 'share') => {
     setStage({ k: 'busy' });
     try {
       const data = await renderDesign(project, format);
+      if (how === 'share') {
+        const shared = await shareImage(data, format, project.name);
+        setStage(shared ? { k: 'done', msg: 'Shared' } : { k: 'idle' });
+        return;
+      }
       const msg = await saveImage(data, format, project.name);
       setStage({ k: 'done', msg });
     } catch (e) {
@@ -74,7 +80,13 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
           <Text style={[styles.busyText, { color: t.onAccent }]}>Preparing full-size image…</Text>
         </View>
       ) : (
-        <Pill label={SAVE_LABEL} icon={Download} variant="accent" style={{ marginTop: 18 }} onPress={run} />
+        <View style={styles.actions}>
+          <Pill label={SAVE_LABEL} icon={Download} variant="accent" style={{ flex: 1 }} onPress={() => run('save')} />
+          <PressableScale onPress={() => run('share')} pressedScale={0.94} haptic="medium" accessibilityRole="button" accessibilityLabel={SHARE_LABEL}
+            style={[styles.share, { backgroundColor: t.primary }]}>
+            <Share size={22} color={t.onPrimary} strokeWidth={2.2} />
+          </PressableScale>
+        </View>
       )}
     </Sheet>
   );
@@ -90,6 +102,8 @@ const styles = StyleSheet.create({
   fName: { ...font.heavy, fontSize: 18, letterSpacing: -0.4 },
   fNote: { ...font.medium, fontSize: 12, marginTop: 2 },
   err: { ...font.semibold, fontSize: 13, marginTop: 12 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  share: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   busy: { marginTop: 18, height: 58, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   busyText: { ...font.bold, fontSize: 15 },
 });

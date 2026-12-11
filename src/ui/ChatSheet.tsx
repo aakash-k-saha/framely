@@ -1,8 +1,8 @@
-import { ArrowUp, Sparkles } from 'lucide-react-native';
+import { ArrowUp, Check, Sparkles, Type } from 'lucide-react-native';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import type { AiService, Editor } from '../core';
+import type { AiService, Caption, Editor } from '../core';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { font, radius, springs, useTheme } from './theme';
@@ -11,9 +11,11 @@ interface Msg {
   id: number;
   from: 'you' | 'ai';
   text: string;
+  caption?: Caption;
+  added?: boolean;
 }
 
-const SUGGESTIONS = ['Write a caption for these photos', 'Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
+const SUGGESTIONS = ['Make it a 3-photo grid', 'Write a caption for these photos', 'Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
 
 function Dot({ delay, color }: { delay: number; color: string }) {
   const v = useSharedValue(0);
@@ -41,13 +43,20 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
     setLog((l) => [...l, { id: seq.current++, from: 'you', text: msg }]);
     setBusy(true);
     try {
-      const reply = await editor.chat(ai, msg);
-      setLog((l) => [...l, { id: seq.current++, from: 'ai', text: reply }]);
+      const reply = await editor.chatTurn(ai, msg);
+      setLog((l) => [...l, { id: seq.current++, from: 'ai', text: reply.text, caption: reply.caption }]);
     } catch (e) {
       setLog((l) => [...l, { id: seq.current++, from: 'ai', text: `Something went wrong: ${String(e)}` }]);
     } finally {
       setBusy(false);
     }
+  };
+
+  const addCaption = (m: Msg) => {
+    if (!m.caption || m.added) return;
+    editor.addCaption(m.caption);
+    setLog((l) => l.map((x) => (x.id === m.id ? { ...x, added: true } : x)));
+    onClose();
   };
 
   useEffect(() => {
@@ -77,6 +86,13 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
           <Animated.View key={m.id} entering={FadeInUp.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)}
             style={[styles.bubble, m.from === 'you' ? [styles.you, { backgroundColor: t.primary }] : [styles.ai, { backgroundColor: t.well }]]}>
             <Text style={[styles.msg, { color: m.from === 'you' ? t.onPrimary : t.ink }]}>{m.text}</Text>
+            {m.caption && (
+              <PressableScale onPress={() => addCaption(m)} disabled={m.added} pressedScale={0.95} haptic="medium" accessibilityRole="button"
+                accessibilityLabel={m.added ? 'Caption added' : 'Add caption to design'} style={[styles.addCap, { backgroundColor: m.added ? t.card : t.accent }]}>
+                {m.added ? <Check size={15} color={t.ink} strokeWidth={2.6} /> : <Type size={15} color={t.onAccent} strokeWidth={2.6} />}
+                <Text style={[styles.addCapText, { color: m.added ? t.ink : t.onAccent }]}>{m.added ? 'Added to design' : 'Add to design'}</Text>
+              </PressableScale>
+            )}
           </Animated.View>
         ))}
         {busy && (
@@ -108,6 +124,8 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
 }
 
 const styles = StyleSheet.create({
+  addCap: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, height: 36, borderRadius: 18, paddingHorizontal: 14, marginTop: 10 },
+  addCapText: { ...font.bold, fontSize: 13 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },

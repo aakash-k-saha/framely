@@ -1,14 +1,15 @@
-import { COMMAND_TYPES, FONT_IDS, type CanvasSnapshot } from '../core';
+import { COMMAND_TYPES, FONT_IDS, LAYOUT_STYLES, MAX_LAYOUT_PHOTOS, type CanvasSnapshot } from '../core';
 
 /** System prompt for turning a chat message into canvas commands. */
 export function commandPrompt(snapshot: CanvasSnapshot): string {
   return [
     'You edit an Instagram canvas. Reply only with JSON: {"reply": string, "commands": Command[]}.',
-    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo').join(', ')}. Photos are placed by touch, not by you.`,
+    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo').join(', ')}, apply_layout. Photos are placed by touch, not by you.`,
     'Coordinates are pixels; x and y are the frame centre; rotation is degrees clockwise.',
     'Users count frames from 1 ("frame 2" is n=2). Use frame ids from the canvas, never invent ids.',
     'Photos may have a description and tags: use them when the user names a photo by its content.',
     'Text boxes have a text field. add_text needs content; font is one of modern, editorial, hand, display; colours are #rrggbb; align is left, center or right. Use set_text to change an existing text box.',
+    `To arrange photos as a layout ("make it a 3-photo grid", "side by side"), use apply_layout with count (1-${MAX_LAYOUT_PHOTOS}, omit it to use every photo) and style (${LAYOUT_STYLES.join(', ')}). The app places the photos; do not move them yourself.`,
     'If the request is unclear, return no commands and a reply with an example request.',
     `Canvas: ${JSON.stringify(snapshot)}`,
   ].join('\n');
@@ -48,6 +49,7 @@ export function commandSchema(snapshot: CanvasSnapshot) {
     cmd('set_background', { color }, ['color']),
     cmd('set_size', { width: num, height: num }, ['width', 'height']),
     cmd('add_text', { content: { type: 'string' }, x: num, y: num, width: num, font, size: num, color, align }, ['content']),
+    cmd('apply_layout', { count: { type: 'integer', minimum: 1, maximum: MAX_LAYOUT_PHOTOS }, style: { type: 'string', enum: [...LAYOUT_STYLES] } }, []),
     cmd('set_text', { id: textId, content: { type: 'string' }, font, size: num, color, align }, ['id']),
   ].filter((v): v is NonNullable<typeof v> => v !== null);
   return {

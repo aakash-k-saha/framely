@@ -66,6 +66,16 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
   const n = (fr: Snap) => `frame ${fr.n}`;
   const need = () => ({ commands: [], reply: 'Which frame? Try "frame 2" or tap one first.' });
 
+  // "make it a 3-photo grid", "grid of 4", "arrange them side by side", "hero layout", "make a collage".
+  const LAYOUT_WORDS = /\b(grid|layout|collage|arrange|side by side|columns|rows|stacked|hero)\b/;
+  if (LAYOUT_WORDS.test(t) && !/\bmove\b/.test(t)) {
+    const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+    const m = t.match(/\b(\d+|one|two|three|four|five|six)[\s-]*(?:photos?|pics?|pictures?|images?|frames?|slots?|up)?[\s-]*(?:grid|layout|collage)/) ?? t.match(/\b(?:grid|layout|collage) (?:of|with|for) (\d+|one|two|three|four|five|six)\b/);
+    const count = m ? (WORDS[m[1]] ?? Number(m[1])) : /side by side/.test(t) ? 2 : undefined;
+    const style = /\bhero|big one|feature\b/.test(t) ? 'hero' : /\bcollage|scatter/.test(t) ? 'collage' : /\bside by side|columns\b/.test(t) ? 'columns' : /\brows|stacked\b/.test(t) ? 'rows' : 'grid';
+    return { commands: [{ type: 'apply_layout', ...(count ? { count } : {}), style }], reply: 'Done.' };
+  }
+
   const SIZES: Record<string, [number, number]> = { story: [1080, 1920], square: [1080, 1080], portrait: [1080, 1350], post: [1080, 1350], landscape: [1080, 566] };
   const fmt = t.match(/\b(story|square|portrait|post|landscape)\b/);
   if (fmt && /\b(make|change|switch|turn|format|resize)\b/.test(t) && !/\bframe|photo\b/.test(t)) {

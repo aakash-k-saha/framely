@@ -1,11 +1,19 @@
 import { useSyncExternalStore } from 'react';
-import type { AiService, PhotoDescription } from './ai';
+import type { AiService, Caption, PhotoDescription } from './ai';
+import { captionTextCommand } from './caption';
+import { expandMacros } from './layout';
 import { validateCommands, type Command } from './commands';
 import { applyCommands } from './executor';
 import { createHistory, push, redo as redoH, undo as undoH, type History } from './history';
 import { newId } from './ids';
 import { toSnapshot } from './snapshot';
 import type { Project } from './types';
+
+export interface ChatReply {
+  text: string;
+  /** Set when the reply is a caption the person can add to the design. */
+  caption?: Caption;
+}
 
 export interface EditorState {
   history: History;
@@ -45,7 +53,9 @@ export function createEditor(initial: Project = newProject()) {
     },
     /** Validates and applies commands as one undo step. Returns validation errors, if any. */
     run(commands: unknown[]): string[] {
-      const { commands: valid, errors } = validateCommands(commands, state.history.present);
+      const expanded = expandMacros(state.history.present, Array.isArray(commands) ? commands : []);
+      const { commands: valid, errors: invalid } = validateCommands(expanded.commands, state.history.present);
+      const errors = [...expanded.errors, ...invalid];
       if (valid.length) {
         const next = applyCommands(state.history.present, valid);
         const exists = state.selectedId && next.frames.some((f) => f.id === state.selectedId);
@@ -75,22 +85,41 @@ export function createEditor(initial: Project = newProject()) {
       const h = state.history;
       set({ ...state, history: { past: h.past.map(tag), present: tag(h.present), future: h.future.map(tag) } });
     },
-    /** Sends a chat message to the AI service and applies its commands as one undo step. */
-    async chat(ai: AiService, message: string): Promise<string> {
+    /**
+     * One chat turn: a caption request returns the caption (so the UI can offer to add it),
+     * anything else becomes commands, applied as one undo step.
+     */
+    async chatTurn(ai: AiService, message: string): Promise<ChatReply> {
       if (isCaptionRequest(message)) {
         const photos = state.history.present.frames.flatMap((f) => (f.photo ? [f.photo] : []));
-        if (!photos.length) return 'Add some photos first, then I can write a caption for them.';
+        if (!photos.length) return { text: 'Add some photos first, then I can write a caption for them.' };
         const notes = photos.map((p) => [p.description, p.tags?.join(', ')].filter(Boolean).join(' · ')).filter(Boolean);
         const cap = await ai.writeCaption({ photoUris: photos.map((p) => p.uri), prompt: message, notes });
-        if (!cap.caption) return "I couldn't write a caption this time. Try again, or tell me the mood you want.";
-        return `Here's a caption:\n\n${cap.caption}${cap.hashtags.length ? `\n\n${cap.hashtags.join(' ')}` : ''}`;
+        if (!cap.caption) return { text: "I couldn't write a caption this time. Try again, or tell me the mood you want." };
+        return { text: `Here's a caption:\n\n${cap.caption}${cap.hashtags.length ? `\n\n${cap.hashtags.join(' ')}` : ''}`, caption: cap };
       }
       const snapshot = toSnapshot(state.history.present, state.selectedId ?? undefined);
       const res = await ai.parseCommands({ snapshot, message });
-      if (!res.commands.length) return res.reply;
+      if (!res.commands.length) return { text: res.reply };
+      const { notes } = expandMacros(state.history.present, res.commands);
+      const before = state.history.present;
       const errors = editor.run(res.commands);
-      if (errors.length === res.commands.length) return `I couldn't do that: ${errors[0]}`;
-      return errors.length ? `${res.reply} (skipped: ${errors.join('; ')})` : res.reply;
+      if (state.history.present === before) return { text: `I couldn't do that: ${errors[0] ?? 'nothing changed'}` };
+      // A layout's note says what happened to extra photos, so it replaces the model's own reply.
+      const text = notes.length ? notes.join(' ') : res.reply;
+      return { text: errors.length ? `${text} (skipped: ${errors.join('; ')})` : text };
+    },
+    /** Sends a chat message and returns the reply text. */
+    async chat(ai: AiService, message: string): Promise<string> {
+      return (await editor.chatTurn(ai, message)).text;
+    },
+    /** Puts a caption from the assistant on the canvas as a text box, selected, as one undo step. */
+    addCaption(caption: Caption): string {
+      const cmd = captionTextCommand(state.history.present, caption);
+      editor.run([cmd]);
+      const id = (cmd as { id: string }).id;
+      editor.select(id);
+      return id;
     },
   };
   return editor;

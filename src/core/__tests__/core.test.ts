@@ -217,3 +217,66 @@ describe('snapMove', () => {
     expect(Math.round(e.hh)).toBe(100);
   });
 });
+
+describe('layouts from chat ("make it a 3-photo grid")', () => {
+  const pic = (i: number) => ({ uri: `p${i}.jpg`, width: 800, height: 1000 });
+  const scattered = (n: number) => {
+    const ed = createEditor(newProject());
+    ed.run(Array.from({ length: n }, (_, i) => ({ type: 'add_frame', id: `f${i + 1}`, x: 150 + i * 180, y: 200 + (i % 2) * 500, width: 300, height: 300, rotation: 7, photo: pic(i + 1) })));
+    ed.run([{ type: 'add_text', id: 'title', content: 'Hello' }]);
+    return ed;
+  };
+
+  it('fills the slots in reading order, as one undo step, and keeps text on top', async () => {
+    const ed = scattered(3);
+    const steps = ed.getState().history.past.length;
+    const reply = await ed.chat(createMockAiService(), 'make it a 3-photo grid');
+    expect(reply).toMatch(/^Arranged as “Three columns”\./);
+    const boxes = ed.project.frames.filter((f) => !f.text);
+    expect(boxes).toHaveLength(3);
+    expect(boxes.every((f) => f.rotation === 0 && f.height === 1350)).toBe(true);
+    expect(ed.project.frames.at(-1)!.id).toBe('title');
+    expect(ed.getState().history.past.length).toBe(steps + 1);
+  });
+
+  it('takes extra photos off the canvas, names them, and Undo brings them back', async () => {
+    const ed = scattered(5);
+    const reply = await ed.chat(createMockAiService(), 'make it a 3 photo grid');
+    expect(reply).toMatch(/took the 2 extra photos off the canvas \(photo \d, photo \d\)\. Tap Undo/);
+    expect(ed.project.frames.filter((f) => f.photo)).toHaveLength(3);
+    ed.undo();
+    expect(ed.project.frames.filter((f) => f.photo)).toHaveLength(5);
+  });
+
+  it('adds empty frames when there are fewer photos than slots', async () => {
+    const ed = scattered(2);
+    const reply = await ed.chat(createMockAiService(), 'grid of 4');
+    expect(ed.project.frames.filter((f) => !f.text && !f.photo)).toHaveLength(2);
+    expect(reply).toMatch(/Tap the empty frames to add photos/);
+  });
+
+  it('uses every photo when no count is given, and fits custom canvas sizes', async () => {
+    const ed = scattered(4);
+    ed.run([{ type: 'set_size', width: 1200, height: 1200 }]);
+    await ed.chat(createMockAiService(), 'make it a grid');
+    const boxes = ed.project.frames.filter((f) => !f.text);
+    expect(boxes).toHaveLength(4);
+    expect(boxes.every((f) => f.x - f.width / 2 >= 0 && f.x + f.width / 2 <= 1200)).toBe(true);
+  });
+
+  it('rejects impossible counts without changing anything', async () => {
+    const ed = scattered(2);
+    const errs = ed.run([{ type: 'apply_layout', count: 9 }]);
+    expect(errs[0]).toMatch(/1 to 6/);
+    expect(ed.project.frames.filter((f) => !f.text)).toHaveLength(2);
+  });
+
+  it('puts an AI caption on the canvas where it covers the least, selected', async () => {
+    const ed = scattered(2);
+    const id = ed.addCaption({ caption: 'Golden hour ✨ #sunset', hashtags: ['#sunset'] });
+    const t = ed.project.frames.find((f) => f.id === id)!;
+    expect(t.text?.content).toBe('Golden hour');
+    expect(t.y).toBeGreaterThan(1000);
+    expect(ed.getState().selectedId).toBe(id);
+  });
+});

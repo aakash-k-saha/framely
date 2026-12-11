@@ -10,3 +10,5 @@ export { newId } from './ids';
 export * from './templates';
 export * from './analyzer';
 export * from './snap';
+export * from './caption';
+export * from './layout';
