@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, Sparkles, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
-import { useState } from 'react';
+import { BringToFront, ChevronDown, Download, RotateCw, Sparkles, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { ratioLabel, useEditor, type AiService, type Editor, type Photo } from '../core';
@@ -12,6 +12,7 @@ import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { ColourCard, Dock, ToolGrid, type DockAction } from './EditorParts';
 import { nextSamplePhoto } from './samples';
+import { RotateDial } from './RotateDial';
 import { SizePicker } from './SizePicker';
 import { font, lift, radius, type, useTheme, useVariant } from './theme';
 
@@ -25,6 +26,9 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   const [toast, setToast] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
   const [colour, setColour] = useState(false);
+  const [dial, setDial] = useState(false);
+  const selFrame = project.frames.find((f) => f.id === sel);
+  useEffect(() => { if (!sel) setDial(false); }, [sel]);
   const [sizeOpen, setSizeOpen] = useState(false);
   const [size, setSize] = useState({ width: project.width, height: project.height });
 
@@ -98,20 +102,34 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
             <Text style={[styles.toastText, { color: t.onPrimary }]}>{toast}</Text>
           </Animated.View>
         )}
+        {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
 
       {v3 ? (
-        <ToolGrid bottomInset={insets.bottom} rows={[
+        <ToolGrid bottomInset={insets.bottom} rows={sel ? [
+          [
+            photoTools[0],
+            { label: 'Rotate', Icon: RotateCw, on: () => { setColour(false); setDial((d) => !d); }, active: dial },
+            photoTools[1],
+            { label: 'Forward', Icon: BringToFront, on: () => editor.run([{ type: 'reorder', id: sel, to: 'forward' }]) },
+            { label: 'Ask AI', Icon: Sparkles, on: () => { setDial(false); setChat(true); }, accent: true },
+          ],
+          [
+            { label: 'Undo', Icon: Undo2, on: editor.undo, disabled: !canUndo },
+            { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
+            { label: 'Backward', Icon: SendToBack, on: () => editor.run([{ type: 'reorder', id: sel, to: 'backward' }]) },
+            { label: 'Deselect', Icon: X, on: () => { setDial(false); editor.select(null); } },
+            photoTools[4],
+          ],
+        ] : [
           [...canvasTools, { label: 'Ask AI', Icon: Sparkles, on: () => { setColour(false); setChat(true); }, accent: true }],
           [
             { label: 'Undo', Icon: Undo2, on: editor.undo, disabled: !canUndo },
             { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
-            ...(sel ? photoTools.filter((a) => a.label !== 'Replace' && a.label !== 'Back') : [
-              { label: 'Duplicate', Icon: Copy, on: () => {}, disabled: true },
-              { label: 'Forward', Icon: BringToFront, on: () => {}, disabled: true },
-              { label: 'Delete', Icon: Trash2, on: () => {}, disabled: true },
-            ]),
+            { label: 'Rotate', Icon: RotateCw, on: () => {}, disabled: true },
+            { label: 'Forward', Icon: BringToFront, on: () => {}, disabled: true },
+            { label: 'Delete', Icon: Trash2, on: () => {}, disabled: true },
           ],
         ]} />
       ) : (

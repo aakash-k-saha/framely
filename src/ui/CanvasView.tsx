@@ -2,36 +2,72 @@ import { Canvas, Group, Rect } from '@shopify/react-native-skia';
 import { ImagePlus } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
+import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { useEditor, type Editor, type Frame } from '../core';
+import { MIN_FRAME_SIZE, useEditor, type Editor, type Frame } from '../core';
 import { FrameNode } from './FrameNode';
-import { hitTest } from './geometry';
+import { hitTest, toLocal } from './geometry';
+import { live, snapAngle, useLive, wrapAngle } from './livePreview';
 import { font, lift, springs, useTheme } from './theme';
 
+type Mode = 'move' | 'scale' | 'rotate';
 interface Drag {
   id: string;
-  x0: number;
-  y0: number;
+  mode: Mode;
+  f0: Frame;
+  /** Start point in canvas units. */
+  sx: number;
+  sy: number;
+}
+interface Two {
+  id: string;
+  f0: Frame;
+  s: number;
+  r: number;
 }
 
+/** Screen points: how close a touch must be to a handle, and how far the rotate knob sits above the top edge. */
+const HANDLE_HIT = 26;
+const ROTATE_KNOB = 34;
+
 /**
- * Draws the project with Skia and turns touches into commands. While a finger is down
- * the frame moves locally; on release one `move` command is sent, so a drag is one undo step.
+ * Draws the project with Skia and turns touches into commands. One finger moves a photo or
+ * drags its handles (corners scale, the knob on top rotates); two fingers pinch and twist the
+ * selected photo. While a finger is down the change is only previewed; on release one command
+ * is sent, so each gesture is a single undo step.
  */
 export function CanvasView({ editor }: { editor: Editor }) {
   const t = useTheme();
   const project = useEditor(editor, (s) => s.history.present);
   const selectedId = useEditor(editor, (s) => s.selectedId);
+  const patch = useLive();
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const [live, setLive] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
+  const two = useRef<Two | null>(null);
 
   const scale = box.w && box.h ? Math.min(box.w / project.width, box.h / project.height) : 0;
   const cw = project.width * scale;
   const ch = project.height * scale;
   const toCanvas = (x: number, y: number) => ({ x: x / scale, y: y / scale });
+  const maxW = project.width * 1.9;
+  const maxH = project.height * 1.9;
+  const sized = (f: Frame, k: number) => {
+    const s = Math.max(MIN_FRAME_SIZE / Math.min(f.width, f.height), Math.min(k, maxW / f.width, maxH / f.height));
+    return { width: Math.round(f.width * s), height: Math.round(f.height * s) };
+  };
+
+  /** Which handle of the selected frame, if any, is under a canvas point. */
+  const handleAt = (f: Frame, px: number, py: number): Mode | null => {
+    const l = toLocal(f, px, py);
+    const r = HANDLE_HIT / scale;
+    const knobY = -f.height / 2 - ROTATE_KNOB / scale;
+    if (Math.hypot(l.x, l.y - knobY) <= r) return 'rotate';
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      if (Math.hypot(l.x - (sx * f.width) / 2, l.y - (sy * f.height) / 2) <= r) return 'scale';
+    }
+    return null;
+  };
 
   const tap = useTapGesture({
     runOnJS: true,
@@ -43,34 +79,94 @@ export function CanvasView({ editor }: { editor: Editor }) {
 
   const pan = usePanGesture({
     runOnJS: true,
-    minDistance: 4,
+    minDistance: 3,
+    maxPointers: 1,
     onActivate: (e) => {
       const p = toCanvas(e.x - e.translationX, e.y - e.translationY);
       const sel = editor.project.frames.find((f) => f.id === editor.getState().selectedId);
+      const handle = sel ? handleAt(sel, p.x, p.y) : null;
+      if (sel && handle) {
+        drag.current = { id: sel.id, mode: handle, f0: sel, sx: p.x, sy: p.y };
+        setDragId(sel.id);
+        return;
+      }
       const hit = hitTest(editor.project.frames, p.x, p.y);
       // Prefer the selected frame if the touch is on it, so overlapping frames are easy to drag.
       const target: Frame | null = sel && hit && hitTest([sel], p.x, p.y) ? sel : hit;
       if (!target) return;
       editor.select(target.id);
-      drag.current = { id: target.id, x0: target.x, y0: target.y };
+      drag.current = { id: target.id, mode: 'move', f0: target, sx: p.x, sy: p.y };
       setDragId(target.id);
     },
     onUpdate: (e) => {
       const d = drag.current;
-      if (d) setLive({ id: d.id, x: d.x0 + e.translationX / scale, y: d.y0 + e.translationY / scale });
+      if (!d) return;
+      const cx = d.sx + e.translationX / scale;
+      const cy = d.sy + e.translationY / scale;
+      const f = d.f0;
+      if (d.mode === 'move') live.set({ id: d.id, x: f.x + (cx - d.sx), y: f.y + (cy - d.sy) });
+      else if (d.mode === 'scale') {
+        const k = Math.hypot(cx - f.x, cy - f.y) / Math.max(1, Math.hypot(d.sx - f.x, d.sy - f.y));
+        live.set({ id: d.id, ...sized(f, k) });
+      } else {
+        const a0 = Math.atan2(d.sy - f.y, d.sx - f.x);
+        const a1 = Math.atan2(cy - f.y, cx - f.x);
+        live.set({ id: d.id, rotation: wrapAngle(snapAngle(f.rotation + ((a1 - a0) * 180) / Math.PI)) });
+      }
     },
     onDeactivate: (e) => {
       const d = drag.current;
+      const p = live.get();
       drag.current = null;
       setDragId(null);
-      setLive(null);
-      if (d && !e.canceled) {
-        editor.run([{ type: 'move', id: d.id, x: Math.round(d.x0 + e.translationX / scale), y: Math.round(d.y0 + e.translationY / scale) }]);
-      }
+      live.set(null);
+      if (!d || e.canceled || !p || p.id !== d.id) return;
+      if (d.mode === 'move' && p.x !== undefined && p.y !== undefined) editor.run([{ type: 'move', id: d.id, x: Math.round(p.x), y: Math.round(p.y) }]);
+      if (d.mode === 'scale' && p.width && p.height) editor.run([{ type: 'resize', id: d.id, width: p.width, height: p.height }]);
+      if (d.mode === 'rotate' && p.rotation !== undefined) editor.run([{ type: 'rotate', id: d.id, degrees: p.rotation }]);
     },
   });
 
-  const gesture = useExclusiveGestures(pan, tap);
+  // Two fingers: pinch to scale and twist to rotate the selected photo (or the one under the fingers).
+  const startTwo = (fx: number, fy: number) => {
+    if (two.current) return;
+    const p = toCanvas(fx, fy);
+    const fs = editor.project.frames;
+    const target = fs.find((f) => f.id === editor.getState().selectedId) ?? hitTest(fs, p.x, p.y);
+    if (!target) return;
+    editor.select(target.id);
+    two.current = { id: target.id, f0: target, s: 1, r: 0 };
+    setDragId(target.id);
+  };
+  const showTwo = () => {
+    const c = two.current;
+    if (c) live.set({ id: c.id, ...sized(c.f0, c.s), rotation: wrapAngle(snapAngle(c.f0.rotation + c.r, 2)) });
+  };
+  const endTwo = () => {
+    const c = two.current;
+    const p = live.get();
+    two.current = null;
+    setDragId(null);
+    live.set(null);
+    if (!c || !p || p.id !== c.id || p.width === undefined || p.height === undefined || p.rotation === undefined) return;
+    editor.run([{ type: 'resize', id: c.id, width: p.width, height: p.height }, { type: 'rotate', id: c.id, degrees: p.rotation }]);
+  };
+  const pinch = usePinchGesture({
+    runOnJS: true,
+    onActivate: (e) => startTwo(e.focalX, e.focalY),
+    onUpdate: (e) => { if (two.current) { two.current.s = e.scale; showTwo(); } },
+    onDeactivate: endTwo,
+  });
+  const twist = useRotationGesture({
+    runOnJS: true,
+    onActivate: (e) => startTwo(e.anchorX, e.anchorY),
+    onUpdate: (e) => { if (two.current) { two.current.r = (e.rotation * 180) / Math.PI; showTwo(); } },
+    onDeactivate: endTwo,
+  });
+
+  const twoFinger = useSimultaneousGestures(pinch, twist);
+  const oneFinger = useExclusiveGestures(pan, tap);
+  const gesture = useCompetingGestures(twoFinger, oneFinger);
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
   const ink = t.mode === 'dark' ? t.accent : t.ink;
   const darkPaper = isDark(project.background);
@@ -86,8 +182,12 @@ export function CanvasView({ editor }: { editor: Editor }) {
                 <Group transform={[{ scale }]}>
                   <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
                   {project.frames.map((f) => (
-                    <FrameNode key={f.id} frame={live?.id === f.id ? { ...f, x: live.x, y: live.y } : f} selected={f.id === selectedId}
-                      dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} />
+                    <FrameNode key={f.id} frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
+                      dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} />
+                  ))}
+                  {project.frames.filter((f) => f.id === selectedId).map((f) => (
+                    <FrameNode key={`sel-${f.id}`} layer="overlay" frame={patch?.id === f.id ? { ...f, ...patch } : f} selected
+                      dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} />
                   ))}
                 </Group>
               </Canvas>

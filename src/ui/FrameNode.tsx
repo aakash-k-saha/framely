@@ -1,8 +1,12 @@
-import { Blur, Circle, Group, Image, Line, RoundedRect, Rect, Skia, useImage, vec, type SkImage } from '@shopify/react-native-skia';
+import { Blur, Circle, Group, Image, Line, Path, RoundedRect, Rect, Skia, useImage, vec, type SkImage } from '@shopify/react-native-skia';
 import { useEffect, useMemo } from 'react';
 import { useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 import type { Frame } from '../core';
 import { springs } from './theme';
+
+const ROTATE_KNOB = 34;
+/** A small circular arrow drawn inside the rotate knob, in screen points around 0,0. */
+const arrow = Skia.Path.MakeFromSVGString('M 4.2 -2.6 A 5 5 0 1 0 5 1.2 M 4.2 -2.6 L 4.6 -5.6 M 4.2 -2.6 L 1.3 -3.2')!;
 
 function useFrameImage(uri: string | undefined): SkImage | null {
   // data: URIs (photos picked on web) are decoded directly; others are loaded by Skia.
@@ -25,13 +29,17 @@ interface Props {
   ink: string;
   halo: string;
   emptyFill: string;
+  /** Colour of the rotate knob. */
+  knob: string;
+  /** 'photo' draws the picture; 'overlay' draws only the selection outline and handles, on top of everything. */
+  layer?: 'photo' | 'overlay';
 }
 
 /**
  * One frame on the Skia canvas. Motion runs on the UI thread through Reanimated values:
  * it pops in when added, lifts with a soft shadow while dragged, and its selection fades in.
  */
-export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFill }: Props) {
+export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFill, knob, layer = 'photo' }: Props) {
   const img = useFrameImage(frame.photo?.uri);
   const { width: w, height: h, x, y, rotation } = frame;
   const px = 1 / scale;
@@ -67,6 +75,7 @@ export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFi
 
   return (
     <Group transform={transform} opacity={opacity}>
+      {layer === 'photo' && <>
       <RoundedRect x={-w / 2} y={shadowY} width={w} height={h} r={8 * px} color="#000000" opacity={shadowOpacity}>
         <Blur blur={18 * px} />
       </RoundedRect>
@@ -81,7 +90,8 @@ export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFi
           </>
         )}
       </Group>
-      <Group opacity={sel}>
+      </>}
+      {layer === 'overlay' && <Group opacity={sel}>
         <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={halo} style="stroke" strokeWidth={5 * px} />
         <Rect x={-w / 2} y={-h / 2} width={w} height={h} color={ink} style="stroke" strokeWidth={2 * px} />
         {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => (
@@ -90,7 +100,13 @@ export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFi
             <Circle cx={(sx * w) / 2} cy={(sy * h) / 2} r={hr - 0.5 * px} color={halo} />
           </Group>
         ))}
-      </Group>
+        {/* Rotate knob above the top edge. */}
+        <Line p1={vec(0, -h / 2)} p2={vec(0, -h / 2 - (ROTATE_KNOB - 11) * px)} color={halo} strokeWidth={4 * px} />
+        <Line p1={vec(0, -h / 2)} p2={vec(0, -h / 2 - (ROTATE_KNOB - 11) * px)} color={ink} strokeWidth={1.5 * px} />
+        <Circle cx={0} cy={-h / 2 - ROTATE_KNOB * px} r={12 * px} color={halo} />
+        <Circle cx={0} cy={-h / 2 - ROTATE_KNOB * px} r={10 * px} color={knob} />
+        <Path path={arrow} transform={[{ translateX: 0 }, { translateY: -h / 2 - ROTATE_KNOB * px }, { scale: px }]} color="#FFFFFF" style="stroke" strokeWidth={1.8} strokeCap="round" />
+      </Group>}
     </Group>
   );
 }
