@@ -28,6 +28,6 @@ const styles = StyleSheet.create({
     shadowColor: '#2A1E5C', shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3,
   },
   opt: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center' },
-  label: { fontFamily: fonts.semibold, fontSize: 13, color: colors.muted },
+  label: { ...fonts.semibold, fontSize: 13, color: colors.muted },
   on: { color: colors.ink },
 });

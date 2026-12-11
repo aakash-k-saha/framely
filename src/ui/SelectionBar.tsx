@@ -44,6 +44,6 @@ const styles = StyleSheet.create({
   wrap: { position: 'absolute', bottom: 10, alignSelf: 'center', borderRadius: 22, ...shadow.float },
   bar: { flexDirection: 'row', borderRadius: 22, paddingHorizontal: 6, paddingVertical: 6 },
   item: { width: 62, height: 50, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 16 },
-  label: { fontFamily: fonts.semibold, fontSize: 10.5, color: colors.inkSoft },
+  label: { ...fonts.semibold, fontSize: 10.5, color: colors.inkSoft },
 });
 

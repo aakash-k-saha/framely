@@ -28,8 +28,8 @@ export function TopBar({ canUndo, canRedo, onUndo, onRedo, count }: { canUndo: b
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 12 },
-  brand: { fontFamily: fonts.heavy, fontSize: 26, color: colors.ink, letterSpacing: -0.8 },
-  sub: { fontFamily: fonts.medium, fontSize: 12, color: colors.muted, marginTop: 1 },
+  brand: { ...fonts.bold, fontSize: 28, color: colors.ink, letterSpacing: 0.2 },
+  sub: { ...fonts.medium, fontSize: 12, color: colors.muted, marginTop: 1 },
   pill: { flexDirection: 'row', alignItems: 'center', borderRadius: 22, padding: 3 },
   icon: { width: 40, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19 },
   sep: { width: 1, height: 18, backgroundColor: colors.line },

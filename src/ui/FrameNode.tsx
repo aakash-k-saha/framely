@@ -55,7 +55,7 @@ export function FrameNode({ frame, selected, dragging, scale }: Props) {
     [x, y, rotation],
   );
   const opacity = useDerivedValue(() => Math.min(1, appear.value * 1.4));
-  const shadowOpacity = useDerivedValue(() => 0.1 + 0.3 * lift.value + 0.08 * sel.value);
+  const shadowOpacity = useDerivedValue(() => 0.06 + 0.22 * lift.value + 0.04 * sel.value);
   const shadowY = useDerivedValue(() => -h / 2 + (6 + 22 * lift.value) * px);
 
   const plus = Math.min(w, h) * 0.08;
@@ -63,7 +63,7 @@ export function FrameNode({ frame, selected, dragging, scale }: Props) {
 
   return (
     <Group transform={transform} opacity={opacity}>
-      <RoundedRect x={-w / 2} y={shadowY} width={w} height={h} r={8 * px} color="#2A1E5C" opacity={shadowOpacity}>
+      <RoundedRect x={-w / 2} y={shadowY} width={w} height={h} r={8 * px} color="#000000" opacity={shadowOpacity}>
         <Blur blur={18 * px} />
       </RoundedRect>
       <Group clip={Skia.XYWHRect(-w / 2, -h / 2, w, h)}>

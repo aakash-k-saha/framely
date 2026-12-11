@@ -1,37 +1,33 @@
-/** Design tokens: one soft palette, type scale, radii and motion, shared by every component. */
+/**
+ * Design tokens. Apple-style restraint: neutral system greys, solid fills,
+ * one accent colour, frosted glass for floating surfaces, and the system font.
+ */
 export const colors = {
-  bgTop: '#F4F0FF',
-  bgMid: '#FBF3F6',
-  bgBottom: '#EEF7F5',
-  ink: '#1B1530',
-  inkSoft: '#4A4466',
-  muted: '#8E88A8',
-  line: 'rgba(27,21,48,0.08)',
-  glass: 'rgba(255,255,255,0.62)',
-  glassStrong: 'rgba(255,255,255,0.82)',
-  glassBorder: 'rgba(255,255,255,0.9)',
-  accent: '#7A5CFA',
-  accentSoft: '#EDE7FF',
-  peach: '#FFB59E',
-  pink: '#FF8DB8',
-  mint: '#7FD8C3',
-  sky: '#9CC8FF',
-  danger: '#F0567A',
+  bg: '#F2F2F7',
+  ink: '#1C1C1E',
+  inkSoft: '#3A3A3C',
+  muted: '#8E8E93',
+  line: 'rgba(60,60,67,0.12)',
+  fill: 'rgba(118,118,128,0.12)',
+  glass: 'rgba(255,255,255,0.68)',
+  glassStrong: 'rgba(255,255,255,0.84)',
+  glassBorder: 'rgba(255,255,255,0.7)',
+  accent: '#007AFF',
+  accentSoft: 'rgba(0,122,255,0.1)',
+  danger: '#FF3B30',
   white: '#FFFFFF',
 };
 
-/** The AI's signature gradient: violet into pink into peach. */
-export const aiGradient = ['#7A5CFA', '#C86BEF', '#FF8DB8', '#FFB59E'] as const;
-
+/** System font (SF Pro on iPhone), set by weight. */
 export const fonts = {
-  regular: 'PlusJakartaSans_400Regular',
-  medium: 'PlusJakartaSans_500Medium',
-  semibold: 'PlusJakartaSans_600SemiBold',
-  bold: 'PlusJakartaSans_700Bold',
-  heavy: 'PlusJakartaSans_800ExtraBold',
+  regular: { fontWeight: '400' as const },
+  medium: { fontWeight: '500' as const },
+  semibold: { fontWeight: '600' as const },
+  bold: { fontWeight: '700' as const },
+  heavy: { fontWeight: '800' as const },
 };
 
-export const radius = { sm: 12, md: 18, lg: 26, xl: 34, pill: 999 };
+export const radius = { sm: 12, md: 18, lg: 26, xl: 32, pill: 999 };
 
 /** Spring presets: snappy for taps, soft for panels. Same values work on device and web. */
 export const springs = {
@@ -41,9 +37,9 @@ export const springs = {
 };
 
 export const shadow = {
-  card: { shadowColor: '#2A1E5C', shadowOpacity: 0.12, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
-  float: { shadowColor: '#2A1E5C', shadowOpacity: 0.18, shadowRadius: 30, shadowOffset: { width: 0, height: 14 }, elevation: 12 },
+  card: { shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  float: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
 };
 
-/** Soft background colours for the canvas. */
-export const backgroundSwatches = ['#FFFFFF', '#F6F1EA', '#FDE7EF', '#EAE4FF', '#E2F4EF', '#E3EEFF', '#FFF1D6', '#1B1530'];
+/** Canvas background colours: soft neutrals plus white and black. */
+export const backgroundSwatches = ['#FFFFFF', '#F5F2EC', '#EDEBE7', '#E8EDF2', '#EEF0EA', '#F4ECEA', '#D9D9DE', '#1C1C1E'];

@@ -1,13 +1,4 @@
-// Only the five weights we use are imported, so the others aren't bundled.
-import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
-import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
-import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
-import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
-import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
-import { useFonts } from '@expo-google-fonts/plus-jakarta-sans/useFonts';
-import { BlurView } from 'expo-blur';
 import * as ImagePicker from 'expo-image-picker';
-import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -28,34 +19,19 @@ import { colors } from './src/ui/theme';
 import { TopBar } from './src/ui/TopBar';
 
 export default function App() {
-  const [fontsLoaded] = useFonts({
-    PlusJakartaSans_400Regular,
-    PlusJakartaSans_500Medium,
-    PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
-    PlusJakartaSans_800ExtraBold,
-  });
   return (
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Backdrop />
-        {fontsLoaded && <Editor />}
+        <Editor />
       </GestureHandlerRootView>
     </SafeAreaProvider>
   );
 }
 
-/** Soft gradient with two blurred colour glows behind everything. */
+/** Plain system-grey background. */
 function Backdrop() {
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <LinearGradient colors={[colors.bgTop, colors.bgMid, colors.bgBottom]} style={StyleSheet.absoluteFill} />
-      <View style={[styles.glow, { top: -80, left: -90, backgroundColor: '#CDBEFF' }]} />
-      <View style={[styles.glow, { bottom: 120, right: -110, backgroundColor: '#FFD1C2' }]} />
-      <View style={[styles.glow, { bottom: -120, left: -60, width: 260, height: 260, backgroundColor: '#C3EEE2' }]} />
-      <BlurView intensity={90} tint="light" style={StyleSheet.absoluteFill} />
-    </View>
-  );
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} pointerEvents="none" />;
 }
 
 const FORMAT_OPTIONS = FORMAT_IDS.map((id) => ({ id, label: FORMATS[id].label }));
@@ -149,5 +125,4 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   formats: { paddingHorizontal: 18, paddingTop: 12 },
   stage: { flex: 1, paddingHorizontal: 18, paddingVertical: 16 },
-  glow: { position: 'absolute', width: 320, height: 320, borderRadius: 160, opacity: 0.75 },
 });

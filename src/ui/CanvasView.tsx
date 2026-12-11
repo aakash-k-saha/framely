@@ -116,6 +116,6 @@ const styles = StyleSheet.create({
   clip: { flex: 1, borderRadius: 6, overflow: 'hidden' },
   empty: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  emptyTitle: { fontFamily: fonts.bold, fontSize: 18, color: colors.ink, marginBottom: 4 },
-  emptyText: { fontFamily: fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'center' },
+  emptyTitle: { ...fonts.bold, fontSize: 18, color: colors.ink, marginBottom: 4 },
+  emptyText: { ...fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'center' },
 });

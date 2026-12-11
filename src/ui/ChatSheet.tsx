@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowUp, Sparkles, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -18,7 +17,7 @@ import type { AiService, Editor } from '../core';
 import { AiOrb } from './components/AiOrb';
 import { Glass } from './components/Glass';
 import { PressableScale } from './components/PressableScale';
-import { aiGradient, colors, fonts, radius, shadow, springs } from './theme';
+import { colors, fonts, radius, shadow, springs } from './theme';
 
 interface Msg {
   id: number;
@@ -114,7 +113,6 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
                 >
                   {m.from === 'you' ? (
                     <View style={[styles.bubble, styles.youBubble]}>
-                      <LinearGradient colors={[aiGradient[0], aiGradient[1]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
                       <Text style={[styles.msg, { color: colors.white }]}>{m.text}</Text>
                     </View>
                   ) : (
@@ -152,7 +150,6 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
                 returnKeyType="send"
               />
               <PressableScale onPress={() => send()} disabled={!text.trim() || busy} haptic="medium" style={styles.send} accessibilityLabel="Send">
-                <LinearGradient colors={[...aiGradient]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
                 <View style={styles.sendIcon}>
                   <ArrowUp size={20} color={colors.white} strokeWidth={2.6} />
                 </View>
@@ -171,25 +168,25 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderRadius: 0, paddingHorizontal: 16, paddingTop: 8, height: 470 },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(27,21,48,0.15)', marginBottom: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
-  title: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
-  sub: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.muted },
+  title: { ...fonts.bold, fontSize: 16, color: colors.ink },
+  sub: { ...fonts.medium, fontSize: 11.5, color: colors.muted },
   close: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(27,21,48,0.06)', alignItems: 'center', justifyContent: 'center' },
   log: { flex: 1 },
   row: { flexDirection: 'row' },
   bubble: { maxWidth: '84%', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, overflow: 'hidden' },
-  youBubble: { borderBottomRightRadius: 6 },
-  aiBubble: { backgroundColor: colors.white, borderBottomLeftRadius: 6, borderWidth: 1, borderColor: colors.line },
-  msg: { fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink },
+  youBubble: { backgroundColor: colors.accent, borderBottomRightRadius: 6 },
+  aiBubble: { backgroundColor: '#E9E9EB', borderBottomLeftRadius: 6 },
+  msg: { ...fonts.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink },
   typing: { flexDirection: 'row', gap: 5, alignSelf: 'flex-start', paddingVertical: 14 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
   chips: { gap: 8, paddingVertical: 10 },
-  chip: { paddingHorizontal: 14, height: 34, borderRadius: radius.pill, backgroundColor: colors.accentSoft, justifyContent: 'center' },
-  chipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.accent },
+  chip: { paddingHorizontal: 14, height: 34, borderRadius: radius.pill, backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, justifyContent: 'center' },
+  chipText: { ...fonts.medium, fontSize: 13, color: colors.inkSoft },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: {
-    flex: 1, height: 50, borderRadius: radius.pill, paddingHorizontal: 18, fontSize: 16, fontFamily: fonts.medium, color: colors.ink,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
+    flex: 1, height: 50, borderRadius: radius.pill, paddingHorizontal: 18, fontSize: 16, ...fonts.medium, color: colors.ink,
+    backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   sendIcon: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  send: { width: 50, height: 50, borderRadius: 25, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  send: { width: 50, height: 50, borderRadius: 25, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
 });

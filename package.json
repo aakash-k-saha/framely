@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "main": "index",
   "dependencies": {
-    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/metro-runtime": "~58.0.19",
     "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.1.2",
@@ -14,7 +13,6 @@
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-image-picker": "~58.0.10",
-    "expo-linear-gradient": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "llama.rn": "^0.13.0",
     "lucide-react-native": "^1.90.0",
