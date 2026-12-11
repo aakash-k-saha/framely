@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Framely",
+    "slug": "framely",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.aakashksaha.framely",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      [
+        "llama.rn",
+        {
+          "entitlementsProfile": [
+            "development",
+            "preview",
+            "production"
+          ],
+          "enableOpenCLAndHexagon": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Framely uses your photos to place them on your designs. They never leave your phone.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-asset"
+    ]
+  }
+}

@@ -1,0 +1,45 @@
+/**
+ * Core project model. Everything here is plain data so it can be saved as JSON,
+ * sent to the AI as a snapshot, and undone by keeping old copies.
+ *
+ * Coordinates are design pixels on a canvas 1080 px wide. A frame's x and y are
+ * its centre, and rotation is in degrees, clockwise, about that centre.
+ */
+
+export type FormatId = 'post' | 'square' | 'story';
+
+export interface Format {
+  id: FormatId;
+  label: string;
+  width: number;
+  height: number;
+}
+
+export interface Photo {
+  uri: string;
+  width: number;
+  height: number;
+  /** Filled in by the AI service's photo analysis (PRD 5.6). */
+  description?: string;
+  tags?: string[];
+}
+
+export interface Frame {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  /** null means an empty frame waiting for a photo. */
+  photo: Photo | null;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  format: FormatId;
+  background: string;
+  /** Drawing order: the last frame is on top. */
+  frames: Frame[];
+}

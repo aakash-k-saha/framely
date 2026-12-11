@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { createMockAiService } from '../../ai/providers/mock';
+import { createEditor, newProject, validateCommands, type Project } from '..';
+
+const photo = (tag: string) => ({ uri: `${tag}.jpg`, width: 800, height: 1000, description: `A ${tag} photo`, tags: [tag] });
+
+function withFrames(): ReturnType<typeof createEditor> {
+  const ed = createEditor(newProject());
+  ed.run([
+    { type: 'add_frame', id: 'a', x: 300, y: 400, width: 400, height: 500, photo: photo('beach') },
+    { type: 'add_frame', id: 'b', x: 700, y: 900, width: 400, height: 500, photo: photo('city') },
+  ]);
+  return ed;
+}
+
+describe('validateCommands', () => {
+  const p: Project = { ...newProject(), frames: [{ id: 'a', x: 100, y: 100, width: 200, height: 200, rotation: 0, photo: null }] };
+
+  it('accepts valid commands', () => {
+    const r = validateCommands([{ type: 'move', id: 'a', x: 500, y: 500 }], p);
+    expect(r.errors).toEqual([]);
+    expect(r.commands).toHaveLength(1);
+  });
+
+  it('rejects unknown types, missing frames and out-of-range values', () => {
+    const r = validateCommands(
+      [
+        { type: 'explode', id: 'a' },
+        { type: 'move', id: 'zzz', x: 1, y: 1 },
+        { type: 'resize', id: 'a', width: 5, height: 5 },
+        { type: 'move', id: 'a', x: 99999, y: 1 },
+        { type: 'set_background', color: 'red' },
+      ],
+      p,
+    );
+    expect(r.commands).toHaveLength(0);
+    expect(r.errors).toHaveLength(5);
+  });
+
+  it('rejects anything that is not a list', () => {
+    expect(validateCommands({ type: 'move' }, p).errors).toHaveLength(1);
+  });
+});
+
+describe('editor', () => {
+  it('applies a batch as one undo step', () => {
+    const ed = withFrames();
+    ed.run([
+      { type: 'move', id: 'a', x: 540, y: 675 },
+      { type: 'rotate', id: 'a', degrees: 30 },
+    ]);
+    expect(ed.project.frames[0]).toMatchObject({ x: 540, y: 675, rotation: 30 });
+    ed.undo();
+    expect(ed.project.frames[0]).toMatchObject({ x: 300, y: 400, rotation: 0 });
+    ed.redo();
+    expect(ed.project.frames[0]).toMatchObject({ x: 540, rotation: 30 });
+  });
+
+  it('swaps photos, reorders and deletes', () => {
+    const ed = withFrames();
+    ed.run([{ type: 'swap', a: 'a', b: 'b' }]);
+    expect(ed.project.frames[0].photo?.tags).toEqual(['city']);
+    ed.run([{ type: 'reorder', id: 'a', to: 'front' }]);
+    expect(ed.project.frames.map((f) => f.id)).toEqual(['b', 'a']);
+    ed.run([{ type: 'delete', id: 'a' }]);
+    expect(ed.project.frames.map((f) => f.id)).toEqual(['b']);
+  });
+
+  it('never applies an invalid command', () => {
+    const ed = withFrames();
+    const before = ed.project;
+    const errors = ed.run([{ type: 'delete', id: 'nope' }]);
+    expect(errors).toHaveLength(1);
+    expect(ed.project).toBe(before);
+    expect(ed.getState().history.past).toHaveLength(1);
+  });
+});
+
+describe('chat through the AiService port (mock provider)', () => {
+  const ai = createMockAiService();
+
+  it('moves a photo named by its content', async () => {
+    const ed = withFrames();
+    await ed.chat(ai, 'move the beach photo to the bottom right');
+    const a = ed.project.frames.find((f) => f.id === 'a')!;
+    expect(a.x).toBeGreaterThan(700);
+    expect(a.y).toBeGreaterThan(1000);
+  });
+
+  it('understands frame numbers, sizes and swaps', async () => {
+    const ed = withFrames();
+    await ed.chat(ai, 'make frame 2 bigger');
+    expect(ed.project.frames[1].width).toBe(500);
+    await ed.chat(ai, 'swap frame 1 and frame 2');
+    expect(ed.project.frames[0].photo?.tags).toEqual(['city']);
+    await ed.chat(ai, 'delete the last photo');
+    expect(ed.project.frames).toHaveLength(1);
+  });
+
+  it('says so when it does not understand, and changes nothing', async () => {
+    const ed = withFrames();
+    const before = ed.project;
+    const reply = await ed.chat(ai, 'bake me a cake');
+    expect(reply).toMatch(/didn't get that/);
+    expect(ed.project).toBe(before);
+  });
+});

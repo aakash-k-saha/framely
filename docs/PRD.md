@@ -104,6 +104,21 @@ Notes:
 - Photo analysis is queued in the background and limited to one photo at a time.
 - Constrained decoding (JSON grammar) is used so the model returns valid commands.
 
+### 7.1 Architecture: the AI is its own service
+
+The app is split so that changing the model never touches the editing logic.
+
+| Layer | Folder | What it owns | Knows about the model? |
+|---|---|---|---|
+| Core ("backend") | `src/core` | Project model, command schema and validation, executor, undo/redo, chat flow | No. It only knows the `AiService` interface (`src/core/ai.ts`). |
+| AI service | `src/ai` | Which model runs, `llama.rn` calls, prompts, JSON schema for constrained output, loading and unloading, memory handling | Yes, and nothing else does. |
+| UI | `src/ui`, `App.tsx` | Skia canvas, gestures, toolbar, chat panel | No. Touch edits and chat both go through core as commands. |
+
+- `AiService` has four methods: `parseCommands(snapshot, message)`, `describePhoto(uri)`, `writeCaption(photoUris, prompt)` and `dispose()`. Whatever it returns is treated as untrusted and validated by core before anything changes.
+- All model settings live in one file, `src/ai/config.ts`: model file, quantization, context size, vision projector, image token cap, temperature.
+- Providers live in `src/ai/providers/`: `llama.ts` (on-device) and `mock.ts` (rule-based, no model; used by the web preview, tests and UI work).
+- To change the model: edit `config.ts`. To change the runtime (for example Core ML or MLX): add a provider in `src/ai/providers/` and pick it in `src/ai/index.ts`. Core and UI do not change.
+
 ## 8. Success criteria
 - Works fully in airplane mode; no network permission or calls.
 - A simple chat edit (move, delete, resize, swap) completes in under ~5 s.
