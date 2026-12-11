@@ -74,6 +74,10 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
     if (frames.length < 2) return { commands: [], reply: 'Name two frames, like "swap frame 1 and frame 2".' };
     return { commands: [{ type: 'swap', a: frames[0].id, b: frames[1].id }], reply: `Swapped the photos in ${n(frames[0])} and ${n(frames[1])}.` };
   }
+  if (/\b(duplicate|copy|clone)\b/.test(t)) {
+    if (!f) return need();
+    return { commands: [{ type: 'duplicate', id: f.id }], reply: `Duplicated ${n(f)}.` };
+  }
   if (/\b(delete|remove|get rid of)\b/.test(t)) {
     if (!f) return need();
     return { commands: frames.map((fr) => ({ type: 'delete', id: fr.id })), reply: `Deleted ${frames.map(n).join(' and ')}.` };
@@ -122,10 +126,12 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
   };
 }
 
-export function createMockAiService(): AiService {
+export function createMockAiService(latencyMs = 0): AiService {
   return {
     name: 'Mock assistant (no model)',
     async parseCommands({ snapshot, message }) {
+      // A short pause so the UI's thinking state is visible, roughly like a fast on-device model.
+      await new Promise((r) => setTimeout(r, latencyMs));
       return mockParse(message, snapshot);
     },
     async describePhoto() {

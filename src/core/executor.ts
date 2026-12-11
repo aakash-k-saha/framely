@@ -43,6 +43,15 @@ export function applyCommand(p: Project, c: Command): Project {
       return mapFrame(p, c.id, (f) => ({ ...f, rotation: normDeg(f.rotation + c.degrees) }));
     case 'delete':
       return { ...p, frames: p.frames.filter((f) => f.id !== c.id) };
+    case 'duplicate': {
+      const i = p.frames.findIndex((f) => f.id === c.id);
+      if (i < 0) return p;
+      const src = p.frames[i];
+      const copy: Frame = { ...src, id: c.newId ?? newId('f'), x: src.x + 48, y: src.y + 48 };
+      const frames = [...p.frames];
+      frames.splice(i + 1, 0, copy);
+      return { ...p, frames };
+    }
     case 'set_photo':
       return mapFrame(p, c.id, (f) => ({ ...f, photo: c.photo }));
     case 'swap': {

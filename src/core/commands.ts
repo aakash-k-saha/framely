@@ -14,6 +14,7 @@ export type Command =
   | { type: 'rotate'; id: string; degrees: number }
   | { type: 'rotate_by'; id: string; degrees: number }
   | { type: 'delete'; id: string }
+  | { type: 'duplicate'; id: string; newId?: string }
   | { type: 'set_photo'; id: string; photo: Photo | null }
   | { type: 'swap'; a: string; b: string }
   | { type: 'reorder'; id: string; to: 'front' | 'back' | 'forward' | 'backward' }
@@ -21,7 +22,7 @@ export type Command =
   | { type: 'set_format'; format: FormatId };
 
 export const COMMAND_TYPES = [
-  'add_frame', 'move', 'move_by', 'resize', 'scale', 'rotate', 'rotate_by', 'delete',
+  'add_frame', 'move', 'move_by', 'resize', 'scale', 'rotate', 'rotate_by', 'delete', 'duplicate',
   'set_photo', 'swap', 'reorder', 'set_background', 'set_format',
 ] as const;
 
@@ -101,6 +102,13 @@ export function validateCommands(input: unknown, project: Project): ValidationRe
       case 'delete':
         if (!hasFrame(c.id)) return fail('no such frame');
         ids.delete(c.id as string);
+        break;
+      case 'duplicate':
+        if (!hasFrame(c.id)) return fail('no such frame');
+        if (c.newId !== undefined) {
+          if (!isStr(c.newId) || ids.has(c.newId)) return fail('id is taken');
+          ids.add(c.newId);
+        }
         break;
       case 'set_photo': {
         if (!hasFrame(c.id)) return fail('no such frame');

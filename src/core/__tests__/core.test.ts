@@ -62,6 +62,9 @@ describe('editor', () => {
     expect(ed.project.frames[0].photo?.tags).toEqual(['city']);
     ed.run([{ type: 'reorder', id: 'a', to: 'front' }]);
     expect(ed.project.frames.map((f) => f.id)).toEqual(['b', 'a']);
+    ed.run([{ type: 'duplicate', id: 'b', newId: 'b2' }]);
+    expect(ed.project.frames.map((f) => f.id)).toEqual(['b', 'b2', 'a']);
+    ed.run([{ type: 'delete', id: 'b2' }]);
     ed.run([{ type: 'delete', id: 'a' }]);
     expect(ed.project.frames.map((f) => f.id)).toEqual(['b']);
   });

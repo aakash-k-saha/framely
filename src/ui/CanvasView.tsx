@@ -1,10 +1,13 @@
 import { Canvas, Group, Rect } from '@shopify/react-native-skia';
+import { ImagePlus } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { FORMATS, useEditor, type Editor, type Frame } from '../core';
 import { FrameNode } from './FrameNode';
 import { hitTest } from './geometry';
+import { colors, fonts, shadow, springs } from './theme';
 
 interface Drag {
   id: string;
@@ -22,6 +25,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
   const fmt = FORMATS[project.format];
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [live, setLive] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
 
   const scale = box.w && box.h ? Math.min(box.w / fmt.width, box.h / fmt.height) : 0;
@@ -49,6 +53,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
       if (!target) return;
       editor.select(target.id);
       drag.current = { id: target.id, x0: target.x, y0: target.y };
+      setDragId(target.id);
     },
     onUpdate: (e) => {
       const d = drag.current;
@@ -57,6 +62,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
     onDeactivate: (e) => {
       const d = drag.current;
       drag.current = null;
+      setDragId(null);
       setLive(null);
       if (d && !e.canceled) {
         editor.run([{ type: 'move', id: d.id, x: Math.round(d.x0 + e.translationX / scale), y: Math.round(d.y0 + e.translationY / scale) }]);
@@ -65,30 +71,51 @@ export function CanvasView({ editor }: { editor: Editor }) {
   });
 
   const gesture = useExclusiveGestures(pan, tap);
-
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
 
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={onLayout}>
+    <View style={styles.fill} onLayout={onLayout}>
       {scale > 0 && (
-        <GestureDetector gesture={gesture}>
-          <View style={{ width: cw, height: ch, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } }}>
-            <Canvas style={{ width: cw, height: ch }}>
-              <Group transform={[{ scale }]}>
-                <Rect x={0} y={0} width={fmt.width} height={fmt.height} color={project.background} />
-                {project.frames.map((f) => (
-                  <FrameNode
-                    key={f.id}
-                    frame={live?.id === f.id ? { ...f, x: live.x, y: live.y } : f}
-                    selected={f.id === selectedId}
-                    scale={scale}
-                  />
-                ))}
-              </Group>
-            </Canvas>
-          </View>
-        </GestureDetector>
+        <Animated.View layout={LinearTransition.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)} style={[styles.paper, { width: cw, height: ch }]}>
+          <GestureDetector gesture={gesture}>
+            <View style={styles.clip}>
+              <Canvas style={{ width: cw, height: ch }}>
+                <Group transform={[{ scale }]}>
+                  <Rect x={0} y={0} width={fmt.width} height={fmt.height} color={project.background} />
+                  {project.frames.map((f) => (
+                    <FrameNode
+                      key={f.id}
+                      frame={live?.id === f.id ? { ...f, x: live.x, y: live.y } : f}
+                      selected={f.id === selectedId}
+                      dragging={f.id === dragId}
+                      scale={scale}
+                    />
+                  ))}
+                </Group>
+              </Canvas>
+            </View>
+          </GestureDetector>
+          {project.frames.length === 0 && (
+            <Animated.View entering={FadeIn.duration(400)} exiting={FadeOut.duration(200)} style={styles.empty} pointerEvents="none">
+              <View style={styles.emptyIcon}>
+                <ImagePlus size={26} color={colors.accent} strokeWidth={2} />
+              </View>
+              <Text style={styles.emptyTitle}>Start your design</Text>
+              <Text style={styles.emptyText}>Add photos from the dock, or ask Framely below.</Text>
+            </Animated.View>
+          )}
+        </Animated.View>
       )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  paper: { borderRadius: 6, backgroundColor: colors.white, ...shadow.float },
+  clip: { flex: 1, borderRadius: 6, overflow: 'hidden' },
+  empty: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 32 },
+  emptyIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  emptyTitle: { fontFamily: fonts.bold, fontSize: 18, color: colors.ink, marginBottom: 4 },
+  emptyText: { fontFamily: fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'center' },
+});

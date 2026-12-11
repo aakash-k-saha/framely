@@ -31,6 +31,7 @@ renameSync(join(dist, '_expo/static'), join(dist, 'static'));
 const jsDir = join(dist, 'static/js/web');
 for (const f of readdirSync(jsDir)) {
   const p = join(jsDir, f);
-  writeFileSync(p, readFileSync(p, 'utf8').replaceAll('uri:"/assets/', 'uri:"./assets/'));
+  // Images and fonts are referenced as "/assets/..." in the bundle.
+  writeFileSync(p, readFileSync(p, 'utf8').replace(/(["'])\/assets\//g, '$1./assets/'));
 }
 console.log('web preview ready in', dist);
