@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { TextContent } from '../core';
+import type { Guides, TextContent } from '../core';
 
 /**
  * A frame's in-progress change while a finger is down (drag, handles, pinch, the rotation
@@ -15,6 +15,8 @@ export interface LivePatch {
   rotation?: number;
   /** A text box being resized scales its type too. */
   text?: TextContent;
+  /** Alignment guides to draw while dragging (canvas units). */
+  guides?: Guides;
 }
 
 let current: LivePatch | null = null;

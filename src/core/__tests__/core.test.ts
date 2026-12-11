@@ -195,3 +195,25 @@ describe('duplicateProject', () => {
     expect(duplicateProject(p, ['Trip', 'Trip copy', 'Trip copy 2']).name).toBe('Trip copy 3');
   });
 });
+
+describe('snapMove', () => {
+  const fr = (id: string, x: number, y: number, w = 200, h = 200, rotation = 0) => ({ id, x, y, width: w, height: h, rotation, photo: null });
+  const canvas = { width: 1080, height: 1350 };
+  it('snaps edges to the canvas edge and the centre to the canvas centre', async () => {
+    const { snapMove } = await import('..');
+    expect(snapMove(fr('a', 0, 0), 105, 700, [], canvas, 8)).toEqual({ x: 100, y: 700, guides: { v: [0], h: [] } });
+    expect(snapMove(fr('a', 0, 0), 536, 679, [], canvas, 8)).toEqual({ x: 540, y: 675, guides: { v: [540], h: [675] } });
+  });
+  it('lines up with other frames and leaves far moves alone', async () => {
+    const { snapMove } = await import('..');
+    const other = fr('b', 400, 400);
+    expect(snapMove(fr('a', 0, 0), 603, 300, [other], canvas, 8).x).toBe(600); // left edge to b's right edge (500)
+    expect(snapMove(fr('a', 0, 0), 333, 333, [other], canvas, 8)).toEqual({ x: 333, y: 333, guides: { v: [], h: [] } });
+  });
+  it('uses the rotated bounding box', async () => {
+    const { halfExtents } = await import('..');
+    const e = halfExtents({ width: 200, height: 100, rotation: 90 });
+    expect(Math.round(e.hw)).toBe(50);
+    expect(Math.round(e.hh)).toBe(100);
+  });
+});

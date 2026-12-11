@@ -1,10 +1,11 @@
-import { Canvas, Group, Rect } from '@shopify/react-native-skia';
+import { Canvas, Group, Line, Rect } from '@shopify/react-native-skia';
+import * as Haptics from 'expo-haptics';
 import { ImagePlus } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { MIN_FRAME_SIZE, useEditor, type Editor, type Frame } from '../core';
+import { MIN_FRAME_SIZE, snapMove, useEditor, type Editor, type Frame } from '../core';
 import { FrameNode } from './FrameNode';
 import { hitTest, toLocal } from './geometry';
 import { live, snapAngle, useLive, wrapAngle } from './livePreview';
@@ -19,6 +20,8 @@ interface Drag {
   /** Start point in canvas units. */
   sx: number;
   sy: number;
+  /** Which guides were showing, to tick the haptics only when a new one appears. */
+  snapKey?: string;
 }
 interface Two {
   id: string;
@@ -30,6 +33,8 @@ interface Two {
 /** Screen points: how close a touch must be to a handle, and how far the rotate knob sits above the top edge. */
 const HANDLE_HIT = 26;
 const ROTATE_KNOB = 34;
+/** Screen points within which a dragged frame snaps to a guide. */
+const SNAP = 7;
 
 /**
  * Draws the project with Skia and turns touches into commands. One finger moves a photo or
@@ -115,7 +120,14 @@ export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor
       const cx = d.sx + e.translationX / scale;
       const cy = d.sy + e.translationY / scale;
       const f = d.f0;
-      if (d.mode === 'move') live.set({ id: d.id, x: f.x + (cx - d.sx), y: f.y + (cy - d.sy) });
+      if (d.mode === 'move') {
+        // Snap to canvas edges and centre, and to other frames, within a few screen points.
+        const s = snapMove(f, f.x + (cx - d.sx), f.y + (cy - d.sy), framesRef.current, project, SNAP / scale);
+        const key = `${s.guides.v.join()}|${s.guides.h.join()}`;
+        if (key !== d.snapKey && key !== '|' && Platform.OS !== 'web') void Haptics.selectionAsync();
+        d.snapKey = key;
+        live.set({ id: d.id, x: s.x, y: s.y, guides: s.guides });
+      }
       else if (d.mode === 'scale') {
         const k = Math.hypot(cx - f.x, cy - f.y) / Math.max(1, Math.hypot(d.sx - f.x, d.sy - f.y));
         live.set({ id: d.id, ...sized(f, k) });
@@ -195,6 +207,12 @@ export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor
                   {frames.map((f) => (
                     <FrameNode key={f.id} frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
                       dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
+                  ))}
+                  {patch?.guides?.v.map((gx) => (
+                    <Line key={`gv${gx}`} p1={{ x: gx, y: 0 }} p2={{ x: gx, y: project.height }} color={t.accent} strokeWidth={1.5 / scale} />
+                  ))}
+                  {patch?.guides?.h.map((gy) => (
+                    <Line key={`gh${gy}`} p1={{ x: 0, y: gy }} p2={{ x: project.width, y: gy }} color={t.accent} strokeWidth={1.5 / scale} />
                   ))}
                   {frames.filter((f) => f.id === selectedId).map((f) => (
                     <FrameNode key={`sel-${f.id}`} layer="overlay" frame={patch?.id === f.id ? { ...f, ...patch } : f} selected

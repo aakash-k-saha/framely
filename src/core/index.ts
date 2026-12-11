@@ -9,3 +9,4 @@ export * from './store';
 export { newId } from './ids';
 export * from './templates';
 export * from './analyzer';
+export * from './snap';
