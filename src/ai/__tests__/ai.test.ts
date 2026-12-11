@@ -222,3 +222,31 @@ describe('photo analysis and captions in the editor', () => {
     expect(validateCommands([], ed.project).errors).toEqual([]);
   });
 });
+
+describe('llama-server provider (for evals on a Mac)', () => {
+  it('sends the same prompt and schema as the phone, and parses the reply', async () => {
+    const { createServer } = await import('node:http');
+    const { createServerAiService } = await import('../providers/server');
+    let body: any;
+    const srv = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        body = JSON.parse(raw);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ choices: [{ message: { content: '{"reply":"Deleted it.","commands":[{"type":"delete","id":"b"}]}' } }] }));
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    const port = (srv.address() as { port: number }).port;
+    const ai = createServerAiService(MODEL_CONFIG, { url: `http://127.0.0.1:${port}`, readImage: async (u) => u });
+    const ed = twoPhotos();
+    const reply = await ed.chat(ai, 'delete the city one');
+    srv.close();
+    expect(reply).toBe('Deleted it.');
+    expect(ed.project.frames.map((f) => f.id)).toEqual(['a']);
+    expect(body.chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(body.response_format.json_schema.schema.properties.commands.items.anyOf.length).toBeGreaterThan(5);
+    expect(body.messages[0].content).toContain('"id":"b"');
+  });
+});

@@ -12,6 +12,8 @@ export interface CanvasSnapshot {
     height: number;
     rotation: number;
     hasPhoto: boolean;
+    /** Where it sits, in words ("top left"), so the model can match "the one on the left". */
+    where: string;
     /** Present for text boxes. */
     text?: { content: string; font: string; size: number; color: string; align: string };
     description?: string;
@@ -33,10 +35,17 @@ export function toSnapshot(p: Project, selectedId?: string): CanvasSnapshot {
       height: Math.round(fr.height),
       rotation: Math.round(fr.rotation),
       hasPhoto: !!fr.photo,
+      where: whereIs(fr.x, fr.y, p.width, p.height),
       ...(fr.text ? { text: { ...fr.text, size: Math.round(fr.text.size) } } : {}),
       ...(fr.photo?.description ? { description: fr.photo.description } : {}),
       ...(fr.photo?.tags ? { tags: fr.photo.tags } : {}),
     })),
     selectedId,
   };
+}
+
+function whereIs(x: number, y: number, w: number, h: number): string {
+  const col = x < w / 3 ? 'left' : x > (2 * w) / 3 ? 'right' : 'centre';
+  const row = y < h / 3 ? 'top' : y > (2 * h) / 3 ? 'bottom' : 'middle';
+  return row === 'middle' && col === 'centre' ? 'centre' : row === 'middle' ? `middle ${col}` : col === 'centre' ? `${row} centre` : `${row} ${col}`;
 }

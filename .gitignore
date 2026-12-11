@@ -47,3 +47,6 @@ models/
 
 # On-device model files (large, downloaded by scripts/get-models.sh)
 models/*.gguf
+
+# Eval reports (regenerate with npm run eval)
+eval-results/

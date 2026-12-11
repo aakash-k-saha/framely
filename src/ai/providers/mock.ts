@@ -33,13 +33,20 @@ function findFrames(text: string, s: CanvasSnapshot): Snap[] {
     if (f && !out.includes(f)) out.push(f);
   }
   // Content references ("the beach photo") use the photo's tags and description.
-  const STOP = new Set(['photo', 'picture', 'image', 'with', 'over', 'above', 'from', 'seen', 'that', 'this', 'frame']);
-  const words = new Set(text.split(/\W+/).filter((w) => w.length > 3 && !STOP.has(w)));
+  const STOP = new Set([
+    'photo', 'photos', 'picture', 'pictures', 'image', 'images', 'pic', 'with', 'over', 'above', 'from', 'seen', 'that', 'this', 'frame',
+    'the', 'and', 'one', 'two', 'all', 'put', 'its', 'top', 'big', 'set', 'use', 'for', 'bit', 'make', 'move', 'left', 'right',
+  ]);
+  const words = new Set(text.split(/\W+/).filter((w) => w.length >= 3 && !STOP.has(w)));
   for (const f of s.frames) {
     const own = [...(f.tags ?? []), ...(f.description?.toLowerCase().split(/\W+/) ?? [])];
     if (own.some((w) => words.has(w.toLowerCase())) && !out.includes(f)) out.push(f);
   }
-  if (!out.length && /\b(it|this|that|selected)\b/.test(text)) {
+  // "the title", "the heading": the text box, when there is exactly one.
+  const texts = s.frames.filter((f) => f.text);
+  if (!out.length && /\b(title|heading|headline|text|caption|words|lettering)\b/.test(text) && texts.length === 1) out.push(texts[0]);
+  // "this one", "a little smaller please": whatever is selected.
+  if (!out.length) {
     const sel = s.frames.find((f) => f.id === s.selectedId);
     if (sel) out.push(sel);
   }
@@ -50,8 +57,9 @@ function findFrames(text: string, s: CanvasSnapshot): Snap[] {
 function place(where: string, f: Snap, s: CanvasSnapshot) {
   const { width: W, height: H } = s.canvas;
   const m = 40;
-  let x = W / 2;
-  let y = H / 2;
+  const centre = /\b(centre|center|middle)\b/.test(where);
+  let x = centre ? W / 2 : f.x;
+  let y = centre ? H / 2 : f.y;
   if (/left/.test(where)) x = m + f.width / 2;
   if (/right/.test(where)) x = W - m - f.width / 2;
   if (/top/.test(where)) y = m + f.height / 2;
@@ -66,12 +74,20 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
   const n = (fr: Snap) => `frame ${fr.n}`;
   const need = () => ({ commands: [], reply: 'Which frame? Try "frame 2" or tap one first.' });
 
+  // "one big photo and two small ones": a hero layout.
+  const hero = t.match(/\bone (?:big|large|main|hero)\b.*\b(one|two|three|four|five|\d) (?:small|little|smaller)/);
+  if (hero) {
+    const NUMS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+    return { commands: [{ type: 'apply_layout', count: 1 + (NUMS[hero[1]] ?? Number(hero[1])), style: 'hero' }], reply: 'Done.' };
+  }
   // "make it a 3-photo grid", "grid of 4", "arrange them side by side", "hero layout", "make a collage".
   const LAYOUT_WORDS = /\b(grid|layout|collage|arrange|side by side|columns|rows|stacked|hero)\b/;
   if (LAYOUT_WORDS.test(t) && !/\bmove\b/.test(t)) {
     const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
     const m = t.match(/\b(\d+|one|two|three|four|five|six)[\s-]*(?:photos?|pics?|pictures?|images?|frames?|slots?|up)?[\s-]*(?:grid|layout|collage)/) ?? t.match(/\b(?:grid|layout|collage) (?:of|with|for) (\d+|one|two|three|four|five|six)\b/);
-    const count = m ? (WORDS[m[1]] ?? Number(m[1])) : /side by side/.test(t) ? 2 : undefined;
+    // "two by two", "3x2": rows times columns.
+    const grid = t.match(/\b(\d|one|two|three)\s*(?:by|x|×)\s*(\d|one|two|three)\b/);
+    const count = grid ? (WORDS[grid[1]] ?? Number(grid[1])) * (WORDS[grid[2]] ?? Number(grid[2])) : m ? (WORDS[m[1]] ?? Number(m[1])) : /side by side/.test(t) ? 2 : undefined;
     const style = /\bhero|big one|feature\b/.test(t) ? 'hero' : /\bcollage|scatter/.test(t) ? 'collage' : /\bside by side|columns\b/.test(t) ? 'columns' : /\brows|stacked\b/.test(t) ? 'rows' : 'grid';
     return { commands: [{ type: 'apply_layout', ...(count ? { count } : {}), style }], reply: 'Done.' };
   }
@@ -93,6 +109,42 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
     };
   }
 
+  // write "Good vibes only" in the middle
+  const write = message.match(/\b(?:write|put|type)\s+["“'‘](.+?)["”'’]/i);
+  if (write) {
+    const where = /\b(middle|centre|center)\b/.test(t) ? 0.5 : /\bbottom\b/.test(t) ? 0.88 : 0.16;
+    return {
+      commands: [{ type: 'add_text', content: write[1].trim(), y: Math.round(s.canvas.height * where), color: isDarkHex(s.canvas.background) ? '#FFFFFF' : '#111113' }],
+      reply: `Added the text "${write[1].trim()}".`,
+    };
+  }
+
+  // Text styling: colour, font and wording of the text box.
+  const tf = f?.text ? f : undefined;
+  if (tf && !/background|bg/.test(t)) {
+    const colour = Object.keys(COLORS).find((k) => new RegExp(`\\b${k}\\b`).test(t)) ?? undefined;
+    const hex = t.match(/#[0-9a-f]{6}\b/)?.[0];
+    if (colour || hex) return { commands: [{ type: 'set_text', id: tf.id, color: hex ?? COLORS[colour!] }], reply: `Made the text ${colour ?? hex}.` };
+    const FONTS: [RegExp, string, string][] = [
+      [/\b(handwrit\w*|script|cursive)\b/, 'hand', 'handwritten'],
+      [/\b(serif|elegant|italic|classic|fancy)\b/, 'editorial', 'editorial'],
+      [/\b(bold|block|poster|display|condensed|loud)\b/, 'display', 'display'],
+      [/\b(modern|clean|simple|sans)\b/, 'modern', 'modern'],
+    ];
+    const fnt = FONTS.find(([re]) => re.test(t));
+    if (fnt && /\b(font|type|typeface|style|lettering|title|heading|text)\b/.test(t)) return { commands: [{ type: 'set_text', id: tf.id, font: fnt[1] }], reply: `Switched to the ${fnt[2]} font.` };
+    const to = message.match(/\b(?:change|set|rename|edit|make)\b.*?\b(?:title|heading|headline|text|caption|it)\b.*?\bto\s+["“'‘]?(.+?)["”'’]?\s*$/i);
+    if (to && to[1].trim()) return { commands: [{ type: 'set_text', id: tf.id, content: to[1].trim() }], reply: `Changed the text to "${to[1].trim()}".` };
+  }
+
+  // Size words that are not just "bigger" / "smaller".
+  if (f && /\b(fill|cover)\b.*\b(canvas|screen|page|everything|whole)\b|\bfull[ -]?(bleed|screen|size)\b/.test(t)) {
+    const { width: W, height: H } = s.canvas;
+    return { commands: [{ type: 'resize', id: f.id, width: W, height: H }, { type: 'move', id: f.id, x: W / 2, y: H / 2 }, { type: 'rotate', id: f.id, degrees: 0 }], reply: `${n(f)} now fills the canvas.` };
+  }
+  if (f && /\b(twice|double)\b/.test(t)) return { commands: [{ type: 'scale', id: f.id, factor: 2 }], reply: `Made ${n(f)} twice as big.` };
+  if (f && /\bhalf\b/.test(t)) return { commands: [{ type: 'scale', id: f.id, factor: 0.5 }], reply: `Made ${n(f)} half the size.` };
+
   if (/background|bg/.test(t)) {
     const c = Object.keys(COLORS).find((k) => t.includes(k));
     const hex = t.match(/#[0-9a-f]{6}\b/)?.[0];
@@ -100,6 +152,8 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
     if (color) return { commands: [{ type: 'set_background', color }], reply: `Background set to ${c ?? color}.` };
   }
   if (/\b(swap|switch|exchange)\b/.test(t)) {
+    const photos = s.frames.filter((fr) => fr.hasPhoto);
+    if (frames.length < 2 && photos.length === 2 && /\b(two|both|them|pictures|photos|images)\b/.test(t)) frames.splice(0, frames.length, ...photos);
     if (frames.length < 2) return { commands: [], reply: 'Name two frames, like "swap frame 1 and frame 2".' };
     return { commands: [{ type: 'swap', a: frames[0].id, b: frames[1].id }], reply: `Swapped the photos in ${n(frames[0])} and ${n(frames[1])}.` };
   }
@@ -115,13 +169,14 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
     return { commands: [{ type: 'reorder', id: f.id, to: 'front' }], reply: `Brought ${n(f)} to the front.` };
   if (/\b(back|behind|backward)\b/.test(t) && /\b(send|move|put)\b/.test(t) && f)
     return { commands: [{ type: 'reorder', id: f.id, to: 'back' }], reply: `Sent ${n(f)} to the back.` };
+  const little = /\b(little|bit|slightly|touch)\b/.test(t);
   if (/\b(bigger|larger|enlarge|grow|increase)\b/.test(t)) {
     if (!f) return need();
-    return { commands: [{ type: 'scale', id: f.id, factor: 1.25 }], reply: `Made ${n(f)} bigger.` };
+    return { commands: [{ type: 'scale', id: f.id, factor: little ? 1.1 : 1.25 }], reply: `Made ${n(f)} bigger.` };
   }
   if (/\b(smaller|shrink|reduce|decrease)\b/.test(t)) {
     if (!f) return need();
-    return { commands: [{ type: 'scale', id: f.id, factor: 0.8 }], reply: `Made ${n(f)} smaller.` };
+    return { commands: [{ type: 'scale', id: f.id, factor: little ? 0.9 : 0.8 }], reply: `Made ${n(f)} smaller.` };
   }
   if (/\b(straighten|level)\b/.test(t)) {
     if (!f) return need();
@@ -129,7 +184,8 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
   }
   if (/\b(rotate|turn|tilt)\b/.test(t)) {
     if (!f) return need();
-    const deg = Number(t.match(/(-?\d+)\s*(?:deg|°|degrees)?/)?.[1] ?? 15);
+    if (/upside down/.test(t)) return { commands: [{ type: 'rotate_by', id: f.id, degrees: 180 }], reply: `Turned ${n(f)} upside down.` };
+    const deg = Number(t.match(/(-?\d+)\s*(?:deg|°)/)?.[1] ?? (little ? 5 : 15));
     const sign = /\b(left|anti|counter)/.test(t) ? -1 : 1;
     return { commands: [{ type: 'rotate_by', id: f.id, degrees: sign * Math.abs(deg) }], reply: `Rotated ${n(f)} by ${sign * Math.abs(deg)}°.` };
   }

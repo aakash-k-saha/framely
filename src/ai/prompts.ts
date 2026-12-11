@@ -10,7 +10,14 @@ export function commandPrompt(snapshot: CanvasSnapshot): string {
     'Photos may have a description and tags: use them when the user names a photo by its content.',
     'Text boxes have a text field. add_text needs content; font is one of modern, editorial, hand, display; colours are #rrggbb; align is left, center or right. Use set_text to change an existing text box.',
     `To arrange photos as a layout ("make it a 3-photo grid", "side by side"), use apply_layout with count (1-${MAX_LAYOUT_PHOTOS}, omit it to use every photo) and style (${LAYOUT_STYLES.join(', ')}). The app places the photos; do not move them yourself.`,
-    'If the request is unclear, return no commands and a reply with an example request.',
+    'Sizes: "bigger" is scale 1.25, "smaller" 0.8, "a little" 1.1 or 0.9, "twice as big" 2. "Rotate 10 degrees" is rotate_by 10; "straighten" is rotate to 0.',
+    'Positions: keep frames on the canvas. Left edge: x = width/2 + 40. Right edge: x = canvas.width - width/2 - 40. Top: y = height/2 + 40. Bottom: y = canvas.height - height/2 - 40. Only change the axis the user named.',
+    'With no frame named, use the selected frame (selectedId). "The title" or "the text" is the text box.',
+    'If the request is unclear or names a frame that does not exist, return no commands and a reply with an example request.',
+    'Examples:',
+    'User: make the beach photo bigger -> {"reply":"Made the beach photo bigger.","commands":[{"type":"scale","id":"<id of the frame tagged beach>","factor":1.25}]}',
+    'User: change the title to Party time -> {"reply":"Changed the title.","commands":[{"type":"set_text","id":"<id of the text box>","content":"Party time"}]}',
+    'User: make it a 3-photo grid -> {"reply":"Arranged in a grid.","commands":[{"type":"apply_layout","count":3,"style":"grid"}]}',
     `Canvas: ${JSON.stringify(snapshot)}`,
   ].join('\n');
 }
