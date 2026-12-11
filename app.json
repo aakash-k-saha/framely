@@ -39,6 +39,16 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Framely saves your finished designs to Photos.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Framely uses your photos to place them on your designs. They never leave your phone.",

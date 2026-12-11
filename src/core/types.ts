@@ -13,6 +13,8 @@ export interface Photo {
   /** Filled in by the AI service's photo analysis (PRD 5.6). */
   description?: string;
   tags?: string[];
+  /** Set for the app's built-in sample photos, so a saved design can find them again after an update. */
+  sample?: string;
 }
 
 export interface Frame {

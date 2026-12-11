@@ -12,6 +12,8 @@ import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { ColourCard, Dock, ToolGrid, type DockAction } from './EditorParts';
 import { nextSamplePhoto } from './samples';
+import { ExportSheet } from './ExportSheet';
+import { keepPhoto } from './persist/storage';
 import { RotateDial } from './RotateDial';
 import { SizePicker } from './SizePicker';
 import { font, lift, radius, type, useTheme, useVariant } from './theme';
@@ -23,7 +25,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   const canUndo = useEditor(editor, (s) => s.history.past.length > 0);
   const canRedo = useEditor(editor, (s) => s.history.future.length > 0);
   const v3 = useVariant() === 'v3';
-  const [toast, setToast] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [chat, setChat] = useState(false);
   const [colour, setColour] = useState(false);
   const [dial, setDial] = useState(false);
@@ -48,7 +50,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   const pickPhoto = async (): Promise<Photo | null> => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
     const a = res.assets?.[0];
-    return !res.canceled && a ? { uri: a.uri, width: a.width || 800, height: a.height || 1000 } : null;
+    return !res.canceled && a ? keepPhoto({ uri: a.uri, width: a.width || 800, height: a.height || 1000 }) : null;
   };
 
   const openSize = () => { setColour(false); setSize({ width: project.width, height: project.height }); setSizeOpen(true); };
@@ -82,7 +84,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
           </View>
         </PressableScale>
         {v3 ? (
-          <PressableScale onPress={() => { setToast('Export to Photos arrives in a later milestone'); setTimeout(() => setToast(null), 2200); }} haptic="medium"
+          <PressableScale onPress={() => setExportOpen(true)} haptic="medium"
             style={[styles.export, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="Export">
             <Download size={16} color={t.onAccent} strokeWidth={2.4} />
             <Text style={[styles.exportText, { color: t.onAccent }]}>Export</Text>
@@ -97,11 +99,6 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
 
       <View style={styles.stage}>
         <CanvasView editor={editor} />
-        {toast && (
-          <Animated.View entering={FadeIn.duration(180)} style={[styles.toast, { backgroundColor: t.primary }]}>
-            <Text style={[styles.toastText, { color: t.onPrimary }]}>{toast}</Text>
-          </Animated.View>
-        )}
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
@@ -138,6 +135,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
       </View>
       )}
 
+      <ExportSheet project={project} open={exportOpen} onClose={() => setExportOpen(false)} bottomInset={insets.bottom} />
       <ChatSheet editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
       <Sheet open={sizeOpen} onClose={() => setSizeOpen(false)} bottomInset={insets.bottom}>
         <Text style={[type.title, { color: t.ink }]}>Canvas size</Text>
@@ -158,8 +156,6 @@ const styles = StyleSheet.create({
   sizeText: { ...font.semibold, fontSize: 12 },
   export: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: radius.pill, paddingHorizontal: 16 },
   exportText: { ...font.bold, fontSize: 14 },
-  toast: { position: 'absolute', top: 6, alignSelf: 'center', borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 10 },
-  toastText: { ...font.semibold, fontSize: 13 },
   undo: { flexDirection: 'row', borderRadius: radius.pill, height: 46, paddingHorizontal: 4, alignItems: 'center' },
   undoBtn: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
   stage: { flex: 1, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 10 },

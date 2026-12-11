@@ -13,6 +13,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
 import { createEditor, newProject, type Editor, type Project } from './src/core';
 import { sampleDesigns } from './src/ui/designs';
+import { loadDesigns, saveDesigns } from './src/ui/persist/storage';
+import { relinkSamples } from './src/ui/samples';
 import { EditorScreen } from './src/ui/EditorScreen';
 import { HomeScreen } from './src/ui/HomeScreen';
 import { useInsets } from './src/ui/insets';
@@ -57,17 +59,43 @@ function readVariant(): Variant {
 function Screens({ variant }: { variant: Variant }) {
   const insets = useInsets();
   const ai = useMemo(() => createAiService(), []);
-  const [designs, setDesigns] = useState<Project[]>(() => sampleDesigns());
+  const [designs, setDesigns] = useState<Project[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
 
-  const open = (p: Project) => setEditor(createEditor(p));
-  const back = () => {
+  // Load saved designs once; first launch starts with the samples.
+  useEffect(() => {
+    let live = true;
+    loadDesigns().then((saved) => { if (live) setDesigns(saved && saved.length ? saved.map(relinkSamples) : sampleDesigns()); });
+    return () => { live = false; };
+  }, []);
+
+  // Save shortly after any change, so nothing is lost if the app is closed.
+  useEffect(() => {
+    if (!designs) return;
+    const id = setTimeout(() => saveDesigns(designs), 400);
+    return () => clearTimeout(id);
+  }, [designs]);
+
+  // While a design is open, every edit is written back to the list (and so saved).
+  useEffect(() => {
     if (!editor) return;
-    // Save the edited design back to the list, most recent first.
-    const p = editor.project;
-    setDesigns((ds) => [p, ...ds.filter((d) => d.id !== p.id)]);
-    setEditor(null);
+    let last = editor.project;
+    const off = editor.subscribe(() => {
+      const p = editor.project;
+      if (p === last) return;
+      last = p;
+      setDesigns((ds) => (ds ? ds.map((d) => (d.id === p.id ? p : d)) : ds));
+    });
+    return () => { off(); };
+  }, [editor]);
+
+  const open = (p: Project) => {
+    setDesigns((ds) => [p, ...(ds ?? []).filter((d) => d.id !== p.id)]);
+    setEditor(createEditor(p));
   };
+  const back = () => setEditor(null);
+
+  if (!designs) return <View style={{ flex: 1 }} />;
 
   return (
     <View style={{ flex: 1 }}>

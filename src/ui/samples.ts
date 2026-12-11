@@ -29,11 +29,19 @@ let next = 0;
 
 export function samplePhoto(key: SampleKey): Photo {
   const s = SAMPLES[key];
-  return { uri: Asset.fromModule(s.mod).uri, width: s.w, height: s.h, description: s.description, tags: [...s.tags] };
+  return { uri: Asset.fromModule(s.mod).uri, width: s.w, height: s.h, description: s.description, tags: [...s.tags], sample: key };
 }
 
 export function nextSamplePhoto(): Photo {
   const k = ORDER[next % ORDER.length];
   next += 1;
   return samplePhoto(k);
+}
+
+/** Point sample photos in a saved design back at this build's copy of the image. */
+export function relinkSamples<T extends { frames: { photo: Photo | null }[] }>(p: T): T {
+  return {
+    ...p,
+    frames: p.frames.map((f) => (f.photo?.sample && f.photo.sample in SAMPLES ? { ...f, photo: { ...f.photo, uri: samplePhoto(f.photo.sample as SampleKey).uri } } : f)),
+  };
 }

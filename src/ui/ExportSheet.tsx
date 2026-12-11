@@ -1,0 +1,95 @@
+import { Check, Download } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
+import { ratioLabel, type Project } from '../core';
+import { Pill } from './components/Pill';
+import { PressableScale } from './components/PressableScale';
+import { Sheet } from './components/Sheet';
+import { DesignThumb } from './DesignThumb';
+import { renderDesign, type ExportFormat } from './persist/render';
+import { SAVE_LABEL, saveImage } from './persist/save';
+import { font, lift, radius, springs, type, useTheme } from './theme';
+
+type Stage = { k: 'idle' } | { k: 'busy' } | { k: 'done'; msg: string } | { k: 'error'; msg: string };
+
+const FORMATS: { id: ExportFormat; name: string; note: string }[] = [
+  { id: 'jpg', name: 'JPG', note: 'Smaller file, best for posting' },
+  { id: 'png', name: 'PNG', note: 'No compression, larger file' },
+];
+
+/** Export: a preview of the design, the format, then one button that renders it full size and saves it. */
+export function ExportSheet({ project, open, onClose, bottomInset }: { project: Project; open: boolean; onClose: () => void; bottomInset: number }) {
+  const t = useTheme();
+  const [format, setFormat] = useState<ExportFormat>('jpg');
+  const [stage, setStage] = useState<Stage>({ k: 'idle' });
+  useEffect(() => { if (open) setStage({ k: 'idle' }); }, [open]);
+
+  const run = async () => {
+    setStage({ k: 'busy' });
+    try {
+      const data = await renderDesign(project, format);
+      const msg = await saveImage(data, format, project.name);
+      setStage({ k: 'done', msg });
+    } catch (e) {
+      setStage({ k: 'error', msg: e instanceof Error ? e.message : 'Something went wrong while exporting.' });
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} bottomInset={bottomInset}>
+      <Text style={[type.title, { color: t.ink }]}>Export</Text>
+      <Text style={[styles.sub, { color: t.muted }]}>{project.width} × {project.height} px · {ratioLabel(project.width, project.height)} · made on this phone</Text>
+
+      <View style={[styles.preview, { backgroundColor: t.well }]}>
+        <View style={[styles.thumb, lift(t, 2)]}>
+          {open && <DesignThumb project={project} maxW={200} maxH={210} />}
+        </View>
+        {stage.k === 'done' && (
+          <Animated.View entering={ZoomIn.springify().damping(springs.bouncy.damping)} style={[styles.tick, { backgroundColor: t.accent }]}>
+            <Check size={26} color={t.onAccent} strokeWidth={3} />
+          </Animated.View>
+        )}
+      </View>
+
+      <View style={styles.formats}>
+        {FORMATS.map((f) => {
+          const on = f.id === format;
+          return (
+            <PressableScale key={f.id} onPress={() => { setFormat(f.id); setStage({ k: 'idle' }); }} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`${f.name} format`}
+              style={[styles.format, { backgroundColor: on ? t.primary : t.well }]}>
+              <Text style={[styles.fName, { color: on ? t.onPrimary : t.ink }]}>{f.name}</Text>
+              <Text style={[styles.fNote, { color: on ? t.onPrimary : t.muted, opacity: on ? 0.65 : 1 }]}>{f.note}</Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+
+      {stage.k === 'error' && <Text style={[styles.err, { color: t.danger }]}>{stage.msg}</Text>}
+      {stage.k === 'done' ? (
+        <Pill label={`${stage.msg} · Done`} icon={Check} variant="accent" style={{ marginTop: 18 }} onPress={onClose} />
+      ) : stage.k === 'busy' ? (
+        <View style={[styles.busy, { backgroundColor: t.accent }]}>
+          <ActivityIndicator color={t.onAccent} />
+          <Text style={[styles.busyText, { color: t.onAccent }]}>Preparing full-size image…</Text>
+        </View>
+      ) : (
+        <Pill label={SAVE_LABEL} icon={Download} variant="accent" style={{ marginTop: 18 }} onPress={run} />
+      )}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  sub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 16 },
+  preview: { height: 250, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  thumb: { borderRadius: 6, overflow: 'hidden' },
+  tick: { position: 'absolute', width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  formats: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  format: { flex: 1, borderRadius: 20, padding: 14 },
+  fName: { ...font.heavy, fontSize: 18, letterSpacing: -0.4 },
+  fNote: { ...font.medium, fontSize: 12, marginTop: 2 },
+  err: { ...font.semibold, fontSize: 13, marginTop: 12 },
+  busy: { marginTop: 18, height: 58, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  busyText: { ...font.bold, fontSize: 15 },
+});
