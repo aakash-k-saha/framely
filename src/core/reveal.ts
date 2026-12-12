@@ -21,6 +21,12 @@ export interface RevealLayer {
   opacity: number;
   /** For text: how much is written, 0 to 1 (a clip from the left). */
   reveal: number;
+  /** A second copy of a photo laid over the design (the "before" picture in fade and swipe). */
+  cover?: boolean;
+  /** Only this part of the canvas shows the layer (canvas units). */
+  clip?: { x: number; y: number; width: number; height: number };
+  /** Draw a white line on the clip's left edge (the swipe line). */
+  edge?: boolean;
 }
 
 interface Cue { id: string; preset: RevealPreset; start: number; dur: number }
@@ -98,5 +104,124 @@ export function revealAt(p: Project, t: number, cues = revealCues(p)): RevealLay
   }
   return out;
 }
+
+/** The looks a reveal can have. "build" is the default: the step-by-step build above. */
+export type RevealStyle = 'build' | 'fade' | 'swipe' | 'pop' | 'slideshow' | 'zoom';
+export const REVEAL_STYLES: { id: RevealStyle; name: string; blurb: string }[] = [
+  { id: 'build', name: 'Build', blurb: 'Your photo first, then the design builds in piece by piece.' },
+  { id: 'fade', name: 'Fade', blurb: 'Your photo fades into the finished design.' },
+  { id: 'swipe', name: 'Swipe', blurb: 'A line sweeps across: photo on one side, design on the other.' },
+  { id: 'pop', name: 'Pop', blurb: 'Everything springs in with a playful bounce.' },
+  { id: 'slideshow', name: 'Slides', blurb: 'Each photo full screen, one by one, then all fly into place.' },
+  { id: 'zoom', name: 'Zoom', blurb: 'Starts close on one photo, then pulls back to the whole design.' },
+];
+
+const full = (p: Project, f: Frame): Frame => ({ ...f, x: p.width / 2, y: p.height / 2, width: p.width, height: p.height, rotation: 0 });
+const towards = (a: Frame, b: Frame, e: number): Frame => ({
+  ...b, x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), width: lerp(a.width, b.width, e), height: lerp(a.height, b.height, e), rotation: lerp(a.rotation, b.rotation, e),
+});
+const all = (p: Project): RevealLayer[] => p.frames.map((frame) => ({ frame, opacity: 1, reveal: 1 }));
+const isPhoto = (f: Frame) => !f.text;
+
+/**
+ * A reveal in any style: returns a function from time (seconds) to the layers to draw.
+ * Every style ends on the finished design by REVEAL_SECONDS - 1.2, and holds it after that.
+ */
+export function revealPlayer(p: Project, style: RevealStyle = 'build'): (t: number) => RevealLayer[] {
+  const hero = revealHero(p);
+  if (style === 'build' || (!hero && style !== 'pop')) {
+    const cues = revealCues(p);
+    return (t) => revealAt(p, t, cues);
+  }
+  const W = p.width;
+  const H = p.height;
+  const before = hero ? full(p, hero) : null;
+
+  if (style === 'fade') {
+    // Hold the plain photo, then dissolve it into the design underneath.
+    return (t) => {
+      const k = easeInOut(clamp01((t - 1.0) / 2.4));
+      return k >= 1 ? all(p) : [...all(p), { frame: before!, opacity: 1 - k, reveal: 1, cover: true }];
+    };
+  }
+
+  if (style === 'swipe') {
+    // The design grows from the left behind a white line; the plain photo is what is left on the right.
+    return (t) => {
+      const line = W * easeInOut(clamp01((t - 0.9) / 2.9));
+      if (line >= W) return all(p);
+      return [...all(p), { frame: before!, opacity: 1, reveal: 1, cover: true, clip: { x: line, y: 0, width: W - line, height: H }, edge: line > 0 }];
+    };
+  }
+
+  if (style === 'pop') {
+    // Each element springs up from small with an overshoot, in reading order.
+    const band = H * 0.15;
+    const order = [...p.frames].sort((a, b) => Number(!!a.text) - Number(!!b.text) || Math.round(a.y / band) - Math.round(b.y / band) || a.x - b.x);
+    const step = order.length > 1 ? Math.min(0.45, 3.2 / (order.length - 1)) : 0;
+    const start = new Map(order.map((f, i) => [f.id, 0.4 + i * step]));
+    const DUR = 0.8;
+    return (t) => p.frames.flatMap((f) => {
+      const k = clamp01((t - start.get(f.id)!) / DUR);
+      if (k <= 0) return [];
+      const s = k >= 1 ? 1 : lerp(0.15, 1, springy(k));
+      const tilt = (1 - k) * 10 * (f.x < W / 2 ? -1 : 1);
+      return [{ frame: { ...scaled(f, s), rotation: f.rotation + tilt }, opacity: clamp01(k * 5), reveal: 1 }];
+    });
+  }
+
+  if (style === 'slideshow') {
+    // Photos one by one full screen (in drawing order, so the last one shown is the top one),
+    // then the stack deals out, top photo first, into the layout. Text writes on last.
+    const photos = p.frames.filter(isPhoto);
+    const n = photos.length;
+    const shown = Math.min(0.8, Math.max(0.3, 2.4 / n));
+    const S = 0.2 + n * shown;
+    const FLY = 0.9;
+    const stag = n > 1 ? Math.min(0.18, 0.9 / (n - 1)) : 0;
+    const flyStart = new Map(photos.map((f, i) => [f.id, S + (n - 1 - i) * stag]));
+    const textStart = S + (n - 1) * stag + FLY * 0.7;
+    return (t) => {
+      const out: RevealLayer[] = [];
+      for (const f of p.frames) {
+        if (f.text) {
+          const k = clamp01((t - textStart) / 0.8);
+          if (k > 0) out.push({ frame: f, opacity: clamp01(k * 4), reveal: easeOut(k) });
+          continue;
+        }
+        const i = photos.indexOf(f);
+        const appear = 0.2 + i * shown;
+        if (t < appear) continue;
+        const k = easeInOut(clamp01((t - flyStart.get(f.id)!) / FLY));
+        out.push({ frame: towards(full(p, f), f, k), opacity: i === 0 ? 1 : clamp01((t - appear) / 0.18), reveal: 1 });
+      }
+      return out;
+    };
+  }
+
+  // zoom: a camera that starts filling the screen with the main photo (straightened) and pulls back.
+  const h = hero!;
+  const Z = Math.max(W / h.width, H / h.height);
+  return (t) => {
+    const e = easeInOut(clamp01((t - 0.8) / 3.2));
+    if (e >= 1) return all(p);
+    const k = lerp(Z, 1, e);
+    const cx = lerp(h.x, W / 2, e);
+    const cy = lerp(h.y, H / 2, e);
+    const a = lerp(-h.rotation, 0, e);
+    const rad = (a * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    return p.frames.map((f) => {
+      const dx = (f.x - cx) * k;
+      const dy = (f.y - cy) * k;
+      return { frame: { ...scaled(f, k), x: W / 2 + dx * cos - dy * sin, y: H / 2 + dx * sin + dy * cos, rotation: f.rotation + a }, opacity: 1, reveal: 1 };
+    });
+  };
+}
+
+/** Overshoots past 1 and settles, like a spring. */
+const springy = (v: number) => 1 - Math.exp(-6 * v) * Math.cos(v * Math.PI * 2.6);
+const scaled = (f: Frame, s: number): Frame => ({ ...f, width: f.width * s, height: f.height * s, ...(f.text ? { text: { ...f.text, size: f.text.size * s } } : {}) });
 
 export const revealFrameCount = (seconds = REVEAL_SECONDS, fps = REVEAL_FPS) => Math.round(seconds * fps);

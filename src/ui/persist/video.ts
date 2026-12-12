@@ -2,7 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { FramelyVideo } from '../../../modules/framely-video';
-import { REVEAL_FPS, revealFrameCount, type Project } from '../../core';
+import { REVEAL_FPS, revealFrameCount, type Project, type RevealStyle } from '../../core';
 import { prepareReveal } from './render';
 
 export const VIDEO_SAVE_LABEL = 'Save video to Photos';
@@ -12,9 +12,9 @@ export const VIDEO_SAVE_LABEL = 'Save video to Photos';
  * (the same renderer as image export) and handed to AVFoundation's H.264 encoder.
  * Returns the file's uri. `onProgress` gets 0 to 1.
  */
-export async function makeRevealVideo(p: Project, onProgress: (k: number) => void, isCancelled: () => boolean = () => false): Promise<string> {
+export async function makeRevealVideo(p: Project, onProgress: (k: number) => void, isCancelled: () => boolean = () => false, style: RevealStyle = 'build'): Promise<string> {
   if (!FramelyVideo) throw new Error('Video export needs the latest Framely build.');
-  const r = await prepareReveal(p, 1);
+  const r = await prepareReveal(p, 1, style);
   const file = new File(Paths.cache, `${p.name.replace(/[^\w-]+/g, '-') || 'Framely'}-reveal.mp4`);
   await FramelyVideo.start(file.uri, r.width, r.height, REVEAL_FPS);
   const n = revealFrameCount();

@@ -1,5 +1,5 @@
 import { AlphaType, ClipOp, ColorType, FilterMode, ImageFormat, MipmapMode, Skia, type SkCanvas, type SkImage } from '@shopify/react-native-skia';
-import { revealAt, revealCues, type Project, type RevealLayer } from '../../core';
+import { revealPlayer, type Project, type RevealLayer, type RevealStyle } from '../../core';
 import { layoutText, loadFontProvider } from '../text';
 
 export type ExportFormat = 'jpg' | 'png';
@@ -77,8 +77,12 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
   c.drawRect(Skia.XYWHRect(0, 0, p.width, p.height), paint);
   const empty = Skia.Paint();
   empty.setColor(Skia.Color('#DDDDE2'));
-  for (const { frame: f, opacity, reveal } of layers) {
+  for (const { frame: f, opacity, reveal, clip, edge } of layers) {
     if (opacity <= 0) continue;
+    if (clip) {
+      c.save();
+      c.clipRect(Skia.XYWHRect(clip.x, clip.y, clip.width, clip.height), ClipOp.Intersect, true);
+    }
     const faded = opacity < 1;
     if (faded) {
       const a = Skia.Paint();
@@ -113,6 +117,14 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
       c.restore();
     }
     if (faded) c.restore();
+    if (clip) {
+      c.restore();
+      if (edge) {
+        const line = Skia.Paint();
+        line.setColor(Skia.Color('#FFFFFF'));
+        c.drawRect(Skia.XYWHRect(clip.x - p.width * 0.004, clip.y, p.width * 0.008, clip.height), line);
+      }
+    }
   }
 }
 
@@ -120,10 +132,10 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
  * The reveal video, frame by frame: loads the photos and fonts once, then draws any frame of
  * the timeline with the same renderer as the export. `scale` makes smaller frames (the preview).
  */
-export async function prepareReveal(p: Project, scale = 1) {
+export async function prepareReveal(p: Project, scale = 1, style: RevealStyle = 'build') {
   const fonts = await loadFontProvider();
   const images = new Map(await Promise.all(p.frames.map(async (f) => [f.id, f.photo ? await loadImage(f.photo.uri) : null] as const)));
-  const cues = revealCues(p);
+  const at = revealPlayer(p, style);
   const w = Math.round(p.width * scale);
   const h = Math.round(p.height * scale);
   // Video encoders want even sizes.
@@ -135,7 +147,7 @@ export async function prepareReveal(p: Project, scale = 1) {
     const c = surface.getCanvas();
     c.save();
     c.scale(W / p.width, H / p.height);
-    drawLayers(c, p, revealAt(p, t, cues), images, fonts);
+    drawLayers(c, p, at(t), images, fonts);
     c.restore();
     surface.flush();
     return surface.makeImageSnapshot();

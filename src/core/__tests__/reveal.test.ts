@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectFromTemplate, revealAt, revealCues, revealFrameCount, revealHero, TEMPLATES, REVEAL_SECONDS } from '..';
+import { projectFromTemplate, REVEAL_STYLES, revealPlayer, revealAt, revealCues, revealFrameCount, revealHero, TEMPLATES, REVEAL_SECONDS } from '..';
 
 const design = () => {
   const p = projectFromTemplate(TEMPLATES.portrait.find((t) => t.texts.length && t.slots.length >= 2) ?? TEMPLATES.portrait[3]);
@@ -46,5 +46,37 @@ describe('before and after reveal', () => {
     const textOnly = { ...p, frames: [{ id: 't', x: 540, y: 600, width: 800, height: 100, rotation: 0, photo: null, text: { content: 'hi', font: 'modern' as const, size: 60, color: '#000000', align: 'center' as const } }] };
     expect(revealAt(textOnly, 0)).toHaveLength(0);
     expect(revealAt(textOnly, REVEAL_SECONDS)[0].reveal).toBeCloseTo(1);
+  });
+});
+
+describe('reveal styles', () => {
+  const p = design();
+
+  it('every style ends on the finished design', () => {
+    for (const { id } of REVEAL_STYLES) {
+      const end = revealPlayer(p, id)(REVEAL_SECONDS - 1.1);
+      const real = end.filter((l) => !l.cover);
+      expect(end.every((l) => !l.cover), id).toBe(true);
+      expect(real.map((l) => l.frame.id), id).toEqual(p.frames.map((f) => f.id));
+      for (const l of real) {
+        const f = p.frames.find((x) => x.id === l.frame.id)!;
+        expect(l.opacity, id).toBeCloseTo(1);
+        expect(l.frame.x, id).toBeCloseTo(f.x);
+        expect(l.frame.width, id).toBeCloseTo(f.width);
+        expect(l.frame.rotation, id).toBeCloseTo(f.rotation);
+      }
+    }
+  });
+
+  it('the photo-first styles start on a photo that fills the canvas', () => {
+    for (const id of ['fade', 'swipe', 'slideshow'] as const) {
+      const top = revealPlayer(p, id)(0.3).at(-1)!;
+      expect(top.frame.width, id).toBeCloseTo(p.width);
+      expect(top.frame.height, id).toBeCloseTo(p.height);
+      expect(top.frame.rotation, id).toBe(0);
+    }
+    const hero = revealHero(p)!;
+    const zoomed = revealPlayer(p, 'zoom')(0).find((l) => l.frame.id === hero.id)!;
+    expect(Math.min(zoomed.frame.width / p.width, zoomed.frame.height / p.height)).toBeGreaterThanOrEqual(0.999);
   });
 });

@@ -34,6 +34,8 @@ interface Props {
   knob: string;
   /** 'photo' draws the picture; 'overlay' draws only the selection outline and handles, on top of everything. */
   layer?: 'photo' | 'overlay';
+  /** Skip the pop-in when it first appears (a copy laid over the design while a reveal plays). */
+  instant?: boolean;
   /** Fonts for text boxes; text is skipped until they load. */
   fonts?: SkTypefaceFontProvider | null;
 }
@@ -42,12 +44,12 @@ interface Props {
  * One frame on the Skia canvas. Motion runs on the UI thread through Reanimated values:
  * it pops in when added, lifts with a soft shadow while dragged, and its selection fades in.
  */
-export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFill, knob, layer = 'photo', fonts }: Props) {
+export function FrameNode({ frame, selected, dragging, scale, ink, halo, emptyFill, knob, layer = 'photo', fonts, instant }: Props) {
   const img = useFrameImage(frame.photo?.uri);
   const { width: w, height: h, x, y, rotation } = frame;
   const px = 1 / scale;
 
-  const appear = useSharedValue(0);
+  const appear = useSharedValue(instant ? 1 : 0);
   const sel = useSharedValue(0);
   const lift = useSharedValue(0);
   useEffect(() => {

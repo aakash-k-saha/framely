@@ -1,5 +1,5 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
-import { REVEAL_FPS, revealFrameCount, type Project } from '../../core';
+import { REVEAL_FPS, revealFrameCount, type Project, type RevealStyle } from '../../core';
 import { prepareReveal } from './render';
 
 export const VIDEO_SAVE_LABEL = 'Download video';
@@ -8,9 +8,9 @@ export const VIDEO_SAVE_LABEL = 'Download video';
  * In the preview the same frames are encoded by the browser (WebCodecs) into an MP4.
  * On the iPhone, AVFoundation does this instead. Returns a blob: url.
  */
-export async function makeRevealVideo(p: Project, onProgress: (k: number) => void, isCancelled: () => boolean = () => false): Promise<string> {
+export async function makeRevealVideo(p: Project, onProgress: (k: number) => void, isCancelled: () => boolean = () => false, style: RevealStyle = 'build'): Promise<string> {
   if (typeof VideoEncoder === 'undefined') throw new Error('This browser cannot make videos. On iPhone the video is made on the phone.');
-  const r = await prepareReveal(p, 1);
+  const r = await prepareReveal(p, 1, style);
   const base = { width: r.width, height: r.height, bitrate: 8_000_000, framerate: REVEAL_FPS };
   const candidates: { codec: string; mux: 'avc' | 'vp9' }[] = [{ codec: 'avc1.640028', mux: 'avc' }, { codec: 'avc1.4d0028', mux: 'avc' }, { codec: 'vp09.00.40.08', mux: 'vp9' }];
   let chosen: (typeof candidates)[number] | null = null;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { MIN_FRAME_SIZE, REVEAL_SECONDS, revealAt, revealCues, seams, slideCount, snapMove, useEditor, type Editor, type Frame, type RevealLayer } from '../core';
+import { MIN_FRAME_SIZE, REVEAL_SECONDS, revealPlayer, seams, slideCount, snapMove, useEditor, type Editor, type Frame, type RevealLayer, type RevealStyle } from '../core';
 import { FrameNode } from './FrameNode';
 import { hitTest, toLocal } from './geometry';
 import { live, snapAngle, useLive, wrapAngle } from './livePreview';
@@ -42,10 +42,10 @@ const SNAP = 7;
  * selected photo. While a finger is down the change is only previewed; on release one command
  * is sent, so each gesture is a single undo step.
  */
-export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe, playing = false, onPlayEnd }: {
+export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe, playing = false, onPlayEnd, playStyle = 'build' }: {
   editor: Editor; onEditText?: (id: string) => void; onFillFrame?: (id: string) => void;
   /** Plays the before and after reveal on the canvas. Nothing is edited; a tap or the end calls onPlayEnd. */
-  playing?: boolean; onPlayEnd?: () => void;
+  playing?: boolean; onPlayEnd?: () => void; playStyle?: RevealStyle;
   /** For a carousel: the slide in view (0-based, with a peek at its neighbours), or 'all' for the whole strip. */
   slide?: number | 'all';
   /** A swipe on empty canvas: -1 for the previous slide, 1 for the next. */
@@ -84,7 +84,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing]);
+  }, [playing, playStyle]);
   // Any change to the design (an undo from elsewhere, say) stops the show.
   const shown = useRef(project);
   useEffect(() => {
@@ -243,7 +243,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
   const ink = t.mode === 'dark' ? t.accent : t.ink;
   const darkPaper = isDark(project.background);
-  const layers = playing ? playLayers({ ...project, frames }, playT) : null;
+  const layers = playing ? playLayers({ ...project, frames }, playT, playStyle) : null;
 
   return (
     <View style={styles.fill} onLayout={onLayout}>
@@ -255,15 +255,19 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
               <Canvas style={{ width: cw, height: ch }}>
                 <Group transform={[{ scale }, { translateX: -x0 }]}>
                   <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
-                  {layers ? layers.map(({ frame: f, opacity, reveal }) => (
-                    <Group key={f.id} opacity={opacity} clip={reveal < 1 ? writeClip(f, reveal) : undefined}>
-                      <FrameNode frame={f} selected={false} dragging={false} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
+                  {layers ? layers.map(({ frame: f, opacity, reveal, cover, clip, edge }) => (
+                    <Group key={cover ? `${f.id}~cover` : f.id} opacity={opacity}
+                      clip={reveal < 1 ? writeClip(f, reveal) : clip ? Skia.XYWHRect(clip.x, clip.y, clip.width, clip.height) : undefined}>
+                      <FrameNode frame={f} selected={false} dragging={false} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} instant={cover} />
                     </Group>
                   )) : frames.map((f) => (
                     <Group key={f.id}>
                       <FrameNode frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
                         dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
                     </Group>
+                  ))}
+                  {layers?.filter((l) => l.edge && l.clip).map((l) => (
+                    <Rect key="swipe-line" x={l.clip!.x - 2.5 / scale} y={0} width={5 / scale} height={project.height} color="#FFFFFF" />
                   ))}
                   {!layers && (<>
                   {seams(project).map((x) => (
@@ -315,9 +319,9 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
 }
 
 /** Every frame at time t of the reveal, in drawing order; frames still to come are kept, hidden, so nothing remounts. */
-function playLayers(p: { frames: Frame[] } & Parameters<typeof revealAt>[0], t: number): RevealLayer[] {
-  const now = revealAt(p, t, revealCues(p));
-  const seen = new Set(now.map((l) => l.frame.id));
+function playLayers(p: Parameters<typeof revealPlayer>[0], t: number, style: RevealStyle): RevealLayer[] {
+  const now = revealPlayer(p, style)(t);
+  const seen = new Set(now.filter((l) => !l.cover).map((l) => l.frame.id));
   return [...p.frames.filter((f) => !seen.has(f.id)).map((frame) => ({ frame, opacity: 0, reveal: 1 })), ...now];
 }
 
