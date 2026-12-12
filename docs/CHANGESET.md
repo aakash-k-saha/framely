@@ -17,6 +17,15 @@ Entry format:
 
 ---
 
+## 2026-12-13 02:25 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash: Android is in this version too; the app must work across iPhone and Android with the same account and data.
+**Changes:**
+- `docs/PRD.md`: Android removed from non-goals; overview, sign-in (Apple, Google, email code, linked methods), export, security and success criteria now cover both platforms. New section 7.7 Android (arm64 only, model as Play asset packs because of the 500 MB base limit, GPU only on Adreno with Q4_0/Q6_K, memory, iOS-only video encoder needs an Android version, permissions, testing path). New open decisions D-11 to D-13. Milestone 1 starts with an Android build of today's app.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/PRD.md`
+**Notes:** `modules/framely-video` is iOS-only (Swift); `plugins/withBundledModels.js` bundles the model for iOS only.
+**For other agents:** No code yet; decisions D-3, D-5, D-7, D-8, D-11 to D-13 are open.
+
 ## 2026-12-13 02:15 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash answered the PRD decisions: sign-in required, offline screen, own API (not Supabase), model stays in the app, build and test locally first (Mumbai later), everything via the API including templates, and keep the app as dynamic as possible so releases are rarely needed.
 **Changes:**

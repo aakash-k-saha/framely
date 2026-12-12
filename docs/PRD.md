@@ -1,11 +1,11 @@
 # PRD: Framely - Instagram Canvas Editor (v1, production)
 
-Status: Rewritten 2026-12-13 for the production app. Decisions D-1, D-2, D-4, D-6, D-9 and D-10 are settled; D-3, D-5, D-7 and D-8 are open (section 12). No code changes start until they are answered.
+Status: Rewritten 2026-12-13 for the production app. Decisions D-1, D-2, D-4, D-6, D-9 and D-10 are settled; D-3, D-5, D-7, D-8 and the Android decisions D-11 to D-13 are open (section 12). No code changes start until they are answered.
 
 ## 1. Overview
-Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for creating Instagram posts, images and stories. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands their photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
+Framely is a mobile app for iPhone and Android (React Native; reference devices: iPhone 14 Plus and a recent 8 GB Android phone) for creating Instagram posts, images and stories. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands their photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
 
-Framely is an online app with accounts. All user data (designs, photos, settings, AI results) is stored on Framely's server, so one account shows the same work on every device. The phone keeps only the app, the on-device AI model and a cache of images. The AI model runs on the phone.
+Framely is an online app with accounts. All user data (designs, photos, settings, AI results) is stored on Framely's server, so one account shows the same work on every device, iPhone and Android alike. The phone keeps only the app, the on-device AI model and a cache of images. The AI model runs on the phone.
 
 ## 2. Goals
 1. Create Instagram posts, images, stories and carousels.
@@ -33,7 +33,6 @@ These rules apply to every feature and every change.
 ## 4. Non-goals (v1)
 - Video and reels editing (the reveal video export in 5.14 is the only video).
 - Image generation or AI photo edits (background removal, AI filters).
-- Android.
 - A web version (section 12, D-8).
 - Use without a connection. The app shows a clear offline screen instead (section 8).
 - Direct posting to Instagram (v2), API-based AI providers (v3), payments (v4). See section 11.
@@ -41,7 +40,8 @@ These rules apply to every feature and every change.
 ## 5. Features
 
 ### 5.1 Accounts
-- Sign-in is required before using the app. Sign in with Apple, and email sign-in by one-time code. No passwords stored by Framely.
+- Sign-in is required before using the app. Sign in with Apple, Sign in with Google, and email sign-in by one-time code, on both iPhone and Android. No passwords stored by Framely.
+- One account can have several sign-in methods linked in Settings, so a person who signed up with Apple on an iPhone can sign in on Android (section 12, D-13).
 - Signing in on another device shows the same designs, photos and settings.
 - Settings lists signed-in devices; any device can be signed out remotely.
 - Delete account in Settings removes all designs, photos, settings and AI records after a 7-day grace period, with the date shown.
@@ -92,7 +92,7 @@ Custom sizes between 320 and 4096 px are also allowed.
 - If a design was changed on another device since it was opened, saving shows "This design was changed on another device" with a button to load the latest version. Nothing is overwritten silently.
 
 ### 5.9 Export
-- Export PNG or JPG at full resolution (1080 px wide per slide) to the Photos library, or through the iOS share sheet. Export uses the large or original photo size (section 7.3); the editor uses the preview size.
+- Export PNG or JPG at full resolution (1080 px wide per slide) to the phone's photo library, or through the system share sheet. Export uses the large or original photo size (section 7.3); the editor uses the preview size.
 - Optional "Made with Framely" label, off by default.
 
 ### 5.10 One-tap "Make it for me"
@@ -100,7 +100,7 @@ Custom sizes between 320 and 4096 px are also allowed.
 - The result is a normal design: everything stays editable, and one Undo returns to the photos as placed before the AI arranged them.
 - The caption and hashtags are saved with the design and shown on Export, ready to copy.
 - If the AI is unavailable, the button shows the AI error (section 8). It does not switch to built-in rules.
-- Must complete with 10 photos on an iPhone 14 Plus without being stopped for memory.
+- Must complete with 10 photos on the reference devices without being stopped for memory.
 
 ### 5.11 Seamless carousels
 - One wide design spanning 2 to 10 slides, each 1080 x 1350 or 1080 x 1080.
@@ -146,7 +146,8 @@ Custom sizes between 320 and 4096 px are also allowed.
 | Error and crash reporting | A hosted service for the app and the API |
 | Environments | Built and tested locally first: the API, Postgres, an S3-compatible store and the log store run on one machine with Docker Compose, and the phone talks to it. Hosted `staging` and `prod` come later, each with its own database, bucket and keys; region planned as Mumbai. |
 | App updates without review | JavaScript changes ship as over-the-air updates (EAS Update). Only native code changes and the bundled AI model need an App Store release. |
-| Build | EAS Build or Xcode on a Mac |
+| Build | EAS Build for both platforms; local builds with Xcode (iOS) or Android Studio (Android) |
+| Secure token storage | `expo-secure-store`: iOS Keychain and Android Keystore |
 
 ### 7.2 Data model
 Every table that holds user data has `owner_id`. Ids are UUIDs made by the server.
@@ -231,6 +232,23 @@ Proposed detail and retention by kind of API (section 12, D-5):
 | Account deletion and data export | Who, when, result. Also in `audit_events`. | 1 year | Audit: as long as the law requires |
 
 
+### 7.7 Android
+Android ships in v1 with the same features, account and data as iOS. What differs:
+
+| Area | Android approach |
+| --- | --- |
+| Devices | arm64 phones only (the AI library supports only arm64 on real phones). Minimum Android version and RAM: section 12, D-12. |
+| AI model | Same Qwen3-VL 2B model through `llama.rn`. The 1.79 GB model is larger than Google Play's 500 MB base app limit, so it ships as Play asset packs (up to 1.5 GB each, so the language model and the vision projector go in separate packs) that Play installs with the app. How the files are reached on disk without a second copy is checked in the first Android build. |
+| AI speed | `llama.rn` uses the GPU on Android only on Qualcomm Adreno chips and only for Q4_0 and Q6_K files. The current Q4_K_M file runs on the CPU, which is slower than the iPhone. See D-11. |
+| Memory | Android has no equivalent of the iPhone's increased-memory entitlement; the system closes apps that use too much memory. The idle-only AI and unload rules (5.7) apply, and limits are measured per device class. |
+| Reveal video | The current video encoder is iOS-only Swift code (`modules/framely-video`). Android needs its own encoder in the same module. |
+| Photos and permissions | The Android photo picker, media permissions, and the notification permission on Android 13 and newer. |
+| Sign-in | Google sign-in is native on Android; Sign in with Apple on Android uses Apple's web sign-in. |
+| Testing | Install builds directly from an EAS link or with Android Studio, no store needed. Then Google Play internal testing before release. |
+| Store | Google Play, with the same content from the API and over-the-air JavaScript updates. |
+
+Sources: [Google Play size limits](https://support.google.com/googleplay/android-developer/answer/9859372), [llama.rn README](https://cdn.jsdelivr.net/npm/cui-llama.rn@1.12.2/README.md).
+
 ## 8. Errors
 - The API returns one error shape: `code`, `title`, `message`, `action`, `retryable`, `requestId`.
 - Error codes, with their title, message and action, are defined once and shared by the app and the API.
@@ -247,7 +265,7 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 - Database, backups and storage encrypted at rest with managed keys.
 - Every query is limited to the signed-in owner, and the database enforces the same rule with row-level security.
 - Photos are stored under the owner's id in a private bucket and reached only through signed URLs that expire after 5 minutes.
-- Access tokens last 15 minutes; refresh tokens rotate and can be used once, and reuse ends that device's session. Tokens are kept in the iOS Keychain only.
+- Access tokens last 15 minutes; refresh tokens rotate and can be used once, and reuse ends that device's session. Tokens are kept only in the iOS Keychain or the Android Keystore.
 - Uploads are checked by file content and pixel count; location data is handled as decided in D-7.
 - Rate limits on sign-in, uploads and writes.
 - No secrets in the app or the repo; CI scans for them.
@@ -263,7 +281,8 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 - A simple chat edit (move, delete, resize, swap) completes in under 5 s.
 - Reading one photo takes under 10 s; a caption for up to 4 photos takes under 20 s.
 - At least 90% of content references ("the beach photo") and simple commands are understood in testing.
-- One-tap design with 10 photos completes on an iPhone 14 Plus without a memory crash.
+- One-tap design with 10 photos completes on the reference iPhone and Android devices without a memory crash.
+- A design made on an iPhone opens and edits on an Android phone with the same account, and the other way round.
 - Exports are 1080 px wide per slide and match the canvas.
 
 ## 11. Versions
@@ -292,11 +311,14 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | D-3 | Photo sizes | No limit for users: upload the original as picked, and the server makes thumb, preview and large sizes (section 7.3). Only a pixel-count check to reject broken files. |
 | D-5 | API log detail and retention | Every call logged with the fields and retention in section 7.6, shipped in batches to a separate log store. |
 | D-7 | Photo location data | Remove it from every stored size, including the original. |
+| D-11 | Android AI model file | Start with the same Q4_K_M file on the CPU and measure speed on the reference Android phone. Only if it is too slow, add a Q4_0 file for Android so Adreno GPUs can run it. |
+| D-12 | Android minimum | Android 10 or newer, arm64, 8 GB RAM, with lower-RAM phones excluded in the Play Console so nobody installs an app whose AI cannot run. |
+| D-13 | Same person, different sign-in on each phone | Let people link Apple, Google and email to one account in Settings, and match a new sign-in to an existing account only by a verified email. Apple's Hide My Email addresses will not match a Google email, so linking is done by the person. |
 | D-8 | Web version | Mobile only for now. A web version is possible later, with AI through API providers (v3), because the on-device model cannot run the same way in a browser. The current web preview stays for development, against the local API. |
 
 ## 13. Milestones
-1. Foundations: local setup with Docker Compose (API, Postgres, S3-compatible store, log store), API skeleton, CI with lint, typecheck, tests and secret scan.
-2. Accounts: required sign-in, sessions, Keychain, devices list, sign-out, account deletion, data export.
+1. Foundations: Android build of today's app on a test phone (model in asset packs, CPU speed and memory measured, reveal video encoder), local setup with Docker Compose (API, Postgres, S3-compatible store, log store), API skeleton, CI with lint, typecheck, tests and secret scan.
+2. Accounts: required sign-in (Apple, Google, email code) on both platforms, linked sign-in methods, sessions, secure token storage, devices list, sign-out, account deletion, data export.
 3. Designs and photos on the server: API, original upload with resume, photo sizes, image cache, sync across devices, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
 4. Remove on-phone storage: `designs.json`, `prefs.json`, the `photos/` folder, sample photos and designs, the second model folder, and the mock AI fallback.
 5. Content from the server: content releases for templates, packs, themes, sizes, fonts, wording, AI prompts and feature flags; remove the hard-coded versions; over-the-air app updates.
