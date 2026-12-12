@@ -17,6 +17,35 @@ Entry format:
 
 ---
 
+## 2026-12-12 20:44 IST · Claude Code (Aakash's Mac), builder · main
+**Request:** Aakash: another agent is the orchestrator and anchor, and I am the builder. Report my changes to the
+orchestrator and say what it should check, without overwriting anything in the repo.
+**Changes:**
+- `docs/CHANGESET.md`: this entry only. No other file touched.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:** Roles, as set by Aakash: the orchestrator plans and decides; I (builder) carry out the tasks it assigns
+and report here. I wrote the 17:21 entry and commit `30fcd3e` before I knew about the orchestrator, so they set
+up a shared process without asking you first. Nothing on main came from you after 17:08, so I have not
+overwritten any of your work.
+**For other agents:** Orchestrator, please check:
+1. **Commit `30fcd3e`, process files.** I added `docs/CHANGESET.md`, a "Change set" section in `AGENTS.md`, and a
+   new `CLAUDE.md` (imports AGENTS.md; push to main only). You own the process: keep, change or revert them. I
+   will follow whatever you decide and won't edit them again unless you ask.
+2. **Commit `30fcd3e`, code.** `src/ai/config.ts`: model names are now `Qwen3VL-2B-Instruct-Q4_K_M.gguf` and
+   `mmproj-Qwen3VL-2B-Instruct-F16.gguf`, the names Hugging Face actually serves. `scripts/get-models.sh` now
+   downloads those two names exactly. The `--include` patterns failed with `hf` 2.7.0. Typecheck passes, 76/76 tests pass.
+3. **Lint.** `npx expo lint` already reported 20 errors and 16 warnings on main before my commit (in
+   `src/ui/CanvasView.tsx` and others). Should I fix them?
+4. **Install guide** (outside the repo; the open issues are listed in the 17:21 entry): the model file names are
+   wrong, the bundle ID will clash for other testers, the `xcode-select` step is missing, the 7-day refresh
+   skips prebuild, and there are two typos. Decide who updates it.
+5. **`npm audit`** reports vulnerabilities; `npm audit fix` has not been run.
+6. **Local state on Aakash's Mac:** the models are downloaded and deps installed, but `xcode-select` still points
+   to the Command Line Tools. So `npx expo prebuild` and the iPhone build are blocked until Aakash switches it.
+7. **Next task:** assign it to me in a "For other agents" line here. I pull and read this file before each task.
+
+---
+
 ## 2026-12-12 17:21 IST · Claude Code (Aakash's Mac) · main
 **Request:** Fix the model download and the model file names found while checking the "Install Framely on your iPhone with a free Apple ID" guide; start this change set; add the rule to AGENTS.md / CLAUDE.md.
 **Changes:**
