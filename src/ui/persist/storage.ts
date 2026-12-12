@@ -19,6 +19,9 @@ export interface Prefs {
   recap: boolean;
   /** The month (YYYY-MM) whose recap was last made, so it is made once. */
   recapDone?: string;
+  /** The recap design for that month, and whether its Home card was hidden. */
+  recapId?: string;
+  recapHidden?: boolean;
 }
 export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false, recap: true };
 

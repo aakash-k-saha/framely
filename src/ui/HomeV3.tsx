@@ -37,12 +37,14 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, onDump, onShareLayout, insets }: {
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, onDump, onShareLayout, recap, insets }: {
   designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void;
   onMagic: (photos: Photo[]) => void;
   onCarousel: (slides: number, shape: SlideShape) => void;
   onDump: (photos: Photo[], title: string) => void;
   onShareLayout: (id: string) => void;
+  /** Last month's recap, while it is offered on Home. */
+  recap?: React.ReactNode;
   onRename: (id: string, name: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
   insets: { top: number; bottom: number };
 }) {
@@ -121,6 +123,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             </View>
           ))}
         </Animated.View>
+
+        {recap ? <Animated.View entering={enter(3)}>{recap}</Animated.View> : null}
 
         <Animated.View entering={enter(3)}>
           <PressableScale onPress={() => setMagicOpen(true)} haptic="medium" pressedScale={0.97} accessibilityRole="button" accessibilityLabel="Make it for me"

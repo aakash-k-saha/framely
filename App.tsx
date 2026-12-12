@@ -14,7 +14,7 @@ import { AppState, Platform, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
-import { layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
+import { RECAP_DAYS, RECAP_MAX, recapDue, recapFor, recapFormat, recapProject, resizeRecap, layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
 import { sampleDesigns } from './src/ui/designs';
 import { DEFAULT_PREFS, loadDesigns, loadPrefs, saveDesigns, savePrefs, type Prefs } from './src/ui/persist/storage';
 import { Onboarding } from './src/ui/Onboarding';
@@ -29,7 +29,9 @@ import { ArrowUpRight } from 'lucide-react-native';
 import { onSharedLayout, openLayoutUrl, watchLinks } from './src/ui/incoming';
 import { LayoutInviteSheet } from './src/ui/LayoutInviteSheet';
 import { shareLayoutLink } from './src/ui/persist/shareLink';
-import { syncReminders } from './src/ui/persist/notify';
+import { scheduleRecapReminder, syncReminders } from './src/ui/persist/notify';
+import { photosForDump } from './src/ui/persist/recent';
+import { RecapCard } from './src/ui/RecapCard';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
 // Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
@@ -65,7 +67,7 @@ export default function App() {
           <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
           {ready && (variant === 'v3' && !prefs.onboarded
             ? <OnboardingGate onDone={() => updatePrefs({ onboarded: true })} />
-            : <Screens key={variant} variant={variant} />)}
+            : <Screens key={variant} variant={variant} prefs={prefs} updatePrefs={updatePrefs} />)}
         </GestureHandlerRootView>
       </ThemeContext.Provider>
       </VariantContext.Provider>
@@ -86,7 +88,7 @@ function readVariant(): Variant {
   return 'v3';
 }
 
-function Screens({ variant }: { variant: Variant }) {
+function Screens({ variant, prefs, updatePrefs }: { variant: Variant; prefs: Prefs; updatePrefs: (p: Partial<Prefs>) => void }) {
   const insets = useInsets();
   const ai = useMemo(() => createAiService(), []);
   // Free the model's memory (about 2 GB) when the app goes to the background or iOS warns about memory.
@@ -198,6 +200,32 @@ function Screens({ variant }: { variant: Variant }) {
     if ((await shareLayoutLink(d)) === 'copied') setLinkNote({ text: 'Layout link copied', url: layoutLink(d) });
   };
 
+  // Monthly recap: once per month, early in the month, last month's photos become a story.
+  useEffect(() => {
+    if (!designs || !prefs.recap || !recapDue(new Date(), prefs.recapDone)) return;
+    const r = recapFor();
+    updatePrefs({ recapDone: r.key, recapHidden: false });
+    void photosForDump(r.from, r.to, RECAP_MAX).then((photos) => {
+      if (photos.length < 2) return;
+      const p = recapProject(photos, r.title, 'story', r.name);
+      setDesigns((ds) => [p, ...(ds ?? [])]);
+      updatePrefs({ recapId: p.id });
+      const ed = createEditor(p);
+      void captionDump(ed, ai, r.title).then(() => {
+        const post = ed.project.post;
+        if (post) setDesigns((ds) => (ds ?? []).map((d) => (d.id === p.id ? { ...d, post } : d)));
+      });
+    }).catch(() => undefined);
+  }, [designs === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recapDesign = designs?.find((d) => d.id === prefs.recapId);
+  const recapCard = recapDesign && prefs.recapDone === recapFor().key && !prefs.recapHidden && new Date().getDate() <= RECAP_DAYS ? (
+    <RecapCard project={recapDesign} month={recapFor().month} reminder={prefs.recap}
+      onOpen={() => open(recapDesign)}
+      onFormat={(f) => setDesigns((ds) => (ds ?? []).map((d) => (d.id === recapDesign.id && recapFormat(d) !== f ? resizeRecap(d, f) : d)))}
+      onReminder={(on) => { updatePrefs({ recap: on }); void scheduleRecapReminder(on); }}
+      onDismiss={() => updatePrefs({ recapHidden: true })} />
+  ) : null;
+
   if (!designs) return <View style={{ flex: 1 }} />;
 
   return (
@@ -212,7 +240,7 @@ function Screens({ variant }: { variant: Variant }) {
             onOpen: (id: string) => { const d = designs.find((x) => x.id === id); if (d) open(d); },
             onCreate: (s: { width: number; height: number }) => open(newProject(s.width, s.height, `Design ${designs.length + 1}`)),
           };
-          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onDump={dump} onCarousel={(n, shape) => open(newCarousel(n, shape, `Carousel ${designs.length + 1}`))} onRename={rename} onDuplicate={duplicate} onDelete={remove} onShareLayout={shareLayout} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
+          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onDump={dump} onCarousel={(n, shape) => open(newCarousel(n, shape, `Carousel ${designs.length + 1}`))} onRename={rename} onDuplicate={duplicate} onDelete={remove} onShareLayout={shareLayout} recap={recapCard} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
         })()
       )}
       {!editor && <UndoToast text={deleted ? `Deleted “${deleted.design.name}”` : null} onUndo={restore} bottom={insets.bottom + 100} />}

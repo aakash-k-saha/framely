@@ -17,3 +17,4 @@ export * from './carousel';
 export * from './dump';
 export * from './shareLayout';
 export * from './trends';
+export * from './recap';
