@@ -1,4 +1,4 @@
-import type { AiService, CanvasSnapshot } from '../../core';
+import type { AiService, CanvasSnapshot, DesignPlan, DesignPlanInput } from '../../core';
 
 /**
  * A rule-based stand-in for the model. It understands a few common phrasings so the
@@ -232,6 +232,10 @@ export function createMockAiService(latencyMs = 0): AiService {
       await new Promise((r) => setTimeout(r, latencyMs));
       return mockCaption(prompt, notes);
     },
+    async planDesign(input) {
+      await new Promise((r) => setTimeout(r, latencyMs));
+      return mockPlan(input);
+    },
     async dispose() {},
   };
 }
@@ -265,4 +269,28 @@ export function mockCaption(prompt: string, notes: string[]): { caption: string;
   const mood = prompt.toLowerCase().match(/\b(funny|cosy|cozy|dreamy|moody|short)\b/)?.[1];
   const tail = mood === 'funny' ? ' Plants are my therapists.' : mood === 'dreamy' ? ' Soft light, slow hours.' : '';
   return { caption: `${scene}.${tail} ✨`, hashtags: [...tags].slice(0, 6) };
+}
+
+/**
+ * Rule-based "Make it for me": people and portraits lead (they make the best hero), similar
+ * photos are spread apart, the style follows the count, and the caption comes from the notes.
+ */
+export function mockPlan(input: DesignPlanInput): DesignPlan {
+  const score = (p: DesignPlanInput['photos'][number]) => {
+    const words = `${p.description ?? ''} ${(p.tags ?? []).join(' ')}`.toLowerCase();
+    return (/(woman|man|person|portrait|face|girl|boy|people)/.test(words) ? 3 : 0) + (p.shape === 'portrait' ? 1 : 0) + (p.description ? 0.5 : 0);
+  };
+  const sorted = [...input.photos].sort((a, b) => score(b) - score(a) || a.n - b.n);
+  // Spread photos that share a first tag, so two greenhouse shots do not sit side by side.
+  const order: number[] = [];
+  const pool = [...sorted];
+  while (pool.length) {
+    const last = input.photos.find((p) => p.n === order[order.length - 1]);
+    const i = pool.findIndex((p) => !last || (p.tags?.[0] ?? p.n) !== (last.tags?.[0] ?? -1));
+    order.push(pool.splice(i < 0 ? 0 : i, 1)[0].n);
+  }
+  const count = input.photos.length;
+  const style: DesignPlan['style'] = count === 2 ? 'columns' : count <= 5 ? 'hero' : 'grid';
+  const cap = mockCaption(input.prompt ?? '', input.photos.map((p) => [p.description, p.tags?.join(' ')].filter(Boolean).join(' ')));
+  return { order, style, caption: cap.caption, hashtags: cap.hashtags };
 }

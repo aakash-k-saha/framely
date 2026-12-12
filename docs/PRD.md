@@ -80,6 +80,23 @@ Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for cre
 - Export PNG or JPG at full resolution (1080 px wide) to the Photos library.
 - iOS share sheet.
 
+### 5.9 One-tap "Make it for me"
+- Pick 5 to 10 photos and tap once. The on-device AI chooses the layout, the photo order (strongest photo in the largest slot), a caption and hashtags, using the stored photo descriptions.
+- The result opens as a normal design: everything stays editable, and one Undo returns to the photos as placed before the AI arranged them.
+- The caption and hashtags are kept with the design and shown on Export, ready to copy into Instagram.
+- Works without the model too (built-in rules choose a layout and caption), so it is never a dead button.
+
+### 5.10 Seamless carousels
+- A carousel is one wide design that spans 2 to 10 slides, each 1080 × 1350 (4:5) or 1080 × 1080 (1:1).
+- Photos and text can cross slide edges; the editor shows the slide edges as guides, snaps to them, and has a slide strip to jump between slides.
+- Export cuts the design into one image per slide, perfectly aligned, saved in order (or shared together), so the swipe-through looks continuous on Instagram.
+- Carousel templates include layouts that cross the seams.
+
+### 5.11 Photo dump generator
+- "Make a photo dump from my weekend" (in chat, or from the home screen) builds a trendy collage: loose, slightly tilted prints on a paper background with a small date title.
+- Photo sources: this weekend, the last 7 days, this month (read from the photo library by date, with permission), or photos the person picks.
+- Up to 10 photos, spread across the period; the person can swap or add any photo afterwards. One Undo removes the dump.
+
 ## 6. Chat-to-canvas design
 1. The app sends the model a compact JSON snapshot of the canvas (frame ids, position, size, rotation, order, text, and each photo's stored description and tags) and the user's message. Images are attached only for caption and describe requests.
 2. The LLM replies with a list of commands from a fixed set, e.g. `move`, `resize`, `rotate`, `delete`, `swap`, `reorder`, `apply_template`, `add_text`, `set_caption`.
@@ -144,5 +161,19 @@ The app is split so that changing the model never touches the editing logic.
 4. On-device model integration, command executor and background photo analysis.
 5. Chat UI, photo-aware captions and content references, polish and testing on iPhone 14 Plus.
 
-## 11. Future (post v1)
+## 11. Next sprint
+**Growth loops**
+- Opt-in "Made with Framely" mark (off by default); keeping it on unlocks a bonus template.
+- Shareable templates: export a layout as a QR code or a small file that friends open in Framely (no server).
+- Remix a design: open a friend's shared design and reuse its layout with your own photos.
+
+**Reasons to come back**
+- Trend packs: seasonal and trending templates in each update (Diwali, New Year, recap formats, "year in photos").
+- Monthly recap: an automatic "your month in photos" story, ready to post.
+- Before and after reveal: a story format that animates from the plain photo to the finished design.
+
+**Privacy as the pitch**
+- Lead App Store screenshots and copy with "Your photos never leave your phone": no account, no upload, the AI runs on the iPhone.
+
+## 12. Future (later)
 More templates and fonts, stickers, filters, Android, optional cloud backup.

@@ -1,10 +1,10 @@
-import { COMMAND_TYPES, FONT_IDS, LAYOUT_STYLES, MAX_LAYOUT_PHOTOS, type CanvasSnapshot } from '../core';
+import { COMMAND_TYPES, FONT_IDS, LAYOUT_STYLES, MAX_LAYOUT_PHOTOS, type CanvasSnapshot, type DesignPlanInput } from '../core';
 
 /** System prompt for turning a chat message into canvas commands. */
 export function commandPrompt(snapshot: CanvasSnapshot): string {
   return [
     'You edit an Instagram canvas. Reply only with JSON: {"reply": string, "commands": Command[]}.',
-    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo').join(', ')}, apply_layout. Photos are placed by touch, not by you.`,
+    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo' && c !== 'set_post').join(', ')}, apply_layout. Photos are placed by touch, not by you.`,
     'Coordinates are pixels; x and y are the frame centre; rotation is degrees clockwise.',
     'Users count frames from 1 ("frame 2" is n=2). Use frame ids from the canvas, never invent ids.',
     'Photos may have a description and tags: use them when the user names a photo by its content.',
@@ -85,4 +85,33 @@ export function captionTextPrompt(userPrompt: string, notes: string[]): string {
     `Photos: ${notes.length ? notes.map((n, i) => `${i + 1}. ${n}`).join(' ') : 'unknown'}. ` +
     `User notes: ${userPrompt || 'none'}. Reply as JSON: {"caption": string, "hashtags": string[]}.`
   );
+}
+
+/** "Make it for me": one request that plans the whole design. */
+export function planPrompt(input: DesignPlanInput): string {
+  return [
+    'You are a photo editor making one Instagram post from these photos. Reply only with JSON.',
+    'Choose: order (photo numbers; the first fills the largest or first slot, so put the strongest, most eye-catching photo first and keep similar photos apart),',
+    `style (${LAYOUT_STYLES.join(', ')}; hero suits 3-5 photos with one standout, grid suits 6 or more, collage feels casual),`,
+    'a short caption in a natural, warm voice (one or two sentences, at most one emoji), up to 8 relevant hashtags, and optionally a background colour that suits the photos (#rrggbb).',
+    input.prompt ? `The person wants: ${input.prompt}` : '',
+    `Canvas: ${input.canvas.width} x ${input.canvas.height}.`,
+    `Photos: ${JSON.stringify(input.photos)}`,
+  ].filter(Boolean).join('\n');
+}
+
+export function planSchema(count: number) {
+  const n = { type: 'integer', minimum: 1, maximum: count };
+  return {
+    type: 'object',
+    properties: {
+      order: { type: 'array', items: n, minItems: count, maxItems: count },
+      style: { type: 'string', enum: [...LAYOUT_STYLES] },
+      caption: { type: 'string' },
+      hashtags: { type: 'array', items: { type: 'string' }, maxItems: 8 },
+      background: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+    },
+    required: ['order', 'style', 'caption', 'hashtags'],
+    additionalProperties: false,
+  };
 }

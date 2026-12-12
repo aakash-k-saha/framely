@@ -266,8 +266,8 @@ describe('layouts from chat ("make it a 3-photo grid")', () => {
 
   it('rejects impossible counts without changing anything', async () => {
     const ed = scattered(2);
-    const errs = ed.run([{ type: 'apply_layout', count: 9 }]);
-    expect(errs[0]).toMatch(/1 to 6/);
+    const errs = ed.run([{ type: 'apply_layout', count: 12 }]);
+    expect(errs[0]).toMatch(/1 to 10/);
     expect(ed.project.frames.filter((f) => !f.text)).toHaveLength(2);
   });
 
@@ -278,5 +278,82 @@ describe('layouts from chat ("make it a 3-photo grid")', () => {
     expect(t.text?.content).toBe('Golden hour');
     expect(t.y).toBeGreaterThan(1000);
     expect(ed.getState().selectedId).toBe(id);
+  });
+});
+
+describe('layouts for 7 to 10 photos', () => {
+  it('builds tidy grids and hero layouts inside the canvas for every count and format', async () => {
+    const { generatedLayout } = await import('..');
+    for (const [w, h] of [[1080, 1350], [1080, 1080], [1080, 1920], [3240, 1350]]) {
+      for (let n = 7; n <= 10; n++) {
+        for (const style of ['grid', 'hero'] as const) {
+          const t = generatedLayout({ width: w, height: h }, n, style);
+          expect(t.slots).toHaveLength(n);
+          for (const s of t.slots) {
+            expect(s.x - s.w / 2).toBeGreaterThanOrEqual(-1);
+            expect(s.x + s.w / 2).toBeLessThanOrEqual(w + 1);
+            expect(s.y + s.h / 2).toBeLessThanOrEqual(h + 1);
+          }
+        }
+        const dump = generatedLayout({ width: w, height: h }, n, 'dump');
+        expect(dump.slots).toHaveLength(n);
+        expect(dump.slots.some((s) => s.r !== 0)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('Make it for me', () => {
+  const pic = (i: number, tags: string[], w = 800, h = 1000) => ({ uri: `m${i}.jpg`, width: w, height: h, description: `${tags.join(' ')} photo`, tags });
+  const loose = () => {
+    const ed = createEditor(newProject());
+    const sets = [['tulips', 'flowers'], ['portrait', 'woman'], ['lake', 'water'], ['tulips', 'park'], ['cactus'], ['bamboo', 'path']];
+    ed.run(sets.map((tags, i) => ({ type: 'add_frame', id: `f${i + 1}`, x: 200 + i * 120, y: 300 + i * 140, width: 360, height: 420, rotation: (i % 3) * 4 - 4, photo: pic(i + 1, tags, i === 2 ? 1200 : 800) })));
+    return ed;
+  };
+
+  it('arranges every photo, writes the post text, and one Undo restores the loose photos', async () => {
+    const { makeItForMe } = await import('..');
+    const ed = loose();
+    const before = ed.project;
+    const steps = ed.getState().history.past.length;
+    const r = await makeItForMe(ed, createMockAiService());
+    expect(r.ok).toBe(true);
+    const boxes = ed.project.frames.filter((f) => !f.text);
+    expect(boxes).toHaveLength(6);
+    expect(boxes.every((f) => f.rotation === 0)).toBe(true);
+    expect(ed.project.post?.caption.length).toBeGreaterThan(3);
+    expect(ed.project.post?.hashtags[0]).toMatch(/^#/);
+    expect(ed.getState().history.past.length).toBe(steps + 1);
+    // The portrait leads (largest or first slot) in the rule-based plan.
+    expect(r.plan?.order[0]).toBe(2);
+    ed.undo();
+    expect(ed.project).toBe(before);
+  });
+
+  it('describes unseen photos first, and repairs a broken plan', async () => {
+    const { makeItForMe, repairPlan } = await import('..');
+    const ed = createEditor(newProject());
+    ed.run([1, 2, 3].map((i) => ({ type: 'add_frame', id: `g${i}`, x: 300 * i, y: 500, width: 300, height: 300, photo: { uri: `u${i}.jpg`, width: 800, height: 800 } })));
+    const seen: string[] = [];
+    const ai = {
+      ...createMockAiService(),
+      describePhoto: async (uri: string) => { seen.push(uri); return { description: 'A dog', tags: ['dog'] }; },
+      planDesign: async () => ({ order: [3, 3, 9], style: 'sideways', caption: 'Hi', hashtags: ['dogs', 'bad tag!'] }) as never,
+    };
+    const r = await makeItForMe(ed, ai);
+    expect(seen).toEqual(['u1.jpg', 'u2.jpg', 'u3.jpg']);
+    expect(r.plan).toEqual({ order: [3, 1, 2], style: 'hero', caption: 'Hi', hashtags: ['#dogs', '#badtag'] });
+    expect(repairPlan(null, 2)).toMatchObject({ order: [1, 2], caption: '', hashtags: [] });
+  });
+
+  it('needs 2 to 10 photos, and works from chat', async () => {
+    const { makeItForMe } = await import('..');
+    const one = createEditor(newProject());
+    one.run([{ type: 'add_frame', photo: pic(1, ['x']) }]);
+    expect((await makeItForMe(one, createMockAiService())).ok).toBe(false);
+    const ed = loose();
+    const reply = await ed.chat(createMockAiService(), 'make it for me');
+    expect(reply).toMatch(/^Arranged 6 photos as a grid/);
   });
 });

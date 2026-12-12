@@ -91,13 +91,13 @@ export function DesignActionsSheet({ design, onClose, onRename, onDuplicate, onD
 }
 
 /** "Deleted 'X'" with Undo, floating above the nav. */
-export function UndoToast({ text, onUndo, bottom }: { text: string | null; onUndo: () => void; bottom: number }) {
+export function UndoToast({ text, onUndo, bottom, undoLabel = 'Undo delete' }: { text: string | null; onUndo: () => void; bottom: number; undoLabel?: string }) {
   const t = useTheme();
   if (!text) return null;
   return (
     <Animated.View entering={FadeInDown.springify().damping(18)} exiting={FadeOutDown.duration(180)} style={[styles.toast, { bottom, backgroundColor: t.mode === 'light' ? '#18181B' : '#2A2A30' }, lift(t, 2)]}>
       <Text style={styles.toastText} numberOfLines={1}>{text}</Text>
-      <PressableScale onPress={onUndo} pressedScale={0.94} accessibilityRole="button" accessibilityLabel="Undo delete" style={[styles.undo, { backgroundColor: t.accent }]}>
+      <PressableScale onPress={onUndo} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={undoLabel} style={[styles.undo, { backgroundColor: t.accent }]}>
         <Undo2 size={15} color={t.onAccent} strokeWidth={2.4} />
         <Text style={[styles.undoText, { color: t.onAccent }]}>Undo</Text>
       </PressableScale>

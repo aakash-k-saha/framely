@@ -1,9 +1,9 @@
 import { initLlama, type LlamaContext } from 'llama.rn';
-import type { AiService, AiStatus, Caption, PhotoDescription } from '../../core';
+import type { AiService, AiStatus, Caption, DesignPlan, PhotoDescription } from '../../core';
 import type { ModelConfig } from '../config';
 import type { ModelFiles } from '../modelFiles';
-import { toCaption, toCommandResult, toPhotoDescription } from '../parse';
-import { captionPrompt, captionTextPrompt, commandPrompt, commandSchema, DESCRIBE_PROMPT } from '../prompts';
+import { toCaption, toCommandResult, toPhotoDescription, toPlan } from '../parse';
+import { captionPrompt, captionTextPrompt, commandPrompt, commandSchema, DESCRIBE_PROMPT, planPrompt, planSchema } from '../prompts';
 
 export interface LlamaDeps {
   /** Finds the model files on the device; null when none are installed. */
@@ -171,6 +171,20 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
           : null;
         const text = seen ?? (await complete(c, { ...params, messages: [{ role: 'user', content: captionTextPrompt(input.prompt, input.notes ?? []) }] }));
         return toCaption(text);
+      }),
+
+    planDesign: (input) =>
+      serial(async () => {
+        const c = await context();
+        if (!c) return deps.fallback.planDesign(input);
+        // Text only: the photos were described one by one beforehand, which keeps memory low.
+        const text = await complete(c, {
+          messages: [{ role: 'user', content: planPrompt(input) }],
+          response_format: { type: 'json_schema', json_schema: { strict: true, schema: planSchema(input.photos.length) } },
+          temperature: 0.5,
+          n_predict: 300,
+        });
+        return toPlan(text) as DesignPlan;
       }),
 
     dispose: () =>

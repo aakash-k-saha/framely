@@ -30,6 +30,25 @@ export interface AiStatus {
   detail: string;
 }
 
+/** What "Make it for me" tells the AI about the photos (numbered from 1). */
+export interface DesignPlanInput {
+  photos: { n: number; description?: string; tags?: string[]; shape: 'portrait' | 'landscape' | 'square' }[];
+  canvas: { width: number; height: number };
+  /** Optional wish, e.g. "moody" or "for my mum's birthday". */
+  prompt?: string;
+}
+
+/** The AI's choices for a whole design. Untrusted: core checks and repairs it. */
+export interface DesignPlan {
+  /** Photo numbers in the order they fill the layout; the first gets the largest slot. */
+  order: number[];
+  style: 'grid' | 'hero' | 'columns' | 'rows' | 'collage';
+  caption: string;
+  hashtags: string[];
+  /** Optional canvas colour, #rrggbb. */
+  background?: string;
+}
+
 export interface AiService {
   /** Human-readable name of the provider and model, for the UI. */
   readonly name: string;
@@ -41,6 +60,8 @@ export interface AiService {
   describePhoto(uri: string): Promise<PhotoDescription>;
   /** notes are the stored photo descriptions, used when the model cannot read images. */
   writeCaption(input: { photoUris: string[]; prompt: string; notes?: string[] }): Promise<Caption>;
+  /** "Make it for me": choose layout, order, caption and hashtags for a set of photos. */
+  planDesign(input: DesignPlanInput): Promise<DesignPlan>;
   /** Free model memory. */
   dispose(): Promise<void>;
 }

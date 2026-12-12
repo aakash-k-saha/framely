@@ -20,12 +20,13 @@ export type Command =
   | { type: 'reorder'; id: string; to: 'front' | 'back' | 'forward' | 'backward' }
   | { type: 'set_background'; color: string }
   | { type: 'set_size'; width: number; height: number }
+  | { type: 'set_post'; caption: string; hashtags: string[] }
   | { type: 'add_text'; id?: string; content: string; x?: number; y?: number; width?: number; rotation?: number; font?: TextContent['font']; size?: number; color?: string; align?: TextContent['align'] }
   | { type: 'set_text'; id: string; content?: string; font?: TextContent['font']; size?: number; color?: string; align?: TextContent['align'] };
 
 export const COMMAND_TYPES = [
   'add_frame', 'move', 'move_by', 'resize', 'scale', 'rotate', 'rotate_by', 'delete', 'duplicate',
-  'set_photo', 'swap', 'reorder', 'set_background', 'set_size', 'add_text', 'set_text',
+  'set_photo', 'swap', 'reorder', 'set_background', 'set_size', 'add_text', 'set_text', 'set_post',
 ] as const;
 
 export const MAX_TEXT_LENGTH = 500;
@@ -168,6 +169,11 @@ export function validateCommands(input: unknown, project: Project): ValidationRe
         break;
       case 'set_size':
         if (!isValidSize(c.width, c.height)) return fail('size must be 320 to 4096 px on each side');
+        break;
+      case 'set_post':
+        if (typeof c.caption !== 'string' || c.caption.length > 2200) return fail('caption must be text, at most 2,200 characters');
+        if (!Array.isArray(c.hashtags) || c.hashtags.length > 30 || c.hashtags.some((h) => typeof h !== 'string' || !/^#\S{1,60}$/.test(h)))
+          return fail('hashtags must be up to 30 words starting with #');
         break;
     }
     commands.push(c as unknown as Command);

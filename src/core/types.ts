@@ -56,6 +56,15 @@ export interface Project {
   background: string;
   /** True for the sample designs shipped with the app. */
   sample?: boolean;
+  /** The Instagram post text for this design (from the assistant), shown on Export to copy. */
+  post?: PostText;
+  /** For a carousel: how many slides the canvas spans, side by side (2 to 10). */
+  slides?: number;
   /** Drawing order: the last frame is on top. */
   frames: Frame[];
+}
+
+export interface PostText {
+  caption: string;
+  hashtags: string[];
 }

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { AiService, Caption, PhotoDescription } from './ai';
 import { captionTextCommand } from './caption';
 import { expandMacros } from './layout';
+import { isMagicRequest, makeItForMe } from './magic';
 import { validateCommands, type Command } from './commands';
 import { applyCommands } from './executor';
 import { createHistory, push, redo as redoH, undo as undoH, type History } from './history';
@@ -90,6 +91,7 @@ export function createEditor(initial: Project = newProject()) {
      * anything else becomes commands, applied as one undo step.
      */
     async chatTurn(ai: AiService, message: string): Promise<ChatReply> {
+      if (isMagicRequest(message)) return { text: (await makeItForMe(editor, ai, { prompt: message })).summary };
       if (isCaptionRequest(message)) {
         const photos = state.history.present.frames.flatMap((f) => (f.photo ? [f.photo] : []));
         if (!photos.length) return { text: 'Add some photos first, then I can write a caption for them.' };

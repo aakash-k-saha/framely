@@ -1,4 +1,4 @@
-import { TEMPLATE_FORMATS, TEMPLATES, type Template } from './templates';
+import { cols, rows, slot, TEMPLATE_FORMATS, TEMPLATES, type R, type Slot, type Template } from './templates';
 import type { Frame, Project } from './types';
 
 /**
@@ -16,13 +16,15 @@ import type { Frame, Project } from './types';
  */
 export const LAYOUT_STYLES = ['grid', 'hero', 'columns', 'rows', 'collage'] as const;
 export type LayoutStyle = (typeof LAYOUT_STYLES)[number];
-export const MAX_LAYOUT_PHOTOS = 6;
+export const MAX_LAYOUT_PHOTOS = 10;
 
 export interface LayoutRequest {
   type: 'apply_layout';
   /** How many photos the layout holds. Defaults to the photos on the canvas. */
   count?: number;
   style?: LayoutStyle;
+  /** Frame ids in the order they should fill the slots (first = largest or first slot). Others follow in reading order. */
+  order?: string[];
 }
 
 const PREFERENCE: Record<LayoutStyle, string[]> = {
@@ -39,7 +41,55 @@ function formatFor(p: Pick<Project, 'width' | 'height'>) {
   return TEMPLATE_FORMATS.reduce((a, b) => (Math.abs(b.height / b.width - r) < Math.abs(a.height / a.width - r) ? b : a));
 }
 
+/** Photos per row for the bigger layouts (7 to 10), which have no hand-made template. */
+const ROWS: Record<number, number[]> = { 7: [2, 3, 2], 8: [3, 2, 3], 9: [3, 3, 3], 10: [3, 4, 3] };
+const ROWS_TALL: Record<number, number[]> = { 7: [2, 1, 2, 2], 8: [2, 2, 2, 2], 9: [3, 3, 3], 10: [2, 3, 3, 2] };
+
+/** Deterministic wobble in [-1, 1] for slot i, so a layout looks hand-placed but is stable. */
+const wobble = (i: number) => Math.sin(i * 12.9898 + 4.1414) * 0.5 + Math.sin(i * 3.7) * 0.5;
+
+/** A generated layout of rows of photos, for any count. Used for 7 to 10 photos and for photo dumps. */
+export function generatedLayout(p: Pick<Project, 'width' | 'height'>, count: number, style: LayoutStyle | 'dump' = 'grid'): Template {
+  const W = p.width;
+  const H = p.height;
+  const tall = H / W > 1.5;
+  const g = 16;
+  let slots: Slot[];
+  if (style === 'dump' || style === 'collage') {
+    // Loose prints: a grid with wide margins, each print smaller than its cell, nudged and tilted.
+    const perRow = count <= 4 ? [2, 2].slice(0, Math.ceil(count / 2)) : (tall ? ROWS_TALL : ROWS)[count] ?? splitRows(count, tall ? 2 : 3);
+    const fixed = fitCounts(perRow, count);
+    const m = Math.round(Math.min(W, H) * 0.07);
+    const top = style === 'dump' ? Math.round(H * 0.16) : m;
+    const cells = rows([m, top, W - 2 * m, H - top - m], fixed.map(() => 1), g).flatMap((r, ri) => cols(r, Array(fixed[ri]).fill(1), g));
+    slots = cells.map(([l, t, w, h], i) => {
+      const k = 0.86 + 0.06 * wobble(i + 3);
+      const cw = w * k;
+      const ch = h * k;
+      return slot([l + (w - cw) / 2 + wobble(i) * w * 0.05, t + (h - ch) / 2 + wobble(i + 7) * h * 0.05, cw, ch], Math.round(wobble(i + 11) * 6));
+    });
+  } else if (style === 'hero') {
+    const rest = count - 1;
+    const restRows = splitRows(rest, tall ? 2 : 3);
+    const [heroBox, restBox] = rows([0, 0, W, H], [1.4, restRows.length], g);
+    const cells = rows(restBox, restRows.map(() => 1), g).flatMap((r, ri) => cols(r, Array(restRows[ri]).fill(1), g));
+    slots = [slot(heroBox), ...cells.map((c) => slot(c))];
+  } else {
+    const perRow = fitCounts((tall ? ROWS_TALL : ROWS)[count] ?? splitRows(count, tall ? 2 : 3), count);
+    slots = rows([0, 0, W, H], perRow.map(() => 1), g).flatMap((r, ri) => cols(r, Array(perRow[ri]).fill(1), g)).map((c) => slot(c));
+  }
+  return { id: `gen-${style}-${count}`, name: style === 'dump' ? 'Photo dump' : style === 'hero' ? `Hero + ${count - 1}` : style === 'collage' ? `Collage of ${count}` : `Grid of ${count}`, format: 'portrait', width: W, height: H, background: style === 'dump' ? '#EFEBE4' : '#FFFFFF', slots, texts: [] };
+}
+
+/** Rows of at most `max` photos, as even as possible. */
+function splitRows(count: number, max: number): number[] {
+  const n = Math.max(1, Math.ceil(count / max));
+  return Array.from({ length: n }, (_, i) => Math.floor(count / n) + (i < count % n ? 1 : 0));
+}
+const fitCounts = (perRow: number[], count: number) => (perRow.reduce((a, b) => a + b, 0) === count ? perRow : splitRows(count, 3));
+
 export function pickLayout(p: Pick<Project, 'width' | 'height'>, count: number, style: LayoutStyle = 'grid'): Template | null {
+  if (count > 6 || (style === 'collage' && count > 3)) return generatedLayout(p, count, style);
   const list = TEMPLATES[formatFor(p).id].filter((t) => t.slots.length === count && !t.texts.length);
   const want = (id: string) => list.find((t) => t.id.endsWith(`-${id}`));
   for (const id of PREFERENCE[style]) {
@@ -66,6 +116,7 @@ export function expandLayout(p: Project, req: LayoutRequest): { commands: unknow
   const count = req.count ?? Math.max(1, Math.min(photos || boxes.length, MAX_LAYOUT_PHOTOS));
   if (!Number.isInteger(count) || count < 1 || count > MAX_LAYOUT_PHOTOS) return { error: `layouts hold 1 to ${MAX_LAYOUT_PHOTOS} photos` };
   if (req.style !== undefined && !LAYOUT_STYLES.includes(req.style)) return { error: `style must be one of ${LAYOUT_STYLES.join(', ')}` };
+  if (req.order !== undefined && (!Array.isArray(req.order) || req.order.some((id) => typeof id !== 'string'))) return { error: 'order must be a list of frame ids' };
   const tpl = pickLayout(p, count, req.style);
   if (!tpl) return { error: `no layout for ${count} photos` };
 
@@ -73,7 +124,9 @@ export function expandLayout(p: Project, req: LayoutRequest): { commands: unknow
   const sy = p.height / tpl.height;
   const slots = tpl.slots.map((s) => ({ x: Math.round(s.x * sx), y: Math.round(s.y * sy), w: Math.round(s.w * sx), h: Math.round(s.h * sy), r: s.r ?? 0 }));
   // Photos first, in reading order; empty frames after them, so empties are the first to go.
-  const ordered = [...readingOrder(boxes.filter((f) => f.photo), p.height), ...readingOrder(boxes.filter((f) => !f.photo), p.height)];
+  const byReading = [...readingOrder(boxes.filter((f) => f.photo), p.height), ...readingOrder(boxes.filter((f) => !f.photo), p.height)];
+  const wanted = (req.order ?? []).map((id) => boxes.find((f) => f.id === id)).filter((f): f is Frame => !!f);
+  const ordered = [...new Set([...wanted, ...byReading])];
   const numberOf = new Map(p.frames.map((f, i) => [f.id, i + 1]));
 
   const commands: unknown[] = [];

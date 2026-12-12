@@ -12,3 +12,4 @@ export * from './analyzer';
 export * from './snap';
 export * from './caption';
 export * from './layout';
+export * from './magic';

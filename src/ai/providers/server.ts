@@ -1,7 +1,7 @@
-import type { AiService, AiStatus } from '../../core';
+import type { AiService, AiStatus, DesignPlan } from '../../core';
 import type { ModelConfig } from '../config';
-import { toCaption, toCommandResult, toPhotoDescription } from '../parse';
-import { captionPrompt, captionTextPrompt, commandPrompt, commandSchema, DESCRIBE_PROMPT } from '../prompts';
+import { toCaption, toCommandResult, toPhotoDescription, toPlan } from '../parse';
+import { captionPrompt, captionTextPrompt, commandPrompt, commandSchema, DESCRIBE_PROMPT, planPrompt, planSchema } from '../prompts';
 
 /**
  * Talks to llama.cpp's llama-server (OpenAI-style /v1/chat/completions) with exactly the
@@ -40,6 +40,12 @@ export function createServerAiService(cfg: ModelConfig, opts: { url: string; rea
       const imgs = await Promise.all(photoUris.slice(0, cfg.maxCaptionImages).map(image));
       const content = imgs.length ? [{ type: 'text', text: captionPrompt(prompt) }, ...imgs] : captionTextPrompt(prompt, notes);
       return toCaption(await chat([{ role: 'user', content }], { response_format: { type: 'json_object' }, temperature: 0.7, max_tokens: 200 }));
+    },
+    async planDesign(input) {
+      const text = await chat([{ role: 'user', content: planPrompt(input) }], {
+        response_format: { type: 'json_schema', json_schema: { strict: true, schema: planSchema(input.photos.length) } }, temperature: 0.5, max_tokens: 300,
+      });
+      return toPlan(text) as DesignPlan;
     },
     async dispose() {},
   };

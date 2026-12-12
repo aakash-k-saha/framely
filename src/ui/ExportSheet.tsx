@@ -1,4 +1,5 @@
-import { Check, Download, Share } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Check, Copy, Download, Share } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
@@ -71,6 +72,8 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
         })}
       </View>
 
+      {project.post?.caption ? <PostCard caption={project.post.caption} hashtags={project.post.hashtags} /> : null}
+
       {stage.k === 'error' && <Text style={[styles.err, { color: t.danger }]}>{stage.msg}</Text>}
       {stage.k === 'done' ? (
         <Pill label={`${stage.msg} · Done`} icon={Check} variant="accent" style={{ marginTop: 18 }} onPress={onClose} />
@@ -92,7 +95,38 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
   );
 }
 
+/** The caption and hashtags "Make it for me" wrote, with one tap to copy them for Instagram. */
+function PostCard({ caption, hashtags }: { caption: string; hashtags: string[] }) {
+  const t = useTheme();
+  const [copied, setCopied] = useState(false);
+  const tags = hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ');
+  const text = tags ? `${caption}\n\n${tags}` : caption;
+  const copy = async () => {
+    try { await Clipboard.setStringAsync(text); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* clipboard unavailable */ }
+  };
+  return (
+    <View style={[styles.post, { backgroundColor: t.well }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.postLabel, { color: t.muted }]}>CAPTION</Text>
+        <Text style={[styles.postText, { color: t.ink }]} numberOfLines={3}>{caption}</Text>
+        {tags ? <Text style={[styles.postTags, { color: t.accent }]} numberOfLines={2}>{tags}</Text> : null}
+      </View>
+      <PressableScale onPress={copy} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={copied ? 'Caption copied' : 'Copy caption'}
+        style={[styles.copy, { backgroundColor: copied ? t.accent : t.card }]}>
+        {copied ? <Check size={17} color={t.onAccent} strokeWidth={2.6} /> : <Copy size={17} color={t.ink} strokeWidth={2.2} />}
+        <Text style={[styles.copyText, { color: copied ? t.onAccent : t.ink }]}>{copied ? 'Copied' : 'Copy'}</Text>
+      </PressableScale>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  post: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 20, padding: 14, marginTop: 14 },
+  postLabel: { ...font.bold, fontSize: 11, letterSpacing: 1.1 },
+  postText: { ...font.semibold, fontSize: 14, lineHeight: 19, marginTop: 3 },
+  postTags: { ...font.semibold, fontSize: 13, marginTop: 4 },
+  copy: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, borderRadius: 19, paddingHorizontal: 13 },
+  copyText: { ...font.bold, fontSize: 13 },
   sub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 16 },
   preview: { height: 250, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   thumb: { borderRadius: 6, overflow: 'hidden' },

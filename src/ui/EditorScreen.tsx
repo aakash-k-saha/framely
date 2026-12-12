@@ -1,9 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, WandSparkles } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { ratioLabel, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
+import { MAGIC_MIN, makeItForMe, ratioLabel, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
 import { CanvasView } from './CanvasView';
 import { ChatSheet } from './ChatSheet';
 import { IconButton } from './components/IconButton';
@@ -12,7 +12,9 @@ import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { ColourCard, Dock, ToolGrid, type DockAction } from './EditorParts';
 import { nextSamplePhoto } from './samples';
+import { UndoToast } from './DesignActions';
 import { ExportSheet } from './ExportSheet';
+import { MagicProgress } from './MagicProgress';
 import { FillSheet } from './FillSheet';
 import { keepPhoto } from './persist/storage';
 import { RotateDial } from './RotateDial';
@@ -20,7 +22,11 @@ import { TextSheet } from './TextSheet';
 import { SizePicker } from './SizePicker';
 import { font, lift, radius, type, useTheme, useVariant } from './theme';
 
-export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; ai: AiService; onBack: () => void; insets: { top: number; bottom: number } }) {
+export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagicDone }: {
+  editor: Editor; ai: AiService; onBack: () => void; insets: { top: number; bottom: number };
+  /** Run "Make it for me" as soon as the editor opens (the Home one-tap flow). */
+  autoMagic?: boolean; onAutoMagicDone?: () => void;
+}) {
   const t = useTheme();
   const project = useEditor(editor, (s) => s.history.present);
   const sel = useEditor(editor, (s) => s.selectedId);
@@ -37,6 +43,29 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
   useEffect(() => { if (!sel) setDial(false); }, [sel]);
   // Reads each new photo once in the background, so chat can find it by what it shows.
   useEffect(() => startPhotoAnalysis(editor, ai), [editor, ai]);
+  // "Make it for me": a progress card over the canvas while it works, then a toast with Undo.
+  const [magicStep, setMagicStep] = useState<string | null>(null);
+  const [magicToast, setMagicToast] = useState<string | null>(null);
+  const photoCount = project.frames.filter((f) => f.photo && !f.text).length;
+  const runMagic = async () => {
+    if (magicStep) return;
+    setColour(false); setDial(false); editor.select(null);
+    setMagicStep('Getting started');
+    const res = await makeItForMe(editor, ai, { onProgress: setMagicStep });
+    setMagicStep(null);
+    setMagicToast(res.ok ? `Arranged ${photoCount} photos${res.plan?.caption ? ' · caption on Export' : ''}` : res.summary);
+  };
+  useEffect(() => {
+    if (!autoMagic) return;
+    onAutoMagicDone?.();
+    void runMagic();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoMagic]);
+  useEffect(() => {
+    if (!magicToast) return;
+    const id = setTimeout(() => setMagicToast(null), 6000);
+    return () => clearTimeout(id);
+  }, [magicToast]);
   const [sizeOpen, setSizeOpen] = useState(false);
   const [size, setSize] = useState({ width: project.width, height: project.height });
 
@@ -119,6 +148,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
       <View style={styles.stage}>
         <CanvasView editor={editor} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }} />
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
+        {magicStep && <MagicProgress step={magicStep} />}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
 
@@ -144,7 +174,7 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
             { label: 'Undo', Icon: Undo2, on: editor.undo, disabled: !canUndo },
             { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
             samplesTool,
-            { label: 'Forward', Icon: BringToFront, on: () => {}, disabled: true },
+            { label: 'Make it', Icon: Wand, on: runMagic, disabled: photoCount < MAGIC_MIN || !!magicStep, active: !!magicStep },
             { label: 'Delete', Icon: Trash2, on: () => {}, disabled: true },
           ],
         ]} />
@@ -158,6 +188,8 @@ export function EditorScreen({ editor, ai, onBack, insets }: { editor: Editor; a
       <FillSheet open={!!fillId} onClose={() => setFillId(null)} bottomInset={insets.bottom}
         onPick={(p) => { if (fillId) editor.run([{ type: 'set_photo', id: fillId, photo: p }]); setFillId(null); }}
         onLibrary={async () => { const id = fillId; const p = await pickPhoto(); if (p && id) editor.run([{ type: 'set_photo', id, photo: p }]); setFillId(null); }} />
+      <UndoToast text={magicToast} bottom={Math.max(insets.bottom, 12) + 150} undoLabel="Undo Make it for me"
+        onUndo={() => { editor.undo(); setMagicToast(null); }} />
       <ExportSheet project={project} open={exportOpen} onClose={() => setExportOpen(false)} bottomInset={insets.bottom} />
       <ChatSheet editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
       <Sheet open={sizeOpen} onClose={() => setSizeOpen(false)} bottomInset={insets.bottom}>

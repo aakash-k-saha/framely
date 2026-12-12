@@ -44,10 +44,10 @@ export interface Template {
   texts: TemplateText[];
 }
 
-type R = [number, number, number, number]; // left, top, width, height
+export type R = [number, number, number, number]; // left, top, width, height
 
 /** Splits a box into columns (weights) with a gap. */
-const cols = ([l, t, w, h]: R, weights: number[], gap: number): R[] => {
+export const cols = ([l, t, w, h]: R, weights: number[], gap: number): R[] => {
   const sum = weights.reduce((a, b) => a + b, 0);
   const free = w - gap * (weights.length - 1);
   let x = l;
@@ -58,9 +58,9 @@ const cols = ([l, t, w, h]: R, weights: number[], gap: number): R[] => {
     return r;
   });
 };
-const rows = ([l, t, w, h]: R, weights: number[], gap: number): R[] =>
+export const rows = ([l, t, w, h]: R, weights: number[], gap: number): R[] =>
   cols([t, l, h, w], weights, gap).map(([y, x, hh, ww]) => [x, y, ww, hh]);
-const slot = ([l, t, w, h]: R, r = 0): Slot => ({ x: Math.round(l + w / 2), y: Math.round(t + h / 2), w: Math.round(w), h: Math.round(h), r });
+export const slot = ([l, t, w, h]: R, r = 0): Slot => ({ x: Math.round(l + w / 2), y: Math.round(t + h / 2), w: Math.round(w), h: Math.round(h), r });
 
 function build(format: TemplateFormat): Template[] {
   const { width: W, height: H } = TEMPLATE_FORMATS.find((f) => f.id === format)!;

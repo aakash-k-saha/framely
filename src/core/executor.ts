@@ -123,6 +123,8 @@ export function applyCommand(p: Project, c: Command): Project {
     }
     case 'set_background':
       return { ...p, background: c.color };
+    case 'set_post':
+      return { ...p, post: { caption: c.caption, hashtags: [...c.hashtags] } };
     case 'set_size': {
       // Keep frames in the same relative place when the canvas changes shape.
       const sx = c.width / p.width;

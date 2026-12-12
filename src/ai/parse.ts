@@ -1,4 +1,4 @@
-import type { AiCommandResult, Caption, PhotoDescription } from '../core';
+import type { AiCommandResult, Caption, DesignPlan, PhotoDescription } from '../core';
 
 /**
  * Small models do not always return clean JSON, even with a grammar: some wrap it in
@@ -64,4 +64,9 @@ export function toCaption(text: string): Caption {
   const o = obj(extractJson(text));
   const hashtags = strList(o.hashtags, 8).map((h) => `#${h.replace(/^#+/, '').replace(/\s+/g, '')}`).filter((h) => h.length > 1);
   return { caption: str(o.caption, 400), hashtags };
+}
+
+/** A plan as the model wrote it; core's repairPlan fixes order and values afterwards. */
+export function toPlan(text: string): Partial<DesignPlan> {
+  return obj(extractJson(text)) as Partial<DesignPlan>;
 }

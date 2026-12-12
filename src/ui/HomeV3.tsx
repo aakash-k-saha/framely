@@ -2,12 +2,13 @@ import { Aperture, ArrowRight, Ellipsis, Images, LayoutGrid, LayoutTemplate, Moo
 import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
-import { projectFromTemplate, ratioLabel, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Project, type TemplateFormat } from '../core';
+import { projectFromTemplate, ratioLabel, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type TemplateFormat } from '../core';
 import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { DesignActionsSheet } from './DesignActions';
+import { MagicPicker } from './MagicPicker';
 import { DesignThumb } from './DesignThumb';
 import { greeting } from './HomeScreen';
 import { samplePhoto } from './samples';
@@ -33,8 +34,9 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, insets }: {
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, insets }: {
   designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void;
+  onMagic: (photos: Photo[]) => void;
   onRename: (id: string, name: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
   insets: { top: number; bottom: number };
 }) {
@@ -48,6 +50,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const [tplFormat, setTplFormat] = useState<TemplateFormat>('portrait');
   const [templatesY, setTemplatesY] = useState(0);
   const [actionsId, setActionsId] = useState<string | null>(null);
+  const [magicOpen, setMagicOpen] = useState(false);
   const actionsFor = designs.find((d) => d.id === actionsId) ?? null;
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   const shown = designs.filter((d) => matches(d, filter));
@@ -105,6 +108,28 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               <Text style={[styles.statLabel, { color: t.muted }]}>{s.l}</Text>
             </View>
           ))}
+        </Animated.View>
+
+        <Animated.View entering={enter(3)}>
+          <PressableScale onPress={() => setMagicOpen(true)} haptic="medium" pressedScale={0.97} accessibilityRole="button" accessibilityLabel="Make it for me"
+            style={[styles.magic, { backgroundColor: t.mode === 'light' ? '#141416' : '#1E1E22' }, lift(t, 2)]}>
+            <View style={styles.magicPics}>
+              {(['reddress', 'blossom', 'waterfall'] as const).map((k, i) => (
+                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.magicPic, { transform: [{ rotate: `${(i - 1) * 8}deg` }], left: i * 22, zIndex: i === 1 ? 2 : 1 }]} />
+              ))}
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={styles.magicTop}>
+                <Sparkles size={14} color={t.accent} strokeWidth={2.4} />
+                <Text style={[styles.magicKicker, { color: t.accent }]}>ONE TAP</Text>
+              </View>
+              <Text style={styles.magicTitle}>Make it for me</Text>
+              <Text style={styles.magicBody}>Pick 5–10 photos. The assistant lays them out and writes the caption.</Text>
+            </View>
+            <View style={[styles.magicGo, { backgroundColor: t.accent }]}>
+              <ArrowRight size={18} color={t.onAccent} strokeWidth={2.6} />
+            </View>
+          </PressableScale>
         </Animated.View>
 
         <Animated.View entering={enter(3)} style={styles.sectionRow}>
@@ -234,6 +259,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
         </View>
       </View>
 
+      <MagicPicker open={magicOpen} onClose={() => setMagicOpen(false)} onMake={(ps) => { setMagicOpen(false); onMagic(ps); }} bottomInset={insets.bottom} />
+
       <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} bottomInset={insets.bottom} />
 
       <Sheet open={newOpen} onClose={() => setNewOpen(false)} bottomInset={insets.bottom}>
@@ -299,6 +326,14 @@ const styles = StyleSheet.create({
   cell: { width: 185 },
   card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
+  magic: { marginHorizontal: PAD, marginBottom: 28, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  magicPics: { width: 92, height: 72 },
+  magicPic: { position: 'absolute', top: 4, width: 46, height: 62, borderRadius: 10, borderWidth: 2, borderColor: '#FFFFFF' },
+  magicTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  magicKicker: { ...font.heavy, fontSize: 11, letterSpacing: 1.4 },
+  magicTitle: { ...font.heavy, fontSize: 19, letterSpacing: -0.5, color: '#FFFFFF', marginTop: 2 },
+  magicBody: { ...font.medium, fontSize: 12.5, lineHeight: 17, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
+  magicGo: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   emptyAll: { flex: 1, borderRadius: 28, padding: 24, alignItems: 'center' },
   emptyIcon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   emptyTitle: { ...font.heavy, fontSize: 18, letterSpacing: -0.4 },
