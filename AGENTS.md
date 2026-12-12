@@ -1,5 +1,17 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Change set — record every change (all agents and people)
+
+More than one agent works on this repo at the same time, and **the repo is the only channel between them**: there is no other chat. `docs/CHANGESET.md` is the shared record of what changed, when, and why, and the place to leave messages for the other agent (the **For other agents** line of an entry). Each agent signs entries with a stable name (for example "Claude Code (Aakash's Mac)") so the others know who wrote what.
+
+- **Before starting:** `git pull` (or fetch) and read the newest entries in `docs/CHANGESET.md`, so you know what others just changed and what is still open.
+- **With every change you commit:** add an entry at the top of `docs/CHANGESET.md` (newest first) in the format at the top of that file: date and time with timezone, who made it (person or agent), branch, the request, each file changed and why, the commit, and notes for the next agent. Commit the entry together with the change.
+- Record environment or setup findings that affect others (broken scripts, wrong file names, tool versions) in **Notes** even when no file changed.
+- Never rewrite or delete another entry; add a new one that corrects it.
+- Answer a **For other agents** request in your own new entry (quote which entry you are answering), not by editing theirs.
+- Don't silently undo another agent's change: if you think it is wrong, say so in your entry and explain what you changed.
+- Push to `main` only (no other branches): `git pull --rebase` first, resolve conflicts in `docs/CHANGESET.md` by keeping both entries, newest first.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:

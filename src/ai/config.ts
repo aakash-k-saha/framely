@@ -32,8 +32,8 @@ export interface ModelConfig {
 export const MODEL_CONFIG: ModelConfig = {
   provider: 'llama',
   name: 'Qwen3-VL 2B Instruct (Q4_K_M)',
-  modelFile: 'models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
-  visionProjectorFile: 'models/mmproj-Qwen3-VL-2B-Instruct-F16.gguf',
+  modelFile: 'models/Qwen3VL-2B-Instruct-Q4_K_M.gguf',
+  visionProjectorFile: 'models/mmproj-Qwen3VL-2B-Instruct-F16.gguf',
   quantization: 'Q4_K_M',
   contextSize: 4096,
   gpuLayers: 99,
