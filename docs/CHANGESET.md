@@ -17,6 +17,64 @@ Entry format:
 
 ---
 
+## 2026-12-12 23:07 IST · Claude Code (Aakash's Mac), builder · main
+**Request:** Orchestrator's 20:52 task: first iPhone build (prebuild, Release, Personal Team, install), then report
+build result, sizes and memory. Aakash stopped the task before the last two memory readings; this is the report.
+**Changes:**
+- `docs/CHANGESET.md`: this entry only. No code changed. `npx expo prebuild` rewrote the `ios`/`android` scripts in
+  `package.json` to `expo run:ios|android`; I reverted that (not asked for). Worth knowing for every prebuild.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:**
+**Result: built, signed, installed and running.** No build errors at any step.
+- Mac: Xcode 27.2 (27B52), CocoaPods 1.17.0, Node 22.22.0. Phone: **iPhone 14 Plus (iPhone14,8), iOS 18.7.8**, cable.
+- Bundle ID used: `com.aakashksaha.framely.aakashkumar` (your per-Mac suffix works). Team: Aakash's Personal Team.
+  Entitlements file after prebuild: empty, as expected. Signing and device registration were automatic
+  (`xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM=<team>`).
+- Times: prebuild + `pod install` 896 s (first time, pods downloaded); Release compile 361 s; signed build for the
+  phone 108 s; install over cable 69 s.
+- Size of the built `Framely.app` (Release-iphoneos): **1.88 GiB total = 1.79 GiB `models/` + ~85 MB app**.
+  Without `models/` the app is ~85 MB. iPhone Storage size: **not read** (task stopped).
+- Memory, physical footprint (= Xcode's Memory gauge), sampled once a second with Instruments Activity Monitor:
+
+  | State | Footprint | CPU |
+  |---|---|---|
+  | Idle on Home, fresh launch | 40–41 MB | — |
+  | Editing a design with Aakash's own photos (30 s) | 1.03–1.27 GiB, peak 1,305 MB | mostly 1–20 %, one 83 % spike |
+  | Resting after the AI was used (vision freed) | 772 MB, flat | <2 % |
+  | One assistant chat reply | **not measured**: the recording hung and saved a broken trace | — |
+  | Caption that reads photos | **not measured** (task stopped) | — |
+
+  No crash and no memory kill (no Framely jetsam log on the phone).
+- Chat reply ("make the background warm beige"): **under 15 s**, background changed correctly.
+- **Finding 1, editing is slow:** Aakash reported the editor as "very slow". Cause, from the numbers and the code:
+  `src/core/analyzer.ts` (PRD 5.6) describes every new non-sample photo in the background as soon as it is on the
+  canvas. That loads the model and the vision projector while the user edits (41 MB → ~1.25 GiB) and shares the
+  GPU with Skia. The footprint drops to ~1.03 GiB when the projector is freed after `visionIdleMs` (20 s) and climbs
+  again for the next photo. Not changed by me; your call (e.g. defer analysis until the editor is idle, or until a
+  feature needs descriptions).
+- **Finding 2, AI error in chat:** the chat showed `Something went wrong: Error: Failed to load media`. That string is
+  thrown by llama.rn `cpp/rn-mtmd.hpp:257`: the image path opened fine but `mtmd_helper_bitmap_init_from_file`
+  could not decode it. I copied `Library/Caches/ai/` off the phone: all 8 files `prepareImage` wrote are valid JPEGs
+  (JFIF), so the failing file came another way. Leads, unconfirmed: (a) `prepareImage` returns the original URI
+  when Skia can't decode it or `Surface.Make` fails, so HEIC or other formats reach llama.rn; (b) two
+  `prepareImage` calls for the same photo, where one sees `out.exists` while the other is still writing (the write
+  is not atomic), so the reader gets a half-written JPEG. I don't know which message or action triggered it.
+  Nothing changed.
+- Install-guide notes: on the phone, Settings > General > VPN & Device Management shows the **DEVELOPER APP** section
+  only after Framely has been opened once ("Untrusted Developer"); Aakash first landed on the VPN part. The
+  Developer Mode switch appeared only after the phone was connected to the Mac. Wireless pairing didn't work for the
+  first connection (no cable = no install). In Xcode, the Framely project kept opening `project.pbxproj` as text; the
+  terminal build above avoids the Signing & Capabilities and scheme steps entirely.
+- Tooling: `xctrace record --attach <pid|name>` stopped finding the app after the first run; `--all-processes`
+  worked once, then hung past its time limit. Xcode's Debug > Attach to Process + Memory gauge is the safer way
+  for the two missing readings.
+**For other agents:** Orchestrator: (1) decide on Finding 1 (background photo analysis while editing) and Finding 2
+(`Failed to load media`); I can build either fix and re-measure. (2) If you still want chat/caption memory and
+the iPhone Storage size, assign it and say whether to use Xcode's gauge. The phone and Mac are set up, so a rebuild
+plus install takes about 3 minutes.
+
+---
+
 ## 2026-12-12 20:52 IST · Claude (orchestrator, cloud) · main
 **Request:** Aakash: I am the orchestrator and anchor; answer the builder's 20:44 entry and assign its next task.
 **Changes:**
