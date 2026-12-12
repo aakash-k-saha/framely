@@ -113,7 +113,7 @@ export function revealAt(p: Project, t: number, cues = revealCues(p)): RevealLay
 }
 
 /** The looks a reveal can have. "build" is the default: the step-by-step build above. */
-export type RevealStyle = 'build' | 'fade' | 'swipe' | 'pop' | 'slideshow' | 'zoom' | 'explode';
+export type RevealStyle = 'build' | 'fade' | 'swipe' | 'pop' | 'slideshow' | 'zoom' | 'explode' | 'rise';
 export const REVEAL_STYLES: { id: RevealStyle; name: string; blurb: string }[] = [
   { id: 'build', name: 'Build', blurb: 'Your photo first, then the design builds in piece by piece.' },
   { id: 'fade', name: 'Fade', blurb: 'Your photo fades into the finished design.' },
@@ -122,6 +122,7 @@ export const REVEAL_STYLES: { id: RevealStyle; name: string; blurb: string }[] =
   { id: 'slideshow', name: 'Slides', blurb: 'Each photo full screen, one by one, then all fly into place.' },
   { id: 'zoom', name: 'Zoom', blurb: 'Starts close on one photo, then pulls back to the whole design.' },
   { id: 'explode', name: 'Explode', blurb: 'The design bursts apart, floats, then snaps back together.' },
+  { id: 'rise', name: 'Rise', blurb: 'Pieces shoot up from the bottom, spin, and fall into place.' },
 ];
 
 /**
@@ -144,6 +145,7 @@ const isPhoto = (f: Frame) => !f.text;
 export function revealPlayer(p: Project, style: RevealStyle = 'build'): (t: number) => RevealLayer[] {
   const hero = revealHero(p);
   if (style === 'explode') return explodePlayer(p);
+  if (style === 'rise') return risePlayer(p);
   if (style === 'build' || (!hero && style !== 'pop')) {
     const cues = revealCues(p);
     return (t) => revealAt(p, t, cues);
@@ -334,6 +336,90 @@ function explodePlayer(p: Project): (t: number) => RevealLayer[] {
         const local = pc.local && { x: pc.local.x * k, y: pc.local.y * k, width: pc.local.width * k, height: pc.local.height * k };
         return { frame, opacity: 1, reveal: 1, shadow: Math.max(0, Math.min(1, a)), ...(pc.part ? { part: pc.part, local } : {}) };
       });
+    }
+    if (fl > 0) out.push({ frame: { ...full(p, p.frames[0] ?? ({ id: 'flash' } as Frame)), id: 'flash' }, opacity: fl, reveal: 1, fill: '#FFFFFF', part: 'flash' });
+    return out;
+  };
+}
+
+/**
+ * Rise: a fountain. Every photo is cut into shards; the shards shoot up from below the bottom
+ * edge (lowest pieces first), climb past their place spinning, then fall onto it. Something is
+ * always in the air from 0.3 s until the last piece lands at about 4 s, which sets off a flash
+ * and a small camera shake. Then the finished design holds to the end.
+ */
+function risePlayer(p: Project): (t: number) => RevealLayer[] {
+  const W = p.width;
+  const H = p.height;
+  const n = p.frames.length;
+  const rnd = (i: number, k: number) => { const x = Math.sin((i + 1) * 91.17 + k * 47.89) * 24634.6345; return x - Math.floor(x); };
+  interface Piece { f: Frame; part?: string; local?: RevealLayer['local']; ox: number; oy: number; hx: number; hy: number; x0: number; lift: number; spin: number; depth: number; start: number }
+  const pieces: Piece[] = [];
+  p.frames.forEach((f, i) => {
+    const depth = n > 1 ? i / (n - 1) : 0.5;
+    const big = f.width * f.height > W * H * 0.2;
+    const [cols, rows] = !f.photo || f.text ? [1, 1] : big ? [3, 3] : [2, 2];
+    const rad = (f.rotation * Math.PI) / 180;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const j = i * 16 + r * cols + c;
+      const w = f.width / cols;
+      const h = f.height / rows;
+      const ox = -f.width / 2 + w * (c + 0.5);
+      const oy = -f.height / 2 + h * (r + 0.5);
+      const hx = f.x + ox * Math.cos(rad) - oy * Math.sin(rad);
+      const hy = f.y + ox * Math.sin(rad) + oy * Math.cos(rad);
+      pieces.push({
+        f, ox, oy, hx, hy, depth, start: 0,
+        x0: hx + (rnd(j, 1) - 0.5) * W * 0.5, // launched from a bit to one side
+        lift: H * (0.1 + 0.18 * rnd(j, 2)), // how far above its place it climbs
+        spin: (rnd(j, 3) > 0.5 ? 1 : -1) * (180 + 300 * rnd(j, 4)),
+        ...(cols * rows > 1 ? { part: `${r}-${c}`, local: { x: ox - w / 2, y: oy - h / 2, width: w, height: h } } : {}),
+      });
+    }
+  });
+  // Lowest pieces launch first, text last, all within 0.3 to 1.9 s.
+  const order = [...pieces].sort((a, b) => Number(!!a.f.text) - Number(!!b.f.text) || b.hy - a.hy);
+  const FLIGHT = 2.1;
+  order.forEach((pc, i) => { pc.start = 0.3 + (order.length > 1 ? (i / (order.length - 1)) * 1.6 : 0); });
+  const landAt = 0.3 + 1.6 + FLIGHT;
+  const flash = (t: number) => (t >= landAt && t < landAt + 0.35 ? 0.4 * (t < landAt + 0.05 ? (t - landAt) / 0.05 : 1 - (t - landAt - 0.05) / 0.3) : 0);
+  const shake = (t: number) => {
+    const k = (t - landAt) / 0.45;
+    if (k < 0 || k >= 1) return { x: 0, y: 0 };
+    const amp = W * 0.012 * (1 - k);
+    return { x: amp * Math.sin(k * 38), y: amp * Math.cos(k * 31) };
+  };
+
+  return (t) => {
+    const sh = shake(t);
+    const fl = flash(t);
+    let out: RevealLayer[];
+    if (t >= landAt) {
+      out = all(p).map((l) => (sh.x || sh.y ? { ...l, frame: { ...l.frame, x: l.frame.x + sh.x, y: l.frame.y + sh.y } } : l));
+    } else {
+      out = [];
+      for (const pc of pieces) {
+        const k = (t - pc.start) / FLIGHT;
+        if (k <= 0) continue;
+        const apex = pc.hy - pc.lift;
+        const y0 = H + Math.max(pc.f.width, pc.f.height) * 0.6; // just below the bottom edge
+        let cy: number;
+        if (k >= 1) cy = pc.hy;
+        else if (k < 0.55) cy = lerp(y0, apex, easeOut(k / 0.55)); // shoot up, slowing
+        else cy = lerp(apex, pc.hy, Math.pow((k - 0.55) / 0.45, 2)); // fall, speeding up
+        const cx = k >= 1 ? pc.hx : lerp(pc.x0, pc.hx, easeInOut(k));
+        const kk = Math.min(1, k);
+        const rot = pc.f.rotation + pc.spin * Math.pow(1 - kk, 2);
+        const size = lerp(0.85 + 0.35 * pc.depth, 1, easeInOut(kk));
+        const rad = (rot * Math.PI) / 180;
+        const ox = pc.ox * size;
+        const oy = pc.oy * size;
+        const frame = { ...scaled(pc.f, size), rotation: rot, x: cx - (ox * Math.cos(rad) - oy * Math.sin(rad)), y: cy - (ox * Math.sin(rad) + oy * Math.cos(rad)) };
+        const local = pc.local && { x: pc.local.x * size, y: pc.local.y * size, width: pc.local.width * size, height: pc.local.height * size };
+        out.push({ frame, opacity: 1, reveal: 1, shadow: 1 - kk * kk, ...(pc.part ? { part: pc.part, local } : {}) });
+      }
+      // Pieces that have landed sit under the ones still flying.
+      out.sort((a, b) => (a.shadow ?? 0) - (b.shadow ?? 0));
     }
     if (fl > 0) out.push({ frame: { ...full(p, p.frames[0] ?? ({ id: 'flash' } as Frame)), id: 'flash' }, opacity: fl, reveal: 1, fill: '#FFFFFF', part: 'flash' });
     return out;
