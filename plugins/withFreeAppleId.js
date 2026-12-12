@@ -15,9 +15,24 @@
  *   FRAMELY_PAID_TEAM=1   keep everything (a paid team, building locally).
  *   FRAMELY_TRY_MEMORY=1  free build, but still ask for the two memory entitlements, to test
  *                         whether your Personal Team accepts them. If Xcode refuses, prebuild again without it.
+ *   FRAMELY_BUNDLE_ID=... use this bundle ID for the free build.
  * EAS cloud builds (EAS_BUILD=true) are never changed.
+ *
+ * Bundle ID: a bundle ID belongs to the first Personal Team that registers it, so every tester needs their own.
+ * A free build therefore appends the Mac's user name (com.aakashksaha.framely.<user>) unless FRAMELY_BUNDLE_ID is set.
  */
+const os = require('os');
 const { withEntitlementsPlist } = require('expo/config-plugins');
+
+function personalBundleId(base) {
+  if (process.env.FRAMELY_BUNDLE_ID) return process.env.FRAMELY_BUNDLE_ID;
+  let user = 'me';
+  try {
+    user = os.userInfo().username;
+  } catch {}
+  const suffix = user.toLowerCase().replace(/[^a-z0-9]/g, '') || 'me';
+  return `${base}.${suffix}`;
+}
 
 const PUSH = 'aps-environment';
 const DOMAINS = 'com.apple.developer.associated-domains';
@@ -46,6 +61,7 @@ module.exports = function withFreeAppleId(config) {
   if (!isFreeBuild()) return config;
   // Settings that other plugins read before writing the entitlements file.
   if (config.ios) {
+    if (config.ios.bundleIdentifier) config.ios.bundleIdentifier = personalBundleId(config.ios.bundleIdentifier);
     delete config.ios.associatedDomains;
     strip(config.ios.entitlements);
   }

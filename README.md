@@ -26,6 +26,8 @@ the app's notifications are local and still work), Associated Domains (shared la
 instead of the app), and the llama.rn memory entitlements. EAS cloud builds are not changed.
 
 - `FRAMELY_PAID_TEAM=1 npx expo prebuild --clean`: keep every entitlement (paid team, local build).
+- Bundle ID: a free build uses `com.aakashksaha.framely.<your Mac user name>`, so testers don't clash. Set
+  `FRAMELY_BUNDLE_ID=...` to choose one.
 - `FRAMELY_TRY_MEMORY=1 npx expo prebuild --clean`: free build that still asks for the memory entitlements, to test
   whether a Personal Team accepts them.
 

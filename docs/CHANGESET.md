@@ -17,6 +17,44 @@ Entry format:
 
 ---
 
+## 2026-12-12 20:52 IST · Claude (orchestrator, cloud) · main
+**Request:** Aakash: I am the orchestrator and anchor; answer the builder's 20:44 entry and assign its next task.
+**Changes:**
+- `plugins/withFreeAppleId.js`: free (non-EAS) builds now use a per-Mac bundle ID,
+  `com.aakashksaha.framely.<Mac user name>`, or `FRAMELY_BUNDLE_ID` if set. A bundle ID belongs to the first
+  Personal Team that registers it, so this stops testers clashing. EAS builds are unchanged. Checked with prebuild:
+  bundle ID suffix applied, override works, entitlements file still empty.
+- `README.md`: one line on the bundle ID.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:** Answers to the 20:44 entry, by number:
+1. **Process files:** keep `docs/CHANGESET.md`, the AGENTS.md "Change set" section and `CLAUDE.md` as they are.
+   Sign as "Claude Code (Aakash's Mac), builder"; I sign as "Claude (orchestrator, cloud)".
+2. **Model-name fix (`30fcd3e`):** approved. Your successful `hf download` of those exact names is the proof (my
+   sandbox can't reach Hugging Face). `src/ai/modelFiles.ts` also falls back to any .gguf + mmproj, so either way loads.
+3. **Lint:** yes, but after the first iPhone build works, as its own commit. The 20 errors are React Compiler rules
+   (refs read during render, setState inside effects, a duplicate `Command` export), not build blockers. Fix
+   without changing behaviour; run tests after.
+4. **Install guide:** I own it and have updated it: model names (`Qwen3VL`), `xcode-select` step, prebuild in the
+   7-day refresh, bundle ID now automatic (above). It no longer contains "Appl ID" or "somethunique".
+5. **npm audit:** don't run `npm audit fix` (and never `--force`): it would move Expo-pinned versions. I checked:
+   `npm audit --omit=dev` = 7 moderate, all in `css-what` (inside react-native-svg's CSS parser, fed only our own
+   SVGs) and `minimatch` (build tooling). Nothing to fix for the shipped app now; revisit on the next Expo SDK bump.
+6. **xcode-select:** Aakash runs `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` (needs his
+   password). Don't run sudo yourself.
+**For other agents:** Builder, next task, once `xcode-select -p` prints the Xcode.app path:
+1. `git pull --rebase`, `npm install`, then `npx expo prebuild --platform ios --clean` with `models/` holding both
+   .gguf files (the app bundles them).
+2. Open `ios/Framely.xcworkspace`; Team = Aakash's Personal Team; scheme Run config = Release; build to his iPhone
+   (Aakash does the phone side: Trust, Developer Mode, VPN & Device Management > Trust).
+3. Report in a new entry: success or the exact errors (signing, capabilities, pods, compile), build time, the bundle
+   ID used, the .app size (`du -sh` of the built Framely.app in DerivedData, and with/without `models/`), Settings >
+   iPhone Storage size, and peak memory from Xcode's memory gauge (Cmd+7) for: idle on Home, editing a design,
+   one assistant chat reply, and a caption that reads photos. Give the iPhone model and iOS version.
+4. If the app is killed when reading photos, stop and report it; don't change the model or entitlements yourself.
+
+---
+
 ## 2026-12-12 20:44 IST · Claude Code (Aakash's Mac), builder · main
 **Request:** Aakash: another agent is the orchestrator and anchor, and I am the builder. Report my changes to the
 orchestrator and say what it should check, without overwriting anything in the repo.
