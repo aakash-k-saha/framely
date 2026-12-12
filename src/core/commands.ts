@@ -1,3 +1,4 @@
+import { CAROUSEL_MAX, CAROUSEL_MIN, isCarousel, isValidSlides, SLIDE_WIDTH } from './carousel';
 import { isValidSize } from './sizes';
 import { FONT_IDS, type Photo, type Project, type TextContent } from './types';
 
@@ -21,12 +22,13 @@ export type Command =
   | { type: 'set_background'; color: string }
   | { type: 'set_size'; width: number; height: number }
   | { type: 'set_post'; caption: string; hashtags: string[] }
+  | { type: 'set_slides'; count: number; height?: number }
   | { type: 'add_text'; id?: string; content: string; x?: number; y?: number; width?: number; rotation?: number; font?: TextContent['font']; size?: number; color?: string; align?: TextContent['align'] }
   | { type: 'set_text'; id: string; content?: string; font?: TextContent['font']; size?: number; color?: string; align?: TextContent['align'] };
 
 export const COMMAND_TYPES = [
   'add_frame', 'move', 'move_by', 'resize', 'scale', 'rotate', 'rotate_by', 'delete', 'duplicate',
-  'set_photo', 'swap', 'reorder', 'set_background', 'set_size', 'add_text', 'set_text', 'set_post',
+  'set_photo', 'swap', 'reorder', 'set_background', 'set_size', 'add_text', 'set_text', 'set_post', 'set_slides',
 ] as const;
 
 export const MAX_TEXT_LENGTH = 500;
@@ -167,7 +169,13 @@ export function validateCommands(input: unknown, project: Project): ValidationRe
       case 'set_background':
         if (!isColor(c.color)) return fail('colour must look like #rrggbb');
         break;
+      case 'set_slides':
+        if (!isCarousel(project)) return fail('only a carousel has slides');
+        if (!isValidSlides(c.count)) return fail(`a carousel has ${CAROUSEL_MIN} to ${CAROUSEL_MAX} slides`);
+        if (c.height !== undefined && !isValidSize(SLIDE_WIDTH, c.height)) return fail('bad slide height');
+        break;
       case 'set_size':
+        if (isCarousel(project)) return fail('this is a carousel: change its slides instead of its size');
         if (!isValidSize(c.width, c.height)) return fail('size must be 320 to 4096 px on each side');
         break;
       case 'set_post':

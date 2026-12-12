@@ -3,13 +3,13 @@ import { Check, Copy, Download, Share } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
-import { ratioLabel, type Project } from '../core';
+import { ratioLabel, slideCount, slideWidth, type Project } from '../core';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { DesignThumb } from './DesignThumb';
-import { renderDesign, type ExportFormat } from './persist/render';
-import { SAVE_LABEL, saveImage } from './persist/save';
+import { renderSlides, type ExportFormat } from './persist/render';
+import { SAVE_LABEL, saveImage, saveImages, saveManyLabel } from './persist/save';
 import { SHARE_LABEL, shareImage } from './persist/share';
 import { font, lift, radius, springs, type, useTheme } from './theme';
 
@@ -27,10 +27,17 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
   const [stage, setStage] = useState<Stage>({ k: 'idle' });
   useEffect(() => { if (open) setStage({ k: 'idle' }); }, [open]);
 
+  const n = slideCount(project);
+  const carousel = n > 1;
   const run = async (how: 'save' | 'share') => {
     setStage({ k: 'busy' });
     try {
-      const data = await renderDesign(project, format);
+      const slides = await renderSlides(project, format);
+      if (carousel) {
+        setStage({ k: 'done', msg: await saveImages(slides, format, project.name) });
+        return;
+      }
+      const data = slides[0];
       if (how === 'share') {
         const shared = await shareImage(data, format, project.name);
         setStage(shared ? { k: 'done', msg: 'Shared' } : { k: 'idle' });
@@ -46,11 +53,15 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
   return (
     <Sheet open={open} onClose={onClose} bottomInset={bottomInset}>
       <Text style={[type.title, { color: t.ink }]}>Export</Text>
-      <Text style={[styles.sub, { color: t.muted }]}>{project.width} × {project.height} px · {ratioLabel(project.width, project.height)} · made on this phone</Text>
+      <Text style={[styles.sub, { color: t.muted }]}>
+        {carousel
+          ? `${n} slides · ${Math.round(slideWidth(project))} × ${project.height} px each · made on this phone`
+          : `${project.width} × ${project.height} px · ${ratioLabel(project.width, project.height)} · made on this phone`}
+      </Text>
 
       <View style={[styles.preview, { backgroundColor: t.well }]}>
         <View style={[styles.thumb, lift(t, 2)]}>
-          {open && <DesignThumb project={project} maxW={200} maxH={210} />}
+          {open && <DesignThumb project={project} maxW={carousel ? 310 : 200} maxH={210} />}
         </View>
         {stage.k === 'done' && (
           <Animated.View entering={ZoomIn.springify().damping(springs.bouncy.damping)} style={[styles.tick, { backgroundColor: t.accent }]}>
@@ -80,8 +91,13 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
       ) : stage.k === 'busy' ? (
         <View style={[styles.busy, { backgroundColor: t.accent }]}>
           <ActivityIndicator color={t.onAccent} />
-          <Text style={[styles.busyText, { color: t.onAccent }]}>Preparing full-size image…</Text>
+          <Text style={[styles.busyText, { color: t.onAccent }]}>{carousel ? `Cutting ${n} slides…` : 'Preparing full-size image…'}</Text>
         </View>
+      ) : carousel ? (
+        <>
+          <Pill label={saveManyLabel(n)} icon={Download} variant="accent" style={{ marginTop: 18 }} onPress={() => run('save')} />
+          <Text style={[styles.hint, { color: t.muted }]}>On Instagram, start a new post, tap Select, and pick slides 1 to {n} in order.</Text>
+        </>
       ) : (
         <View style={styles.actions}>
           <Pill label={SAVE_LABEL} icon={Download} variant="accent" style={{ flex: 1 }} onPress={() => run('save')} />
@@ -139,5 +155,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10, marginTop: 18 },
   share: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   busy: { marginTop: 18, height: 58, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  hint: { ...font.medium, fontSize: 13, lineHeight: 18, marginTop: 10, textAlign: 'center' },
   busyText: { ...font.bold, fontSize: 15 },
 });

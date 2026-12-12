@@ -2,7 +2,8 @@ import { Aperture, ArrowRight, Ellipsis, Images, LayoutGrid, LayoutTemplate, Moo
 import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
-import { projectFromTemplate, ratioLabel, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type TemplateFormat } from '../core';
+import { formatLabel, projectFromTemplate, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
+import { CarouselSheet } from './CarouselSheet';
 import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -34,9 +35,10 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, insets }: {
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, insets }: {
   designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void;
   onMagic: (photos: Photo[]) => void;
+  onCarousel: (slides: number, shape: SlideShape) => void;
   onRename: (id: string, name: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
   insets: { top: number; bottom: number };
 }) {
@@ -51,6 +53,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const [templatesY, setTemplatesY] = useState(0);
   const [actionsId, setActionsId] = useState<string | null>(null);
   const [magicOpen, setMagicOpen] = useState(false);
+  const [carouselOpen, setCarouselOpen] = useState(false);
   const actionsFor = designs.find((d) => d.id === actionsId) ?? null;
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   const shown = designs.filter((d) => matches(d, filter));
@@ -128,6 +131,26 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             </View>
             <View style={[styles.magicGo, { backgroundColor: t.accent }]}>
               <ArrowRight size={18} color={t.onAccent} strokeWidth={2.6} />
+            </View>
+          </PressableScale>
+        </Animated.View>
+
+        <Animated.View entering={enter(3)}>
+          <PressableScale onPress={() => setCarouselOpen(true)} pressedScale={0.97} accessibilityRole="button" accessibilityLabel="New seamless carousel"
+            style={[styles.feature, { backgroundColor: t.card }, lift(t)]}>
+            <View style={styles.strip}>
+              {[0, 1, 2].map((i) => <View key={i} style={[styles.stripSlide, { left: i * 30, borderColor: t.line, backgroundColor: t.well }]} />)}
+              {(['blossom', 'waterfall'] as const).map((k, j) => (
+                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.stripPic, { left: (j + 1) * 30 - 13, top: j ? 18 : 4, transform: [{ rotate: j ? '5deg' : '-5deg' }] }]} />
+              ))}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.featureKicker, { color: t.accent }]}>SWIPE-WORTHY</Text>
+              <Text style={[styles.featureTitle, { color: t.ink }]}>Seamless carousel</Text>
+              <Text style={[styles.featureBody, { color: t.muted }]}>2–10 slides that flow into each other.</Text>
+            </View>
+            <View style={[styles.magicGo, { backgroundColor: t.primary }]}>
+              <ArrowRight size={18} color={t.onPrimary} strokeWidth={2.6} />
             </View>
           </PressableScale>
         </Animated.View>
@@ -215,7 +238,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
                   accessibilityHint="Long press for rename, duplicate and delete">
                   <DesignThumb project={d} maxW={185} maxH={240} fit="cover" />
                   <View style={[styles.cardRatio, photoGlass(12)]}>
-                    <Text style={styles.cardRatioText}>{ratioLabel(d.width, d.height)}</Text>
+                    <Text style={styles.cardRatioText}>{formatLabel(d)}</Text>
                   </View>
                   <PressableScale onPress={() => setActionsId(d.id)} hitSlop={8} pressedScale={0.88} style={[styles.cardMore, photoGlass(15)]} accessibilityRole="button" accessibilityLabel={`More for ${d.name}`}>
                     <Ellipsis size={16} color="#FFFFFF" strokeWidth={2.6} />
@@ -259,6 +282,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
         </View>
       </View>
 
+      <CarouselSheet open={carouselOpen} onClose={() => setCarouselOpen(false)} bottomInset={insets.bottom} action="Create carousel"
+        onApply={(n, shape) => { setCarouselOpen(false); onCarousel(n, shape); }} />
       <MagicPicker open={magicOpen} onClose={() => setMagicOpen(false)} onMake={(ps) => { setMagicOpen(false); onMagic(ps); }} bottomInset={insets.bottom} />
 
       <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} bottomInset={insets.bottom} />
@@ -326,7 +351,14 @@ const styles = StyleSheet.create({
   cell: { width: 185 },
   card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
-  magic: { marginHorizontal: PAD, marginBottom: 28, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  magic: { marginHorizontal: PAD, marginBottom: 12, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  feature: { marginHorizontal: PAD, marginBottom: 28, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  strip: { width: 92, height: 56 },
+  stripSlide: { position: 'absolute', top: 6, width: 30, height: 38, borderWidth: 1, borderRadius: 4 },
+  stripPic: { position: 'absolute', width: 26, height: 22, borderRadius: 3, borderWidth: 1.5, borderColor: '#FFFFFF' },
+  featureKicker: { ...font.heavy, fontSize: 11, letterSpacing: 1.4 },
+  featureTitle: { ...font.heavy, fontSize: 17, letterSpacing: -0.4, marginTop: 2 },
+  featureBody: { ...font.medium, fontSize: 12.5, lineHeight: 17, marginTop: 1 },
   magicPics: { width: 92, height: 72 },
   magicPic: { position: 'absolute', top: 4, width: 46, height: 62, borderRadius: 10, borderWidth: 2, borderColor: '#FFFFFF' },
   magicTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },

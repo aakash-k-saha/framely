@@ -2,7 +2,7 @@ import { Copy, Trash2, Undo2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
-import { ratioLabel, type Project } from '../core';
+import { formatLabel, pixelLabel, type Project } from '../core';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { DesignThumb } from './DesignThumb';
@@ -50,7 +50,7 @@ export function DesignActionsSheet({ design, onClose, onRename, onDuplicate, onD
             <View style={{ flex: 1 }}>
               <Text style={[type.title, { color: t.ink }]}>Design</Text>
               <Text style={[styles.meta, { color: t.muted }]}>
-                {ratioLabel(d.width, d.height)} · {d.width}×{d.height} · {d.frames.length} {d.frames.length === 1 ? 'item' : 'items'}
+                {formatLabel(d)} · {pixelLabel(d)} · {d.frames.length} {d.frames.length === 1 ? 'item' : 'items'}
               </Text>
             </View>
           </View>

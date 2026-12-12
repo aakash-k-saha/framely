@@ -125,6 +125,11 @@ export function applyCommand(p: Project, c: Command): Project {
       return { ...p, background: c.color };
     case 'set_post':
       return { ...p, post: { caption: c.caption, hashtags: [...c.hashtags] } };
+    case 'set_slides': {
+      // Slides are added or removed on the right; nothing moves. Photos past the new end stay in the design, off canvas.
+      const sw = p.width / Math.max(1, p.slides ?? 1);
+      return { ...p, slides: c.count, width: Math.round(sw * c.count), height: c.height ?? p.height };
+    }
     case 'set_size': {
       // Keep frames in the same relative place when the canvas changes shape.
       const sx = c.width / p.width;

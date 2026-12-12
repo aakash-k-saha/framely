@@ -2,7 +2,8 @@ import type { Project } from './types';
 
 /** What the AI sees (PRD section 6): compact, numbered the way users talk ("frame 2"). */
 export interface CanvasSnapshot {
-  canvas: { width: number; height: number; background: string };
+  /** slides: set for a carousel, which is that many slides side by side, each width / slides wide. */
+  canvas: { width: number; height: number; background: string; slides?: number };
   frames: Array<{
     n: number;
     id: string;
@@ -25,7 +26,7 @@ export interface CanvasSnapshot {
 export function toSnapshot(p: Project, selectedId?: string): CanvasSnapshot {
   const f = { width: p.width, height: p.height };
   return {
-    canvas: { width: f.width, height: f.height, background: p.background },
+    canvas: { width: f.width, height: f.height, background: p.background, ...((p.slides ?? 1) > 1 ? { slides: p.slides } : {}) },
     frames: p.frames.map((fr, i) => ({
       n: i + 1,
       id: fr.id,
@@ -35,7 +36,9 @@ export function toSnapshot(p: Project, selectedId?: string): CanvasSnapshot {
       height: Math.round(fr.height),
       rotation: Math.round(fr.rotation),
       hasPhoto: !!fr.photo,
-      where: whereIs(fr.x, fr.y, p.width, p.height),
+      where: (p.slides ?? 1) > 1
+        ? `slide ${Math.min(p.slides!, Math.floor(fr.x / (p.width / p.slides!)) + 1)}, ${whereIs(fr.x % (p.width / p.slides!), fr.y, p.width / p.slides!, p.height)}`
+        : whereIs(fr.x, fr.y, p.width, p.height),
       ...(fr.text ? { text: { ...fr.text, size: Math.round(fr.text.size) } } : {}),
       ...(fr.photo?.description ? { description: fr.photo.description } : {}),
       ...(fr.photo?.tags ? { tags: fr.photo.tags } : {}),

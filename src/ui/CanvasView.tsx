@@ -1,11 +1,11 @@
-import { Canvas, Group, Line, Rect } from '@shopify/react-native-skia';
+import { Canvas, DashPathEffect, Group, Line, Rect } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { ImagePlus } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { MIN_FRAME_SIZE, snapMove, useEditor, type Editor, type Frame } from '../core';
+import { MIN_FRAME_SIZE, seams, slideCount, snapMove, useEditor, type Editor, type Frame } from '../core';
 import { FrameNode } from './FrameNode';
 import { hitTest, toLocal } from './geometry';
 import { live, snapAngle, useLive, wrapAngle } from './livePreview';
@@ -42,7 +42,13 @@ const SNAP = 7;
  * selected photo. While a finger is down the change is only previewed; on release one command
  * is sent, so each gesture is a single undo step.
  */
-export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor; onEditText?: (id: string) => void; onFillFrame?: (id: string) => void }) {
+export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe }: {
+  editor: Editor; onEditText?: (id: string) => void; onFillFrame?: (id: string) => void;
+  /** For a carousel: the slide in view (0-based, with a peek at its neighbours), or 'all' for the whole strip. */
+  slide?: number | 'all';
+  /** A swipe on empty canvas: -1 for the previous slide, 1 for the next. */
+  onSwipe?: (dir: -1 | 1) => void;
+}) {
   const t = useTheme();
   const project = useEditor(editor, (s) => s.history.present);
   const selectedId = useEditor(editor, (s) => s.selectedId);
@@ -57,10 +63,19 @@ export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor
   const drag = useRef<Drag | null>(null);
   const two = useRef<Two | null>(null);
 
-  const scale = box.w && box.h ? Math.min(box.w / project.width, box.h / project.height) : 0;
-  const cw = project.width * scale;
+  // The part of the canvas in view: all of it, or one carousel slide with a peek either side.
+  const n = slideCount(project);
+  const sw = project.width / n;
+  const focus = n > 1 && slide !== 'all' ? Math.min(slide, n - 1) : null;
+  const PEEK = 0.16;
+  const x0 = focus === null ? 0 : Math.max(0, (focus - PEEK) * sw);
+  const x1 = focus === null ? project.width : Math.min(project.width, (focus + 1 + PEEK) * sw);
+  const viewW = x1 - x0;
+  const scale = box.w && box.h ? Math.min(box.w / viewW, box.h / project.height) : 0;
+  const cw = viewW * scale;
   const ch = project.height * scale;
-  const toCanvas = (x: number, y: number) => ({ x: x / scale, y: y / scale });
+  const toCanvas = (x: number, y: number) => ({ x: x / scale + x0, y: y / scale });
+  const swipe = useRef<boolean>(false);
   const maxW = project.width * 1.9;
   const maxH = project.height * 1.9;
   const sized = (f: Frame, k: number) => {
@@ -109,7 +124,7 @@ export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor
       const hit = hitTest(framesRef.current, p.x, p.y);
       // Prefer the selected frame if the touch is on it, so overlapping frames are easy to drag.
       const target: Frame | null = sel && hit && hitTest([sel], p.x, p.y) ? sel : hit;
-      if (!target) return;
+      if (!target) { swipe.current = n > 1; return; }
       editor.select(target.id);
       drag.current = { id: target.id, mode: 'move', f0: target, sx: p.x, sy: p.y };
       setDragId(target.id);
@@ -138,6 +153,10 @@ export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor
       }
     },
     onDeactivate: (e) => {
+      if (swipe.current) {
+        swipe.current = false;
+        if (!e.canceled && Math.abs(e.translationX) > 40 && Math.abs(e.translationX) > Math.abs(e.translationY)) onSwipe?.(e.translationX < 0 ? 1 : -1);
+      }
       const d = drag.current;
       const p = live.get();
       drag.current = null;
@@ -202,12 +221,19 @@ export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor
           <GestureDetector gesture={gesture}>
             <View style={styles.clip}>
               <Canvas style={{ width: cw, height: ch }}>
-                <Group transform={[{ scale }]}>
+                <Group transform={[{ scale }, { translateX: -x0 }]}>
                   <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
                   {frames.map((f) => (
                     <FrameNode key={f.id} frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
                       dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
                   ))}
+                  {seams(project).map((x) => (
+                    <Line key={`seam${x}`} p1={{ x, y: 0 }} p2={{ x, y: project.height }} color={darkPaper ? 'rgba(255,255,255,0.55)' : 'rgba(20,20,22,0.32)'} strokeWidth={1.25 / scale}>
+                      <DashPathEffect intervals={[8 / scale, 6 / scale]} />
+                    </Line>
+                  ))}
+                  {focus !== null && focus > 0 && <Rect x={0} y={0} width={focus * sw} height={project.height} color={t.bg} opacity={0.55} />}
+                  {focus !== null && focus < n - 1 && <Rect x={(focus + 1) * sw} y={0} width={project.width - (focus + 1) * sw} height={project.height} color={t.bg} opacity={0.55} />}
                   {patch?.guides?.v.map((gx) => (
                     <Line key={`gv${gx}`} p1={{ x: gx, y: 0 }} p2={{ x: gx, y: project.height }} color={t.accent} strokeWidth={1.5 / scale} />
                   ))}
@@ -222,6 +248,11 @@ export function CanvasView({ editor, onEditText, onFillFrame }: { editor: Editor
               </Canvas>
             </View>
           </GestureDetector>
+          {n > 1 && Array.from({ length: n }, (_, i) => i).filter((i) => (i + 1) * sw > x0 && i * sw < x1).map((i) => (
+            <View key={`n${i}`} pointerEvents="none" style={[styles.slideNo, { left: Math.max(6, (i * sw - x0) * scale + 8), backgroundColor: focus === i || focus === null ? 'rgba(20,20,22,0.62)' : 'rgba(20,20,22,0.3)' }]}>
+              <Text style={styles.slideNoText}>{i + 1}/{n}</Text>
+            </View>
+          ))}
           {project.frames.length === 0 && (
             <Animated.View entering={FadeIn.duration(400)} exiting={FadeOut.duration(200)} style={styles.empty} pointerEvents="none">
               <View style={[styles.emptyIcon, { backgroundColor: t.accent }]}>
@@ -249,5 +280,7 @@ const styles = StyleSheet.create({
   empty: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   emptyTitle: { ...font.bold, fontSize: 18, letterSpacing: -0.3, marginBottom: 4 },
+  slideNo: { position: 'absolute', top: 8, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+  slideNoText: { ...font.bold, fontSize: 11, color: '#FFFFFF' },
   emptyText: { ...font.medium, fontSize: 14, textAlign: 'center' },
 });

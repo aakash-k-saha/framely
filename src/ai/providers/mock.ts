@@ -290,7 +290,9 @@ export function mockPlan(input: DesignPlanInput): DesignPlan {
     order.push(pool.splice(i < 0 ? 0 : i, 1)[0].n);
   }
   const count = input.photos.length;
-  const style: DesignPlan['style'] = count === 2 ? 'columns' : count <= 5 ? 'hero' : 'grid';
+  const slides = input.canvas.slides ?? 1;
+  // A carousel looks best with prints across the seams, while they fit; a plain post by count.
+  const style: DesignPlan['style'] = slides > 1 ? (count <= 2 * slides - 1 ? 'collage' : 'grid') : count === 2 ? 'columns' : count <= 5 ? 'hero' : 'grid';
   const cap = mockCaption(input.prompt ?? '', input.photos.map((p) => [p.description, p.tags?.join(' ')].filter(Boolean).join(' ')));
   return { order, style, caption: cap.caption, hashtags: cap.hashtags };
 }

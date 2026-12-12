@@ -1,9 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles, GalleryHorizontal } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { MAGIC_MIN, makeItForMe, ratioLabel, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
+import { formatLabel, MAGIC_MIN, makeItForMe, pixelLabel, slideCount, slideShape, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
 import { CanvasView } from './CanvasView';
 import { ChatSheet } from './ChatSheet';
 import { IconButton } from './components/IconButton';
@@ -13,6 +13,8 @@ import { Sheet } from './components/Sheet';
 import { ColourCard, Dock, ToolGrid, type DockAction } from './EditorParts';
 import { nextSamplePhoto } from './samples';
 import { UndoToast } from './DesignActions';
+import { CarouselSheet } from './CarouselSheet';
+import { SlideStrip } from './SlideStrip';
 import { ExportSheet } from './ExportSheet';
 import { MagicProgress } from './MagicProgress';
 import { FillSheet } from './FillSheet';
@@ -66,20 +68,30 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
     const id = setTimeout(() => setMagicToast(null), 6000);
     return () => clearTimeout(id);
   }, [magicToast]);
+  // Carousel: which slide is in view (or the whole strip), and the slides sheet.
+  const slides = slideCount(project);
+  const carousel = slides > 1;
+  const [slide, setSlide] = useState<number | 'all'>(0);
+  const [slidesOpen, setSlidesOpen] = useState(false);
+  useEffect(() => { if (typeof slide === 'number' && slide >= slides) setSlide(slides - 1); }, [slide, slides]);
+  const sw = project.width / slides;
+  const here = carousel && typeof slide === 'number' ? slide : null;
+  /** Left edge and width of the area new things go: the slide in view, or the whole canvas. */
+  const area = here === null ? { x0: 0, w: carousel ? sw : project.width } : { x0: here * sw, w: sw };
   const [sizeOpen, setSizeOpen] = useState(false);
   const [size, setSize] = useState({ width: project.width, height: project.height });
 
   const addPhoto = (photo: Photo) => {
     // Size the frame to the photo's own shape, then scatter new photos gently so they don't stack.
     const n = project.frames.length;
-    const base = Math.min(project.width, project.height) * 0.58;
+    const base = Math.min(area.w, project.height) * 0.58;
     const r = photo.width / photo.height || 0.8;
     const width = Math.round(r >= 1 ? base * 1.15 : base * Math.max(r, 0.6) * 1.1);
     const height = Math.round(width / r);
     const spots = [[0.5, 0.45], [0.36, 0.34], [0.64, 0.62], [0.62, 0.3], [0.38, 0.66]];
     const [fx, fy] = spots[n % spots.length];
     const rot = [0, -4, 3, 5, -3][n % 5];
-    editor.run([{ type: 'add_frame', photo, x: Math.round(project.width * fx), y: Math.round(project.height * fy), width, height, rotation: rot }]);
+    editor.run([{ type: 'add_frame', photo, x: Math.round(area.x0 + area.w * fx), y: Math.round(project.height * fy), width, height, rotation: rot }]);
     editor.select(editor.project.frames[editor.project.frames.length - 1]?.id ?? null);
   };
   const pickPhoto = async (): Promise<Photo | null> => {
@@ -91,15 +103,19 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
   const addText = () => {
     setColour(false);
     const dark = isDarkHex(project.background);
-    editor.run([{ type: 'add_text', content: 'Your words here', font: 'editorial', y: Math.round(project.height * 0.2), color: dark ? '#FFFFFF' : '#111113' }]);
+    editor.run([{ type: 'add_text', content: 'Your words here', font: 'editorial', ...(carousel ? { x: Math.round(area.x0 + area.w / 2), width: Math.round(area.w * 0.8) } : {}), y: Math.round(project.height * 0.2), color: dark ? '#FFFFFF' : '#111113' }]);
     editor.select(editor.project.frames[editor.project.frames.length - 1]?.id ?? null);
     setTextOpen(true);
   };
-  const openSize = () => { setColour(false); setSize({ width: project.width, height: project.height }); setSizeOpen(true); };
+  const openSize = () => {
+    setColour(false);
+    if (carousel) { setSlidesOpen(true); return; }
+    setSize({ width: project.width, height: project.height }); setSizeOpen(true);
+  };
   const canvasTools: DockAction[] = [
     { label: 'Photos', Icon: Images, on: async () => { const p = await pickPhoto(); if (p) addPhoto(p); } },
     { label: 'Text', Icon: Type, on: addText },
-    { label: 'Size', Icon: Ratio, on: openSize },
+    carousel ? { label: 'Slides', Icon: GalleryHorizontal, on: openSize } : { label: 'Size', Icon: Ratio, on: openSize },
     { label: 'Colour', Icon: Palette, on: () => setColour((c) => !c), active: colour },
   ];
   const samplesTool: DockAction = { label: 'Samples', Icon: WandSparkles, on: () => addPhoto(nextSamplePhoto()) };
@@ -124,10 +140,10 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
     <Animated.View entering={FadeIn.duration(350)} style={[styles.root, { backgroundColor: t.bg, paddingTop: insets.top + 6 }]}>
       <View style={styles.top}>
         <IconButton icon={ChevronLeft} label="Back to designs" onPress={onBack} />
-        <PressableScale onPress={openSize} style={styles.titleBox} accessibilityRole="button" accessibilityLabel="Canvas size">
+        <PressableScale onPress={openSize} style={styles.titleBox} accessibilityRole="button" accessibilityLabel={carousel ? 'Carousel slides' : 'Canvas size'}>
           <Text style={[styles.title, { color: t.ink }]} numberOfLines={1}>{project.name}</Text>
           <View style={styles.sizeRow}>
-            <Text style={[styles.sizeText, { color: t.muted }]}>{ratioLabel(project.width, project.height)} · {project.width}×{project.height}</Text>
+            <Text style={[styles.sizeText, { color: t.muted }]}>{formatLabel(project)} · {pixelLabel(project)}</Text>
             <ChevronDown size={13} color={t.muted} strokeWidth={2.4} />
           </View>
         </PressableScale>
@@ -146,11 +162,13 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
       </View>
 
       <View style={styles.stage}>
-        <CanvasView editor={editor} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }} />
+        <CanvasView editor={editor} slide={slide} onSwipe={(d) => setSlide((cur) => (cur === 'all' ? cur : Math.max(0, Math.min(slides - 1, cur + d))))} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }} />
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {magicStep && <MagicProgress step={magicStep} />}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
+
+      {carousel && <SlideStrip count={slides} value={slide} onChange={setSlide} />}
 
       {v3 ? (
         <ToolGrid bottomInset={insets.bottom} rows={sel ? [
@@ -188,10 +206,13 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
       <FillSheet open={!!fillId} onClose={() => setFillId(null)} bottomInset={insets.bottom}
         onPick={(p) => { if (fillId) editor.run([{ type: 'set_photo', id: fillId, photo: p }]); setFillId(null); }}
         onLibrary={async () => { const id = fillId; const p = await pickPhoto(); if (p && id) editor.run([{ type: 'set_photo', id, photo: p }]); setFillId(null); }} />
-      <UndoToast text={magicToast} bottom={Math.max(insets.bottom, 12) + 150} undoLabel="Undo Make it for me"
+      <UndoToast text={magicToast} bottom={Math.max(insets.bottom, 12) + 150 + (carousel ? 44 : 0)} undoLabel="Undo Make it for me"
         onUndo={() => { editor.undo(); setMagicToast(null); }} />
       <ExportSheet project={project} open={exportOpen} onClose={() => setExportOpen(false)} bottomInset={insets.bottom} />
       <ChatSheet editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
+      <CarouselSheet open={slidesOpen} onClose={() => setSlidesOpen(false)} bottomInset={insets.bottom} action="Apply"
+        initial={{ slides, shape: slideShape(project) }}
+        onApply={(n, shape) => { editor.run([{ type: 'set_slides', count: n, height: shape === 'square' ? 1080 : 1350 }]); setSlidesOpen(false); }} />
       <Sheet open={sizeOpen} onClose={() => setSizeOpen(false)} bottomInset={insets.bottom}>
         <Text style={[type.title, { color: t.ink }]}>Canvas size</Text>
         <Text style={[styles.sheetSub, { color: t.muted }]}>Photos keep their place as the canvas changes.</Text>

@@ -4,8 +4,9 @@ import { COMMAND_TYPES, FONT_IDS, LAYOUT_STYLES, MAX_LAYOUT_PHOTOS, type CanvasS
 export function commandPrompt(snapshot: CanvasSnapshot): string {
   return [
     'You edit an Instagram canvas. Reply only with JSON: {"reply": string, "commands": Command[]}.',
-    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo' && c !== 'set_post').join(', ')}, apply_layout. Photos are placed by touch, not by you.`,
+    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo' && c !== 'set_post' && c !== 'set_slides').join(', ')}, apply_layout. Photos are placed by touch, not by you.`,
     'Coordinates are pixels; x and y are the frame centre; rotation is degrees clockwise.',
+    ...(snapshot.canvas.slides ? [`This canvas is a carousel of ${snapshot.canvas.slides} slides side by side, each ${Math.round(snapshot.canvas.width / snapshot.canvas.slides)} px wide. Slide k spans x from (k-1)*${Math.round(snapshot.canvas.width / snapshot.canvas.slides)} to k*${Math.round(snapshot.canvas.width / snapshot.canvas.slides)}. A photo may cross a seam. Do not use set_size.`] : []),
     'Users count frames from 1 ("frame 2" is n=2). Use frame ids from the canvas, never invent ids.',
     'Photos may have a description and tags: use them when the user names a photo by its content.',
     'Text boxes have a text field. add_text needs content; font is one of modern, editorial, hand, display; colours are #rrggbb; align is left, center or right. Use set_text to change an existing text box.',
@@ -96,6 +97,7 @@ export function planPrompt(input: DesignPlanInput): string {
     'a short caption in a natural, warm voice (one or two sentences, at most one emoji), up to 8 relevant hashtags, and optionally a background colour that suits the photos (#rrggbb).',
     input.prompt ? `The person wants: ${input.prompt}` : '',
     `Canvas: ${input.canvas.width} x ${input.canvas.height}.`,
+    input.canvas.slides ? `This is a seamless carousel of ${input.canvas.slides} slides people swipe through, left to right. Order is the swipe order: open with the strongest photo. collage puts a photo across every seam (best up to ${2 * input.canvas.slides - 1} photos); grid makes a clean panorama.` : '',
     `Photos: ${JSON.stringify(input.photos)}`,
   ].filter(Boolean).join('\n');
 }

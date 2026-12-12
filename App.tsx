@@ -14,7 +14,7 @@ import { AppState, Platform, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
-import { createEditor, duplicateProject, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
+import { createEditor, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
 import { sampleDesigns } from './src/ui/designs';
 import { DEFAULT_PREFS, loadDesigns, loadPrefs, saveDesigns, savePrefs, type Prefs } from './src/ui/persist/storage';
 import { Onboarding } from './src/ui/Onboarding';
@@ -178,7 +178,7 @@ function Screens({ variant }: { variant: Variant }) {
             onOpen: (id: string) => { const d = designs.find((x) => x.id === id); if (d) open(d); },
             onCreate: (s: { width: number; height: number }) => open(newProject(s.width, s.height, `Design ${designs.length + 1}`)),
           };
-          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onRename={rename} onDuplicate={duplicate} onDelete={remove} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
+          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onCarousel={(n, shape) => open(newCarousel(n, shape, `Carousel ${designs.length + 1}`))} onRename={rename} onDuplicate={duplicate} onDelete={remove} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
         })()
       )}
       {!editor && <UndoToast text={deleted ? `Deleted “${deleted.design.name}”` : null} onUndo={restore} bottom={insets.bottom + 100} />}

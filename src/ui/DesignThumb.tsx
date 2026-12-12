@@ -1,6 +1,6 @@
-import { Canvas, Group, Image, Paragraph, Rect, Skia, useImage, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
+import { Canvas, DashPathEffect, Group, Image, Line, Paragraph, Rect, Skia, useImage, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
 import { layoutText, useFontProvider } from './text';
-import type { Frame, Project } from '../core';
+import { seams, type Frame, type Project } from '../core';
 
 function ThumbFrame({ f, fonts }: { f: Frame; fonts: SkTypefaceFontProvider | null }) {
   const img = useImage(f.photo?.uri ?? null);
@@ -32,13 +32,19 @@ export function DesignThumb({ project, maxW, maxH, fit = 'contain' }: { project:
   const s = cover ? Math.max(maxW / project.width, maxH / project.height) : Math.min(maxW / project.width, maxH / project.height);
   const w = cover ? maxW : project.width * s;
   const h = cover ? maxH : project.height * s;
-  const dx = (w - project.width * s) / 2;
+  // A carousel cropped to a card shows its first slides, from the left.
+  const dx = cover && (project.slides ?? 1) > 1 ? 0 : (w - project.width * s) / 2;
   const dy = (h - project.height * s) / 2;
   return (
     <Canvas style={{ width: w, height: h }} pointerEvents="none">
       <Group transform={[{ translateX: dx }, { translateY: dy }, { scale: s }]}>
         <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
         {project.frames.map((f) => <ThumbFrame key={f.id} f={f} fonts={fonts} />)}
+        {seams(project).map((x) => (
+          <Line key={x} p1={{ x, y: 0 }} p2={{ x, y: project.height }} color="rgba(255,255,255,0.85)" strokeWidth={1.5 / s}>
+            <DashPathEffect intervals={[6 / s, 5 / s]} />
+          </Line>
+        ))}
       </Group>
     </Canvas>
   );

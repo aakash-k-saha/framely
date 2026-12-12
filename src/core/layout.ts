@@ -1,4 +1,5 @@
 import { cols, rows, slot, TEMPLATE_FORMATS, TEMPLATES, type R, type Slot, type Template } from './templates';
+import { carouselLayout, isCarousel } from './carousel';
 import type { Frame, Project } from './types';
 
 /**
@@ -88,7 +89,8 @@ function splitRows(count: number, max: number): number[] {
 }
 const fitCounts = (perRow: number[], count: number) => (perRow.reduce((a, b) => a + b, 0) === count ? perRow : splitRows(count, 3));
 
-export function pickLayout(p: Pick<Project, 'width' | 'height'>, count: number, style: LayoutStyle = 'grid'): Template | null {
+export function pickLayout(p: Pick<Project, 'width' | 'height' | 'slides'>, count: number, style: LayoutStyle = 'grid'): Template | null {
+  if (isCarousel(p)) return carouselLayout(p, count, style);
   if (count > 6 || (style === 'collage' && count > 3)) return generatedLayout(p, count, style);
   const list = TEMPLATES[formatFor(p).id].filter((t) => t.slots.length === count && !t.texts.length);
   const want = (id: string) => list.find((t) => t.id.endsWith(`-${id}`));
@@ -124,7 +126,9 @@ export function expandLayout(p: Project, req: LayoutRequest): { commands: unknow
   const sy = p.height / tpl.height;
   const slots = tpl.slots.map((s) => ({ x: Math.round(s.x * sx), y: Math.round(s.y * sy), w: Math.round(s.w * sx), h: Math.round(s.h * sy), r: s.r ?? 0 }));
   // Photos first, in reading order; empty frames after them, so empties are the first to go.
-  const byReading = [...readingOrder(boxes.filter((f) => f.photo), p.height), ...readingOrder(boxes.filter((f) => !f.photo), p.height)];
+  // A carousel reads left to right, slide by slide.
+  const order = (fs: Frame[]) => (isCarousel(p) ? [...fs].sort((a, b) => a.x - b.x) : readingOrder(fs, p.height));
+  const byReading = [...order(boxes.filter((f) => f.photo)), ...order(boxes.filter((f) => !f.photo))];
   const wanted = (req.order ?? []).map((id) => boxes.find((f) => f.id === id)).filter((f): f is Frame => !!f);
   const ordered = [...new Set([...wanted, ...byReading])];
   const numberOf = new Map(p.frames.map((f, i) => [f.id, i + 1]));

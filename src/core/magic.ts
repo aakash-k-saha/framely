@@ -54,7 +54,7 @@ export async function makeItForMe(
   say('Choosing a layout and writing a caption');
   const frames = photos();
   const input: DesignPlanInput = {
-    canvas: { width: editor.project.width, height: editor.project.height },
+    canvas: { width: editor.project.width, height: editor.project.height, ...((editor.project.slides ?? 1) > 1 ? { slides: editor.project.slides } : {}) },
     prompt: opts.prompt,
     photos: frames.map((f, i) => {
       const r = f.photo!.width / Math.max(1, f.photo!.height);

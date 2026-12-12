@@ -36,12 +36,16 @@ export function snapMove(
   x: number,
   y: number,
   others: Frame[],
-  canvas: { width: number; height: number },
+  canvas: { width: number; height: number; slides?: number },
   threshold: number,
 ): { x: number; y: number; guides: Guides } {
   const { hw, hh } = halfExtents(frame);
   const xs = [0, canvas.width / 2, canvas.width];
   const ys = [0, canvas.height / 2, canvas.height];
+  // A carousel also snaps to each seam and each slide's centre.
+  const n = Math.max(1, canvas.slides ?? 1);
+  for (let i = 1; i < n; i++) xs.push((canvas.width * i) / n);
+  for (let i = 0; i < n && n > 1; i++) xs.push((canvas.width * (i + 0.5)) / n);
   for (const o of others) {
     if (o.id === frame.id) continue;
     const e = halfExtents(o);

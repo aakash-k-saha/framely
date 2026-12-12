@@ -33,7 +33,8 @@ export interface AiStatus {
 /** What "Make it for me" tells the AI about the photos (numbered from 1). */
 export interface DesignPlanInput {
   photos: { n: number; description?: string; tags?: string[]; shape: 'portrait' | 'landscape' | 'square' }[];
-  canvas: { width: number; height: number };
+  /** slides: set for a seamless carousel. */
+  canvas: { width: number; height: number; slides?: number };
   /** Optional wish, e.g. "moody" or "for my mum's birthday". */
   prompt?: string;
 }
