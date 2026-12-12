@@ -34,8 +34,6 @@ export interface RevealLayer {
   fill?: string;
   /** A soft drop shadow under the layer, 0 to 1 (pieces lifted off the page). */
   shadow?: number;
-  /** For a fill: the corner radius (canvas units). A fill turns with frame.rotation. */
-  round?: number;
 }
 
 interface Cue { id: string; preset: RevealPreset; start: number; dur: number }
@@ -115,7 +113,7 @@ export function revealAt(p: Project, t: number, cues = revealCues(p)): RevealLay
 }
 
 /** The looks a reveal can have. "build" is the default: the step-by-step build above. */
-export type RevealStyle = 'build' | 'fade' | 'swipe' | 'pop' | 'slideshow' | 'zoom' | 'explode' | 'rise' | 'unbox';
+export type RevealStyle = 'build' | 'fade' | 'swipe' | 'pop' | 'slideshow' | 'zoom' | 'explode' | 'rise' | 'burst';
 export const REVEAL_STYLES: { id: RevealStyle; name: string; blurb: string }[] = [
   { id: 'build', name: 'Build', blurb: 'Your photo first, then the design builds in piece by piece.' },
   { id: 'fade', name: 'Fade', blurb: 'Your photo fades into the finished design.' },
@@ -125,7 +123,7 @@ export const REVEAL_STYLES: { id: RevealStyle; name: string; blurb: string }[] =
   { id: 'zoom', name: 'Zoom', blurb: 'Starts close on one photo, then pulls back to the whole design.' },
   { id: 'explode', name: 'Explode', blurb: 'The design bursts apart, floats, then snaps back together.' },
   { id: 'rise', name: 'Rise', blurb: 'Pieces shoot up from the bottom, spin, and fall into place.' },
-  { id: 'unbox', name: 'Unbox', blurb: 'A gift box pops open and the pieces fly out into place.' },
+  { id: 'burst', name: 'Burst', blurb: 'A neat stack in the middle bursts apart into the design.' },
 ];
 
 /**
@@ -149,7 +147,7 @@ export function revealPlayer(p: Project, style: RevealStyle = 'build'): (t: numb
   const hero = revealHero(p);
   if (style === 'explode') return explodePlayer(p);
   if (style === 'rise') return risePlayer(p);
-  if (style === 'unbox') return unboxPlayer(p);
+  if (style === 'burst') return burstPlayer(p);
   if (style === 'build' || (!hero && style !== 'pop')) {
     const cues = revealCues(p);
     return (t) => revealAt(p, t, cues);
@@ -431,67 +429,46 @@ function risePlayer(p: Project): (t: number) => RevealLayer[] {
 }
 
 /**
- * Unbox: a gift box. Over 6 seconds:
- *   0.0  an orange gift box with a white ribbon pops up a little below the centre, with a spring
- *   0.4  it wobbles harder and harder, squashing, as if something inside wants out
- *   1.0  the lid blows off, spinning away over the top, and the shards of every photo (text and
- *        frames whole) fly out of the box, small at first, growing as they arc up, spinning, and
- *        land in their places. Back layers come out first, the top ones last.
- *   2.7  the empty box ducks away with a squash
- *   4.0  the last piece lands: a flash and a small camera shake, then the design holds to the end
+ * Burst: the whole frames, stacked in the middle, blow apart into the design. Over 6 seconds:
+ *   0.0  every frame (photos, text, empty frames) pops in as one neat stack a little below the
+ *        centre, flat and upright, shrunk to the same size, each a hair offset like a deck of cards
+ *   0.4  the stack breathes and trembles, harder and harder
+ *   0.9  a flash, and the stack explodes: each frame flies outward past its place, growing and
+ *        turning, then swings back and settles onto its exact place, size and angle
+ *   3.9  the last frame lands: a flash and a small camera shake, then the design holds to the end
  * Something is always moving from the first frame until the landing.
  */
-function unboxPlayer(p: Project): (t: number) => RevealLayer[] {
+function burstPlayer(p: Project): (t: number) => RevealLayer[] {
   const W = p.width;
   const H = p.height;
+  const n = p.frames.length;
   const rnd = (i: number, k: number) => { const x = Math.sin((i + 1) * 37.719 + k * 61.37) * 31758.1234; return x - Math.floor(x); };
-  // The box: centred a little below the middle. Its size follows the narrower side.
+  const CX = W / 2;
+  const CY = H * 0.55;
   const S = Math.min(W, H);
-  const BX = W / 2;
-  const BY = H * 0.6;
-  const BW = S * 0.36;
-  const BH = S * 0.27;
-  const LW = BW * 1.1;
-  const LH = S * 0.075;
-  const RIB = BW * 0.14;
-  const ORANGE = '#FF6A1F';
-  const DARK = '#E2540F';
-  const RIBBON = '#FFF6EC';
-  const mouthY = BY - BH / 2;
+  const CARD = S * 0.4; // the longer side of every frame in the stack
+  const BURST = 0.9;
+  const step = S * 0.014; // the deck offset between frames
 
-  interface Piece { f: Frame; part?: string; local?: RevealLayer['local']; ox: number; oy: number; hx: number; hy: number; sx: number; cx: number; cy: number; spin: number; start: number }
-  const pieces: Piece[] = [];
-  p.frames.forEach((f, i) => {
-    const big = f.width * f.height > W * H * 0.2;
-    const [cols, rows] = !f.photo || f.text ? [1, 1] : big ? [3, 3] : [2, 2];
-    const rad = (f.rotation * Math.PI) / 180;
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      const j = i * 16 + r * cols + c;
-      const w = f.width / cols;
-      const h = f.height / rows;
-      const ox = -f.width / 2 + w * (c + 0.5);
-      const oy = -f.height / 2 + h * (r + 0.5);
-      const hx = f.x + ox * Math.cos(rad) - oy * Math.sin(rad);
-      const hy = f.y + ox * Math.sin(rad) + oy * Math.cos(rad);
-      const sx = BX + (rnd(j, 1) - 0.5) * BW * 0.6; // out of the box's mouth
-      // The arc's high point: above both the mouth and the home spot, pulled outward a little.
-      const top = Math.min(mouthY, hy) - H * (0.12 + 0.16 * rnd(j, 2));
-      pieces.push({
-        f, ox, oy, hx, hy, sx, start: 0,
-        cx: (sx + hx) / 2 + (hx - BX) * 0.35 + (rnd(j, 5) - 0.5) * W * 0.15,
-        cy: top,
-        spin: (rnd(j, 3) > 0.5 ? 1 : -1) * (220 + 320 * rnd(j, 4)),
-        ...(cols * rows > 1 ? { part: `${r}-${c}`, local: { x: ox - w / 2, y: oy - h / 2, width: w, height: h } } : {}),
-      });
-    }
+  interface Piece { f: Frame; i: number; k0: number; sx: number; sy: number; qx: number; qy: number; spin: number; flight: number }
+  const pieces: Piece[] = p.frames.map((f, i) => {
+    const k0 = Math.min(1, CARD / Math.max(f.width, f.height, 1));
+    const off = (i - (n - 1) / 2) * step;
+    const ang = Math.atan2(f.y - CY, f.x - CX) + (rnd(i, 1) - 0.5) * 0.6;
+    const dist = Math.hypot(f.x - CX, f.y - CY);
+    const over = S * (0.05 + 0.07 * rnd(i, 2));
+    return {
+      f, i, k0, sx: CX + off, sy: CY + off,
+      // The far point of its flight: out beyond its place, away from the centre.
+      qx: CX + Math.cos(ang) * (dist * 1.12 + over), qy: CY + Math.sin(ang) * (dist * 1.12 + over),
+      spin: (rnd(i, 3) > 0.5 ? 1 : -1) * (20 + 25 * rnd(i, 4)),
+      flight: 0,
+    };
   });
-  // Back layers first, text last, with a little shuffle inside each layer.
-  const order = [...pieces].sort((a, b) => Number(!!a.f.text) - Number(!!b.f.text) || p.frames.indexOf(a.f) - p.frames.indexOf(b.f) || rnd(a.ox, a.oy) - rnd(b.ox, b.oy));
-  const OPEN = 1.0;
-  const SPREAD = 1.4;
-  const FLIGHT = 1.6;
-  order.forEach((pc, i) => { pc.start = OPEN + 0.04 + (order.length > 1 ? (i / (order.length - 1)) * SPREAD : 0); });
-  const landAt = OPEN + 0.04 + SPREAD + FLIGHT;
+  // Frames that land further from the centre fly a little longer, so the landings ripple outward.
+  const far = Math.max(1, ...pieces.map((pc) => Math.hypot(pc.f.x - CX, pc.f.y - CY)));
+  pieces.forEach((pc) => { pc.flight = 2.4 + 0.5 * (Math.hypot(pc.f.x - CX, pc.f.y - CY) / far) + 0.1 * rnd(pc.i, 9); });
+  const landAt = BURST + Math.max(0, ...pieces.map((pc) => pc.flight));
   const flashAt = (t: number, t0: number, peak: number) => (t >= t0 && t < t0 + 0.35 ? peak * (t < t0 + 0.05 ? (t - t0) / 0.05 : 1 - (t - t0 - 0.05) / 0.3) : 0);
   const shake = (t: number) => {
     const k = (t - landAt) / 0.45;
@@ -500,112 +477,41 @@ function unboxPlayer(p: Project): (t: number) => RevealLayer[] {
     return { x: amp * Math.sin(k * 38), y: amp * Math.cos(k * 31) };
   };
 
-  // One coloured rectangle of the box, at (lx, ly) from a centre (x, y) that is turned by rot.
-  const base = p.frames[0] ?? ({ id: 'box', photo: null } as Frame);
-  const rect = (id: string, x: number, y: number, rot: number, lx: number, ly: number, w: number, h: number, fill: string, round: number, shadow = 0): RevealLayer => {
-    const rad = (rot * Math.PI) / 180;
-    return {
-      frame: { ...base, id, photo: null, text: undefined, x: x + lx * Math.cos(rad) - ly * Math.sin(rad), y: y + lx * Math.sin(rad) + ly * Math.cos(rad), width: w, height: h, rotation: rot },
-      opacity: 1, reveal: 1, fill, round, part: id, ...(shadow ? { shadow } : {}),
-    };
-  };
-  const BOW = (id: string, x: number, y: number, rot: number, ly: number, s: number): RevealLayer[] => [
-    rect(`${id}-l`, x, y, rot - 28, -BW * 0.11 * s, ly - LH * 0.25, BW * 0.2 * s, BW * 0.13 * s, RIBBON, BW * 0.06 * s),
-    rect(`${id}-r`, x, y, rot + 28, BW * 0.11 * s, ly - LH * 0.25, BW * 0.2 * s, BW * 0.13 * s, RIBBON, BW * 0.06 * s),
-    rect(`${id}-k`, x, y, rot, 0, ly - LH * 0.1, BW * 0.09 * s, BW * 0.09 * s, RIBBON, BW * 0.03 * s),
-  ];
-
-  // The box body (and, until it opens, the lid on it) at time t.
-  const box = (t: number): RevealLayer[] => {
-    // Pops in with a spring, then later ducks away.
-    const inK = clamp01(t / 0.45);
-    let s = t < 0.45 ? lerp(0, 1, springy(inK)) : 1;
-    const outK = clamp01((t - 2.7) / 0.45);
-    if (outK >= 1) return [];
-    if (outK > 0) s *= 1 - easeOut(outK) * 0.999;
-    // Wobble that grows until the lid pops; after, a recoil squash that settles.
-    let rot = 0;
-    let sx = 1;
-    let sy = 1;
-    if (t < OPEN) {
-      const w = clamp01((t - 0.3) / (OPEN - 0.3));
-      rot = 7 * w * w * Math.sin(t * 34);
-      sx = 1 + 0.06 * w * w * Math.sin(t * 22);
-      sy = 2 - sx;
-    } else {
-      const k = t - OPEN;
-      const sq = 0.16 * Math.exp(-k * 5) * Math.cos(k * 18);
-      sx = 1 + sq;
-      sy = 1 - sq;
-      rot = 2 * Math.exp(-k * 4) * Math.sin(k * 25);
-    }
-    s = Math.max(0, s);
-    const w = BW * s * sx;
-    const h = BH * s * sy;
-    // The body grows from its bottom edge, so it pops up off the floor.
-    const y = BY + BH / 2 - h / 2;
-    const out = [
-      rect('box-body', BX, y, rot, 0, 0, w, h, ORANGE, w * 0.05, 1),
-      rect('box-rib', BX, y, rot, 0, 0, RIB * s * sx, h, RIBBON, 0),
-      rect('box-shade', BX, y, rot, 0, -h / 2 + h * 0.06, w, h * 0.12, DARK, 0),
-    ];
-    if (t < OPEN) {
-      const lw = LW * s * sx;
-      const lh = LH * s * sy;
-      const ly = -h / 2 - lh / 2 + lh * 0.1;
-      out.push(
-        rect('lid', BX, y, rot, 0, ly, lw, lh, ORANGE, lh * 0.25, 0.6),
-        rect('lid-rib', BX, y, rot, 0, ly, RIB * s * sx, lh, RIBBON, 0),
-        ...BOW('bow', BX, y, rot, ly - lh / 2, s),
-      );
-    }
-    return out;
-  };
-  // After it pops: the lid flies up and away over the top, spinning.
-  const lid = (t: number): RevealLayer[] => {
-    const k = t - OPEN;
-    if (k < 0 || k > 1.4) return [];
-    const x = BX + W * 0.32 * k;
-    const y = mouthY - LH / 2 - H * 1.5 * k + H * 0.55 * k * k;
-    if (y < -LW) return [];
-    const rot = 300 * k;
-    return [
-      rect('lid', x, y, rot, 0, 0, LW, LH, ORANGE, LH * 0.25, 1),
-      rect('lid-rib', x, y, rot, 0, 0, RIB, LH, RIBBON, 0),
-      ...BOW('bow', x, y, rot, -LH / 2, 1),
-    ];
-  };
-
   return (t) => {
     const sh = shake(t);
-    const fl = Math.max(flashAt(t, OPEN, 0.45), flashAt(t, landAt, 0.4));
+    const fl = Math.max(flashAt(t, BURST, 0.6), flashAt(t, landAt, 0.4));
     let out: RevealLayer[];
     if (t >= landAt) {
       out = all(p).map((l) => (sh.x || sh.y ? { ...l, frame: { ...l.frame, x: l.frame.x + sh.x, y: l.frame.y + sh.y } } : l));
+    } else if (t < BURST) {
+      // The stack: springs in, then breathes and trembles harder until it blows. Always upright.
+      const grow = Math.max(0.001, springy(clamp01(t / 0.4)));
+      const k = clamp01((t - 0.3) / (BURST - 0.3));
+      const pulse = 1 + 0.02 * Math.sin(t * 9) + 0.05 * k * k * Math.sin(t * 38);
+      const fan = 1 + 1.6 * k; // the deck spreads a little as the pressure builds
+      const tr = S * 0.006 * k * k;
+      const tx = tr * Math.sin(t * 70);
+      const ty = tr * Math.cos(t * 57);
+      out = pieces.map((pc) => {
+        const s = pc.k0 * grow * pulse;
+        return { frame: { ...scaled(pc.f, s), x: CX + (pc.sx - CX) * grow * fan + tx, y: CY + (pc.sy - CY) * grow * fan + ty, rotation: 0 }, opacity: 1, reveal: 1, shadow: 0.7 };
+      });
     } else {
       const landed: RevealLayer[] = [];
-      const flying: { l: RevealLayer; k: number }[] = [];
+      const flying: RevealLayer[] = [];
       for (const pc of pieces) {
-        const k = (t - pc.start) / FLIGHT;
-        if (k <= 0) continue;
-        const kk = Math.min(1, k);
-        // A thrown arc (a curve through the high point), so it climbs fast and falls onto its place.
-        const u = kk;
-        const cx = (1 - u) * (1 - u) * pc.sx + 2 * u * (1 - u) * pc.cx + u * u * pc.hx;
-        const cy = (1 - u) * (1 - u) * mouthY + 2 * u * (1 - u) * pc.cy + u * u * pc.hy;
-        const rot = pc.f.rotation + pc.spin * Math.pow(1 - kk, 2);
-        const size = lerp(0.18, 1, easeOut(Math.min(1, kk * 1.6)));
-        const rad = (rot * Math.PI) / 180;
-        const ox = pc.ox * size;
-        const oy = pc.oy * size;
-        const frame = { ...scaled(pc.f, size), rotation: rot, x: cx - (ox * Math.cos(rad) - oy * Math.sin(rad)), y: cy - (ox * Math.sin(rad) + oy * Math.cos(rad)) };
-        const local = pc.local && { x: pc.local.x * size, y: pc.local.y * size, width: pc.local.width * size, height: pc.local.height * size };
-        const l: RevealLayer = { frame, opacity: 1, reveal: 1, shadow: 1 - kk * kk, ...(pc.part ? { part: pc.part, local } : {}) };
-        if (k >= 1) landed.push(l); else flying.push({ l, k });
+        const k = Math.min(1, (t - BURST) / pc.flight);
+        // Fast out of the stack, slowing as it swings round, settling onto its place.
+        const u = 1 - Math.pow(1 - k, 2.4);
+        const x = (1 - u) * (1 - u) * pc.sx + 2 * u * (1 - u) * pc.qx + u * u * pc.f.x;
+        const y = (1 - u) * (1 - u) * pc.sy + 2 * u * (1 - u) * pc.qy + u * u * pc.f.y;
+        const rot = lerp(0, pc.f.rotation, u) + pc.spin * 4 * u * (1 - u);
+        const size = lerp(pc.k0, 1, easeOut(Math.min(1, u * 1.3)));
+        const l: RevealLayer = { frame: { ...scaled(pc.f, size), x, y, rotation: rot }, opacity: 1, reveal: 1, shadow: 1 - u * u };
+        (k >= 1 ? landed : flying).push(l);
       }
-      // Landed pieces, then the box, then pieces in the air (the newest, still at the mouth, on top of the box).
-      flying.sort((a, b) => b.k - a.k);
-      out = [...landed, ...box(t), ...flying.map((x) => x.l), ...lid(t)];
+      // Landed frames underneath; the rest keep the design's own order.
+      out = [...landed, ...flying];
     }
     if (fl > 0) out.push({ frame: { ...full(p, p.frames[0] ?? ({ id: 'flash' } as Frame)), id: 'flash' }, opacity: fl, reveal: 1, fill: '#FFFFFF', part: 'flash' });
     return out;
