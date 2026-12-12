@@ -18,7 +18,9 @@ async function loadImage(uri: string): Promise<SkImage | null> {
  * canvas does: each photo fills its frame, centred and cropped. Returns base64 image data.
  * A carousel comes back as one image per slide, left to right; anything else as one image.
  */
-export async function renderSlides(p: Project, format: ExportFormat): Promise<string[]> {
+export const LABEL_TEXT = 'Made with Framely';
+
+export async function renderSlides(p: Project, format: ExportFormat, opts: { label?: boolean } = {}): Promise<string[]> {
   const n = Math.max(1, p.slides ?? 1);
   const sw = Math.round(p.width / n);
   const fonts = await loadFontProvider();
@@ -30,6 +32,8 @@ export async function renderSlides(p: Project, format: ExportFormat): Promise<st
     const c = surface.getCanvas();
     c.translate(-i * sw, 0);
     draw(c, p, images, fonts);
+    // The optional label sits in the bottom-right corner of the last (or only) image.
+    if (opts.label && i === n - 1) drawLabel(c, i * sw, sw, p.height, fonts);
     surface.flush();
     out.push(surface.makeImageSnapshot().encodeToBase64(format === 'png' ? ImageFormat.PNG : ImageFormat.JPEG, 92));
   }
@@ -37,8 +41,26 @@ export async function renderSlides(p: Project, format: ExportFormat): Promise<st
 }
 
 /** One image of the whole design (the first slide of a carousel is not enough here: use renderSlides). */
-export async function renderDesign(p: Project, format: ExportFormat): Promise<string> {
-  return (await renderSlides({ ...p, slides: 1 }, format))[0];
+export async function renderDesign(p: Project, format: ExportFormat, opts: { label?: boolean } = {}): Promise<string> {
+  return (await renderSlides({ ...p, slides: 1 }, format, opts))[0];
+}
+
+/** A small frosted pill with "Made with Framely", scaled to the image. */
+function drawLabel(c: SkCanvas, x0: number, w: number, h: number, fonts: Awaited<ReturnType<typeof loadFontProvider>>) {
+  const size = Math.round(Math.min(w, h) * 0.024);
+  const { para, height } = layoutText({ content: LABEL_TEXT, font: 'modern', size, color: '#FFFFFF', align: 'left' }, w, fonts);
+  const tw = para.getLongestLine();
+  const padX = size * 0.8;
+  const padY = size * 0.4;
+  const m = Math.round(Math.min(w, h) * 0.03);
+  const bw = tw + padX * 2;
+  const bh = height + padY * 2;
+  const bx = x0 + w - m - bw;
+  const by = h - m - bh;
+  const bg = Skia.Paint();
+  bg.setColor(Skia.Color('rgba(18,18,20,0.45)'));
+  c.drawRRect(Skia.RRectXY(Skia.XYWHRect(bx, by, bw, bh), bh / 2, bh / 2), bg);
+  para.paint(c, bx + padX, by + padY);
 }
 
 function draw(c: SkCanvas, p: Project, images: (SkImage | null)[], fonts: Awaited<ReturnType<typeof loadFontProvider>>) {

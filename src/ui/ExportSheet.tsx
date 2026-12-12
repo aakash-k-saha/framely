@@ -1,14 +1,17 @@
 import * as Clipboard from 'expo-clipboard';
 import { Check, Copy, Download, Share } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { ratioLabel, slideCount, slideWidth, type Project } from '../core';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { DesignThumb } from './DesignThumb';
-import { renderSlides, type ExportFormat } from './persist/render';
+import { LABEL_TEXT, renderSlides, type ExportFormat } from './persist/render';
+
+/** The label switch remembers its last setting while the app is open; it starts off. */
+let labelOn = false;
 import { SAVE_LABEL, saveImage, saveImages, saveManyLabel } from './persist/save';
 import { SHARE_LABEL, shareImage } from './persist/share';
 import { font, lift, radius, springs, type, useTheme } from './theme';
@@ -25,6 +28,8 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
   const t = useTheme();
   const [format, setFormat] = useState<ExportFormat>('jpg');
   const [stage, setStage] = useState<Stage>({ k: 'idle' });
+  const [label, setLabelState] = useState(labelOn);
+  const setLabel = (v: boolean) => { labelOn = v; setLabelState(v); setStage({ k: 'idle' }); };
   useEffect(() => { if (open) setStage({ k: 'idle' }); }, [open]);
 
   const n = slideCount(project);
@@ -32,7 +37,7 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
   const run = async (how: 'save' | 'share') => {
     setStage({ k: 'busy' });
     try {
-      const slides = await renderSlides(project, format);
+      const slides = await renderSlides(project, format, { label });
       if (carousel) {
         setStage({ k: 'done', msg: await saveImages(slides, format, project.name) });
         return;
@@ -62,6 +67,7 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
       <View style={[styles.preview, { backgroundColor: t.well }]}>
         <View style={[styles.thumb, lift(t, 2)]}>
           {open && <DesignThumb project={project} maxW={carousel ? 310 : 200} maxH={210} />}
+          {label && <View style={styles.mark} pointerEvents="none"><Text style={styles.markText}>{LABEL_TEXT}</Text></View>}
         </View>
         {stage.k === 'done' && (
           <Animated.View entering={ZoomIn.springify().damping(springs.bouncy.damping)} style={[styles.tick, { backgroundColor: t.accent }]}>
@@ -81,6 +87,15 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
             </PressableScale>
           );
         })}
+      </View>
+
+      <View style={[styles.labelRow, { backgroundColor: t.well }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.labelTitle, { color: t.ink }]}>{LABEL_TEXT}</Text>
+          <Text style={[styles.labelNote, { color: t.muted }]}>A small label in the corner{carousel ? ' of the last slide' : ''}. Optional.</Text>
+        </View>
+        <Switch value={label} onValueChange={setLabel} trackColor={{ true: t.accent, false: t.line }} thumbColor="#FFFFFF" ios_backgroundColor={t.line} {...({ activeThumbColor: "#FFFFFF" } as object)}
+          accessibilityLabel={`${LABEL_TEXT} label`} />
       </View>
 
       {project.post?.caption ? <PostCard caption={project.post.caption} hashtags={project.post.hashtags} /> : null}
@@ -137,6 +152,11 @@ function PostCard({ caption, hashtags }: { caption: string; hashtags: string[] }
 }
 
 const styles = StyleSheet.create({
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10 },
+  labelTitle: { ...font.bold, fontSize: 14 },
+  labelNote: { ...font.medium, fontSize: 12, marginTop: 1 },
+  mark: { position: 'absolute', right: 6, bottom: 6, backgroundColor: 'rgba(18,18,20,0.45)', borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1 },
+  markText: { ...font.semibold, fontSize: 6, color: '#FFFFFF' },
   post: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 20, padding: 14, marginTop: 14 },
   postLabel: { ...font.bold, fontSize: 11, letterSpacing: 1.1 },
   postText: { ...font.semibold, fontSize: 14, lineHeight: 19, marginTop: 3 },
@@ -144,7 +164,7 @@ const styles = StyleSheet.create({
   copy: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, borderRadius: 19, paddingHorizontal: 13 },
   copyText: { ...font.bold, fontSize: 13 },
   sub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 16 },
-  preview: { height: 250, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  preview: { height: 220, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   thumb: { borderRadius: 6, overflow: 'hidden' },
   tick: { position: 'absolute', width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   formats: { flexDirection: 'row', gap: 10, marginTop: 14 },
