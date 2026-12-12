@@ -16,3 +16,4 @@ export * from './magic';
 export * from './carousel';
 export * from './dump';
 export * from './shareLayout';
+export * from './trends';

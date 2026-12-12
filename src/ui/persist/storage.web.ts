@@ -11,8 +11,10 @@ const PREFS = 'framely.prefs.v1';
 export interface Prefs {
   theme: 'light' | 'dark' | null;
   onboarded: boolean;
+  recap: boolean;
+  recapDone?: string;
 }
-export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false };
+export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false, recap: true };
 
 export async function loadPrefs(): Promise<Prefs> {
   try {

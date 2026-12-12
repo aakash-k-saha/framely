@@ -15,8 +15,12 @@ const prefsFile = new File(dir, 'prefs.json');
 export interface Prefs {
   theme: 'light' | 'dark' | null;
   onboarded: boolean;
+  /** Monthly recap: build it on the 1st and send a reminder. On by default. */
+  recap: boolean;
+  /** The month (YYYY-MM) whose recap was last made, so it is made once. */
+  recapDone?: string;
 }
-export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false };
+export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false, recap: true };
 
 export async function loadPrefs(): Promise<Prefs> {
   try {

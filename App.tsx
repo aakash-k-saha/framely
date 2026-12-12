@@ -29,6 +29,7 @@ import { ArrowUpRight } from 'lucide-react-native';
 import { onSharedLayout, openLayoutUrl, watchLinks } from './src/ui/incoming';
 import { LayoutInviteSheet } from './src/ui/LayoutInviteSheet';
 import { shareLayoutLink } from './src/ui/persist/shareLink';
+import { syncReminders } from './src/ui/persist/notify';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
 // Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
@@ -44,6 +45,8 @@ export default function App() {
   const mode: ThemeMode = prefs?.theme ?? (system === 'dark' ? 'dark' : 'light');
   const ready = fontsLoaded && !!prefs;
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
+  // Local reminders (new trend packs, the monthly recap): planned on the phone once the intro is done.
+  useEffect(() => { if (prefs?.onboarded) void syncReminders(prefs.recap); }, [prefs?.onboarded, prefs?.recap]);
   const [variant, setVariant] = useState<Variant>(readVariant);
   useEffect(() => {
     // The web preview switches versions through the URL hash (#v1, #v2, #v3).

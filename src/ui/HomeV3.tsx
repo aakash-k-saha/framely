@@ -1,10 +1,11 @@
-import { Aperture, ArrowRight, Ellipsis, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
+import { Aperture, ArrowRight, Ellipsis, Flame, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
-import { formatLabel, projectFromTemplate, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
+import { formatLabel, livePacks, pastPacks, projectFromTemplate, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
 import { CarouselSheet } from './CarouselSheet';
 import { DumpSheet } from './DumpSheet';
+import { PackRow } from './PackRow';
 import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -54,6 +55,9 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const [filter, setFilter] = useState<Filter>('all');
   const [tplFormat, setTplFormat] = useState<TemplateFormat>('portrait');
   const [templatesY, setTemplatesY] = useState(0);
+  // Trend packs ship in the app; the date decides which show. Read once per visit to Home.
+  const [trending] = useState(() => livePacks());
+  const [seasonal] = useState(() => pastPacks());
   const [actionsId, setActionsId] = useState<string | null>(null);
   const [magicOpen, setMagicOpen] = useState(false);
   const [carouselOpen, setCarouselOpen] = useState(false);
@@ -166,6 +170,19 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
           </PressableScale>
         </Animated.View>
 
+        {trending.length > 0 && (
+          <Animated.View entering={enter(3)}>
+            <View style={styles.sectionRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Flame size={18} color={t.accent} strokeWidth={2.4} />
+                <Text style={[type.section, { color: t.ink }]}>Trending</Text>
+              </View>
+              <Text style={[styles.link, { color: t.muted }]}>Free · new each season</Text>
+            </View>
+            <PackRow packs={trending} live onUse={(tpl, pack) => onCreateFrom(projectFromTemplate(tpl, pack.name))} />
+          </Animated.View>
+        )}
+
         <Animated.View entering={enter(3)} style={styles.sectionRow}>
           <Text style={[type.section, { color: t.ink }]}>Quick start</Text>
           <PressableScale onPress={() => setNewOpen(true)} accessibilityRole="button" accessibilityLabel="All sizes">
@@ -224,6 +241,15 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               </Animated.View>
             ))}
           </ScrollView>
+          {seasonal.length > 0 && (
+            <>
+              <View style={styles.sectionRow}>
+                <Text style={[type.section, { color: t.ink }]}>Seasonal</Text>
+                <Text style={[styles.link, { color: t.muted }]}>Past packs, still free</Text>
+              </View>
+              <PackRow packs={seasonal} live={false} onUse={(tpl, pack) => onCreateFrom(projectFromTemplate(tpl, pack.name))} />
+            </>
+          )}
         </View>
 
         <View onLayout={(e) => setDesignsY(e.nativeEvent.layout.y)}>
