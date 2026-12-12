@@ -5,7 +5,7 @@ import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'rea
 import { formatLabel, livePacks, pastPacks, projectFromTemplate, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
 import { CarouselSheet } from './CarouselSheet';
 import { DumpSheet } from './DumpSheet';
-import { PackRow, thumbWidth } from './PackRow';
+import { cardWidth, PackRow, thumbWidth } from './PackRow';
 import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -233,15 +233,13 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               );
             })}
           </View>
-          <ScrollView key={tplFormat} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tplRow} decelerationRate="fast" snapToInterval={TPL_W + 12}>
+          <ScrollView key={tplFormat} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tplRow}>
             {TEMPLATES[tplFormat].map((tpl, i) => (
               <Animated.View key={tpl.id} entering={FadeInRight.delay(Math.min(i, 5) * 60).springify().damping(springs.soft.damping)}>
                 <PressableScale onPress={() => onCreateFrom(projectFromTemplate(tpl))} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`Use template ${tpl.name}`}
-                  style={[styles.tplCard, { backgroundColor: t.card }, lift(t)]}>
-                  <View style={[styles.tplWell, { backgroundColor: t.well, height: TPL_W * 1.05 }]}>
-                    <View style={styles.tplShadow}>
-                      <TemplateThumb tpl={tpl} width={thumbWidth(tplFormat, TPL_W)} offset={i * 2} />
-                    </View>
+                  style={[styles.tplCard, { width: cardWidth(tplFormat, TPL_W), backgroundColor: t.card }, lift(t)]}>
+                  <View style={styles.tplThumb}>
+                    <TemplateThumb tpl={tpl} width={thumbWidth(tplFormat, TPL_W)} offset={i * 2} />
                   </View>
                   <Text style={[styles.tplName, { color: t.ink }]} numberOfLines={1}>{tpl.name}</Text>
                   <Text style={[styles.tplMeta, { color: t.muted }]}>{tpl.slots.length} {tpl.slots.length === 1 ? 'photo' : 'photos'}{tpl.texts.length ? ' · title' : ''}</Text>
@@ -395,10 +393,10 @@ const styles = StyleSheet.create({
   chipText: { ...font.bold, fontSize: 13 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: PAD },
   tplRow: { gap: 12, paddingHorizontal: PAD, paddingBottom: 30 },
-  tplCard: { width: TPL_W, borderRadius: 24, padding: 8, paddingBottom: 12 },
-  tplWell: { borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  tplShadow: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  tplName: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 8, paddingHorizontal: 4 },
+  tplCard: { borderRadius: 22, padding: 6, paddingBottom: 12 },
+  // The template edge to edge at its real shape, as it will look on Instagram.
+  tplThumb: { borderRadius: 16, overflow: 'hidden', alignSelf: 'flex-start' },
+  tplName: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 9, paddingHorizontal: 4 },
   tplMeta: { ...font.medium, fontSize: 11, marginTop: 1, paddingHorizontal: 4 },
   cell: { width: 185 },
   card: { width: 185, height: 218, borderRadius: 24, overflow: 'hidden' },
