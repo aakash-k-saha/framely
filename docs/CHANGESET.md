@@ -17,6 +17,14 @@ Entry format:
 
 ---
 
+## 2026-12-13 02:15 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash answered the PRD decisions: sign-in required, offline screen, own API (not Supabase), model stays in the app, build and test locally first (Mumbai later), everything via the API including templates, and keep the app as dynamic as possible so releases are rarely needed.
+**Changes:**
+- `docs/PRD.md`: settled D-1, D-2, D-4, D-6, D-9, D-10. Added the "Dynamic by default" and "Synced on every device" rules. Photos now upload as the original with no user limit, and the server makes thumb, preview, large and original sizes (7.3). Content from the API now also covers fonts, wording, AI prompts and settings, and feature flags; JS ships over the air (7.4). Logs rewritten: every API call logged, shipped to a separate log store, retention by API group (7.6). Local-first setup with Docker Compose. D-3, D-5, D-7, D-8 stay open with recommendations.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/PRD.md`
+**For other agents:** Still no backend or storage code until D-3, D-5, D-7 and D-8 are answered.
+
 ## 2026-12-13 01:55 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash: rewrite the PRD for the production app (server is the one source of truth, secure and private, no fallbacks, clear detailed errors; v2 Instagram, v3 API AI providers, v4 monetization). No separate spec document and no new branch. PRD only, no code yet.
 **Changes:**

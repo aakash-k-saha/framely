@@ -1,6 +1,6 @@
 # PRD: Framely - Instagram Canvas Editor (v1, production)
 
-Status: Rewritten 2026-12-13 for the production app. Open decisions are in section 12. No code changes start until they are answered.
+Status: Rewritten 2026-12-13 for the production app. Decisions D-1, D-2, D-4, D-6, D-9 and D-10 are settled; D-3, D-5, D-7 and D-8 are open (section 12). No code changes start until they are answered.
 
 ## 1. Overview
 Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for creating Instagram posts, images and stories. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands their photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
@@ -25,6 +25,8 @@ These rules apply to every feature and every change.
 | No fallbacks | When something fails, the app says so. It never quietly uses a default, a sample, a mock AI or an older copy instead. |
 | Nothing stale | The phone caches only files that never change after upload (photo sizes stored under fixed ids). Anything that can change is fetched from the server. |
 | No dual sources | Each kind of data has exactly one home. |
+| Dynamic by default | Anything that can come from the API does: templates, packs, themes, sizes, fonts, wording, AI prompts and settings, feature flags. An App Store release is needed only for native code and the bundled AI model. |
+| Synced on every device | A change on one device shows on the user's other devices without any action from them. |
 | Secure and private | Encrypted in transit and at rest; every request is checked against its owner; nobody else can read a user's photos or designs. |
 | Clear errors | Every error shows a plain title, what happened, what to do next, and details with a code and a reference id for support. |
 
@@ -32,13 +34,14 @@ These rules apply to every feature and every change.
 - Video and reels editing (the reveal video export in 5.14 is the only video).
 - Image generation or AI photo edits (background removal, AI filters).
 - Android.
-- Use without a connection (see section 12, D-2).
+- A web version (section 12, D-8).
+- Use without a connection. The app shows a clear offline screen instead (section 8).
 - Direct posting to Instagram (v2), API-based AI providers (v3), payments (v4). See section 11.
 
 ## 5. Features
 
 ### 5.1 Accounts
-- Sign in with Apple, and email sign-in by one-time code. No passwords stored by Framely.
+- Sign-in is required before using the app. Sign in with Apple, and email sign-in by one-time code. No passwords stored by Framely.
 - Signing in on another device shows the same designs, photos and settings.
 - Settings lists signed-in devices; any device can be signed out remotely.
 - Delete account in Settings removes all designs, photos, settings and AI records after a 7-day grace period, with the date shown.
@@ -85,10 +88,11 @@ Custom sizes between 320 and 4096 px are also allowed.
 ### 5.8 My Designs
 - Designs save to the server automatically, 0.4 s after each change.
 - Home lists designs newest first, drawn from small thumbnails, in a recycled list. Open, duplicate and delete. Delete can be undone for 6 seconds; deleted designs and their photos are removed for good after 7 days.
+- The design list and an open design refresh when the app returns to the foreground and when the server reports a change, so edits from another device appear without reopening.
 - If a design was changed on another device since it was opened, saving shows "This design was changed on another device" with a button to load the latest version. Nothing is overwritten silently.
 
 ### 5.9 Export
-- Export PNG or JPG at full resolution (1080 px wide per slide) to the Photos library, or through the iOS share sheet. Export uses the full-size photo; the editor uses the preview size.
+- Export PNG or JPG at full resolution (1080 px wide per slide) to the Photos library, or through the iOS share sheet. Export uses the large or original photo size (section 7.3); the editor uses the preview size.
 - Optional "Made with Framely" label, off by default.
 
 ### 5.10 One-tap "Make it for me"
@@ -140,7 +144,8 @@ Custom sizes between 320 and 4096 px are also allowed.
 | File storage | Private S3-compatible bucket, encrypted, reached only through signed URLs that expire after 5 minutes |
 | Image worker | Makes fixed photo sizes after each upload |
 | Error and crash reporting | A hosted service for the app and the API |
-| Environments | `dev`, `staging`, `prod`, each with its own database, bucket and keys |
+| Environments | Built and tested locally first: the API, Postgres, an S3-compatible store and the log store run on one machine with Docker Compose, and the phone talks to it. Hosted `staging` and `prod` come later, each with its own database, bucket and keys; region planned as Mumbai. |
+| App updates without review | JavaScript changes ship as over-the-air updates (EAS Update). Only native code changes and the bundled AI model need an App Store release. |
 | Build | EAS Build or Xcode on a Mac |
 
 ### 7.2 Data model
@@ -153,7 +158,7 @@ Every table that holds user data has `owner_id`. Ids are UUIDs made by the serve
 | `user_settings` | Theme, onboarding done, recap on or off, last recap month |
 | `designs` | Name, size, background, slides, caption and hashtags, frames (JSON), version number, thumbnail |
 | `photos` | Storage key, type, size, checksum, status (uploading, processing, ready, failed) |
-| `photo_variants` | The thumb, preview and full sizes of each photo |
+| `photo_variants` | The thumb, preview, large and original sizes of each photo |
 | `photo_annotations` | AI description and tags, with the model that wrote them |
 | `ai_runs` | One row per AI request: task, model, time taken, tokens, outcome, error code, device |
 | `content_releases` | Versioned templates, packs, themes, size presets, font ids and feature flags |
@@ -162,25 +167,37 @@ Every table that holds user data has `owner_id`. Ids are UUIDs made by the serve
 A frame refers to its photo by `photoId`, never by a file path.
 
 ### 7.3 Photos
-1. The app resizes the picked photo to the upload cap (section 12, D-3), converts it to JPEG and removes location data.
-2. The app asks the API for an upload URL, uploads straight to storage, then confirms.
-3. The server checks the file type from its bytes, size and dimensions, and the worker makes three sizes:
+Users are not limited in what they pick. The app uploads the photo file exactly as the phone holds it (HEIC, JPEG or PNG, any resolution); the server makes the smaller sizes the app needs. For reference, an iPhone 14 Plus photo is 12 MP (4032 x 3024) and a 48 MP photo from newer Pro models is 8064 x 6048.
+
+1. The app asks the API for an upload URL and uploads the original straight to storage. Large files upload in parts and resume after a dropped connection.
+2. The server checks the file type from its bytes and the pixel count (to reject broken or malicious files, not normal photos), then the worker makes these sizes, as JPEG:
 
 | Size | Longest side | Used for |
 | --- | --- | --- |
 | thumb | 384 px | Home cards, pickers, the photo strip |
 | preview | 1440 px | The editor canvas and the on-device AI |
-| full | The upload cap | Export only |
+| large | 4096 px | Export of posts, squares and stories |
+| original | As uploaded | Export of a frame bigger than 4096 canvas px (a photo stretched across a wide carousel), and Download my data |
 
+3. Export reads the smallest stored size that covers the frame at its size on the canvas, one photo at a time.
 4. Until the sizes are ready the frame shows progress; if processing fails, it shows the error with Retry.
+5. Location data in the file: see section 12, D-7.
 
-The phone caches downloaded sizes by photo id and size, up to a fixed limit, oldest removed first. A size never changes, so a cached file is never out of date. The cache is cleared on sign-out.
+The phone caches downloaded sizes by photo id and size, up to a fixed limit, oldest removed first. A size never changes, so a cached file is never out of date. The cache is cleared on sign-out. The phone never decodes a photo larger than the size the screen needs.
 
-### 7.4 Content from the server
-- Templates, trend and seasonal packs, themes, size presets, the list of font ids and feature flags are published as a versioned content release.
-- The app loads the current release at start and when it returns to the foreground, and keeps it in memory only.
+### 7.4 Content and settings from the server
+Everything below is loaded from the API, so it changes without an app release:
+- Templates, trend and seasonal packs, themes and colours, size presets.
+- Fonts: the font files are downloaded by the app and cached by id and version.
+- Wording on screens, onboarding, and error messages.
+- AI prompts, output schemas and AI settings (temperature, token limits, image size), each release tied to the model it was tested with.
+- Feature flags, to switch a feature on or off for everyone or for testers.
+
+How it works:
+- Content is published as a versioned release. The app loads the current release at start and when it returns to the foreground, and keeps it in memory only.
 - A release states the oldest app version it works with. An older app shows "Update Framely to use the new templates".
-- The app build contains only the app icon, splash screen, UI icons and the editor's font files.
+- The app build contains only native code, the app icon and splash screen (iOS requires these), the UI icon set, and the AI model.
+- JavaScript changes to the app itself ship as over-the-air updates. Native code changes and a new AI model need an App Store release.
 
 ### 7.5 Architecture: the AI is its own service
 | Layer | Folder | What it owns | Knows about the model? |
@@ -195,14 +212,24 @@ The phone caches downloaded sizes by photo id and size, up to a fixed limit, old
 - Providers live in `src/ai/providers/`. `llama.ts` is the only provider the app uses. `mock.ts` is used by tests only.
 
 ### 7.6 Logs
-| Log | Holds | Kept for |
-| --- | --- | --- |
-| API requests | Request id, route, status, time taken, user id. No bodies, tokens or photo content. | 30 days |
-| App errors and crashes | Error code, request id, screen, app version, device model, stack trace | 90 days |
-| AI runs | Task, model, time taken, tokens, outcome, error code, device memory | 90 days |
-| Security audit | Sign-ins, sign-outs, token reuse, exports, account deletion | 1 year |
+Every API call is logged, so any request can be traced end to end. Logging must never slow the API down.
 
-Prompts, AI outputs, photos and design text are not logged unless the user opts in (section 12, D-5).
+What each call records: request id, time, user id, device id, app version, method and route, status, time taken, request and response size, error code, and the time spent in the database and in storage. The same request id is shown on the user's error screen and sent to error reporting, so one id finds everything about a failure.
+
+How it is written, so it is not a bottleneck: the API writes each log line as structured JSON to its output and moves on; a separate log collector ships the lines in batches to a log store built for search (not the main Postgres database). Locally this runs in the same Docker Compose setup.
+
+Proposed detail and retention by kind of API (section 12, D-5):
+
+| API group | What is kept beyond the standard fields | Searchable | Then |
+| --- | --- | --- | --- |
+| Sign-in and tokens | Outcome and reason. Never tokens, codes or email bodies. Also written to `audit_events`. | 90 days | Audit: 1 year |
+| Design writes (create, save, delete, restore) | Request body with personal text masked, version before and after | 30 days | Compressed archive in storage, 1 year |
+| Reads (list designs, open design, content) | Standard fields only | 14 days | Deleted |
+| Photo upload and processing | File type, size, dimensions, processing time and result. Never the image. | 30 days | Archive, 1 year |
+| AI runs | Task, model, prompt release, time, tokens, outcome. Prompts and outputs only with user opt-in. Also in `ai_runs`. | 90 days | Archive, 1 year |
+| App errors and crashes | Error code, request id, screen, device model, stack trace | 90 days | Deleted |
+| Account deletion and data export | Who, when, result. Also in `audit_events`. | 1 year | Audit: as long as the law requires |
+
 
 ## 8. Errors
 - The API returns one error shape: `code`, `title`, `message`, `action`, `retryable`, `requestId`.
@@ -221,11 +248,11 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 - Every query is limited to the signed-in owner, and the database enforces the same rule with row-level security.
 - Photos are stored under the owner's id in a private bucket and reached only through signed URLs that expire after 5 minutes.
 - Access tokens last 15 minutes; refresh tokens rotate and can be used once, and reuse ends that device's session. Tokens are kept in the iOS Keychain only.
-- Uploads are checked by content, size and pixel limits; location data is removed.
+- Uploads are checked by file content and pixel count; location data is handled as decided in D-7.
 - Rate limits on sign-in, uploads and writes.
 - No secrets in the app or the repo; CI scans for them.
 - No staff reads user photos or designs. Production database access is limited to named people and logged.
-- Privacy policy, App Store privacy labels, in-app account deletion and data export before launch. Hosting region and the privacy laws that apply are confirmed before launch (section 12, D-9).
+- Privacy policy, App Store privacy labels, in-app account deletion and data export before launch. Hosting is planned in Mumbai; the privacy laws that apply (India's DPDP Act, GDPR if offered in the EU) are confirmed before launch.
 - A security review and a backup restore test before launch.
 
 ## 10. Success criteria
@@ -247,25 +274,31 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | v3 | API-based AI providers alongside the on-device model, added as providers behind `AiService`. Calls go through Framely's server, which holds the provider keys and tracks usage; keys never go into the app. |
 | v4 | Monetization: plans, subscriptions and entitlements. Not designed yet; the data model leaves room for these tables. |
 
-## 12. Open decisions
+## 12. Decisions
+
+### Settled
+| # | Decision |
+| --- | --- |
+| D-1 | Sign-in is required to use the app. |
+| D-2 | No connection shows a clear full-screen offline message. No cached designs are shown offline. |
+| D-4 | Framely's own API on Postgres and S3-compatible storage. Not Supabase. |
+| D-6 | The AI model stays inside the app, so Framely installs and feels like one application. |
+| D-9 | Build and test everything locally first. Hosting is decided after that, planned in Mumbai. |
+| D-10 | Everything comes through the API, templates included. Designs on the current test phones are not kept: the new build does not read the old on-phone files, and test phones reinstall the app. |
+
+### Open
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| D-1 | Sign-in required before first use? | Yes. A guest mode would need data stored outside the server. |
-| D-2 | What happens without a connection? | Online required, with a clear full-screen message. Read-only cached designs would be a second copy that can go stale. |
-| D-3 | Photo upload cap | 4096 px on the longest side, JPEG quality 0.9. Originals stay in the user's Photos library. |
-| D-4 | Own API (Node, Postgres, S3) or a managed backend such as Supabase? | Own API on managed Postgres and S3, for control over access rules, logs, and v2 and v3. |
-| D-5 | What is logged by default? | Errors, crashes and AI run records with no content. Prompts and AI outputs only with opt-in. |
-| D-6 | Ship the model inside the app, or download it after install? | Keep it in the app for v1, as already decided. Revisit after the performance work. |
-| D-7 | Remove location data from uploads? | Yes, always. |
-| D-8 | Keep the web preview? | For development only, against the `dev` server, with no browser storage. |
-| D-9 | Hosting region and privacy laws (for example India's DPDP Act, GDPR if offered in the EU) | Choose the region closest to the first users and confirm the laws before launch. |
-| D-10 | Keep designs on the current test phones? | No. Delete and reinstall the app; the new build does not read the old on-phone files. |
+| D-3 | Photo sizes | No limit for users: upload the original as picked, and the server makes thumb, preview and large sizes (section 7.3). Only a pixel-count check to reject broken files. |
+| D-5 | API log detail and retention | Every call logged with the fields and retention in section 7.6, shipped in batches to a separate log store. |
+| D-7 | Photo location data | Remove it from every stored size, including the original. |
+| D-8 | Web version | Mobile only for now. A web version is possible later, with AI through API providers (v3), because the on-device model cannot run the same way in a browser. The current web preview stays for development, against the local API. |
 
 ## 13. Milestones
-1. Foundations: decisions in section 12, API service skeleton, `dev` and `staging`, CI with lint, typecheck, tests and secret scan.
-2. Accounts: sign-in, sessions, Keychain, devices list, sign-out, account deletion, data export.
-3. Designs and photos on the server: API, upload flow, photo sizes, image cache, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
+1. Foundations: local setup with Docker Compose (API, Postgres, S3-compatible store, log store), API skeleton, CI with lint, typecheck, tests and secret scan.
+2. Accounts: required sign-in, sessions, Keychain, devices list, sign-out, account deletion, data export.
+3. Designs and photos on the server: API, original upload with resume, photo sizes, image cache, sync across devices, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
 4. Remove on-phone storage: `designs.json`, `prefs.json`, the `photos/` folder, sample photos and designs, the second model folder, and the mock AI fallback.
-5. Content from the server: content releases and publishing; remove the hard-coded templates, packs, themes and sizes.
-6. Errors, logs and AI: shared error codes and error component, no hidden errors, crash reporting, AI run records, AI results saved to the server, AI only when idle.
-7. Performance and launch readiness: preview sizes everywhere, Home cards from thumbnails in recycled lists, only the icons used are imported; security review, restore test, privacy policy and labels, `prod` environment.
+5. Content from the server: content releases for templates, packs, themes, sizes, fonts, wording, AI prompts and feature flags; remove the hard-coded versions; over-the-air app updates.
+6. Errors, logs and AI: shared error codes and error component, no hidden errors, API call logging, crash reporting, AI run records, AI results saved to the server, AI only when idle.
+7. Performance and launch readiness: preview sizes everywhere, Home cards from thumbnails in recycled lists, only the icons used are imported; security review, restore test, privacy policy and labels; hosted `staging` and `prod`.
