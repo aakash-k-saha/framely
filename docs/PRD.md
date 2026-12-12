@@ -162,15 +162,16 @@ The app is split so that changing the model never touches the editing logic.
 5. Chat UI, photo-aware captions and content references, polish and testing on iPhone 14 Plus.
 
 ## 11. Next sprint
+Agreed plan for the next sprint. Not built yet. Everything stays offline, with no server and no account, and every template stays free.
+
 **Growth loops**
-- Opt-in "Made with Framely" mark (off by default); keeping it on unlocks a bonus template.
-- Shareable templates: export a layout as a QR code or a small file that friends open in Framely (no server).
-- Remix a design: open a friend's shared design and reuse its layout with your own photos.
+- **"Made with Framely" label.** An optional switch at export, off by default. It gives no reward, and nothing is locked or unlocked by it. A subscription or one-time purchase is a possible future decision and is out of scope here.
+- **Share layout** (replaces the earlier "shareable templates" and "remix" ideas). A "Share layout" button on the person's own designs, including edited templates, shares a link through the iOS share sheet. The link carries the layout itself (frame positions, sizes, rotation, text, fonts, colours, background), with no photos. No server is involved. Framely decodes the link on the phone and opens the layout ready for the person's own photos. Friends without the app land on a simple static "Get Framely" page with an App Store link. No QR code for now.
 
 **Reasons to come back**
-- Trend packs: seasonal and trending templates in each update (Diwali, New Year, recap formats, "year in photos").
-- Monthly recap: an automatic "your month in photos" story, ready to post.
-- Before and after reveal: a story format that animates from the plain photo to the finished design.
+- **Trend packs** (Diwali, Holi, New Year, Valentine's, "year in photos" and so on). Bundled in the app ahead of time, each one hidden until its date, then shown in a "Trending" row on Home and announced by a local notification (no server). Each app update adds the next few months of packs. Past packs move to a "Seasonal" section. All free.
+- **Monthly recap.** Built automatically on the morning of the 1st for the previous month, reusing the photo dump engine (5.11). 9:16 story by default, with an option to switch to post size. A local reminder is on by default and easy to turn off.
+- **Before and after reveal.** A one-tap "Export as reveal video", about 6 seconds at 30 fps. Elements come in step by step on a timeline built from the design's layers, using motion presets defined in code (shrink to frame, slide in, drop in, write on). Frames are drawn with the same canvas renderer and encoded to MP4 on the phone with AVFoundation. No music, so people add trending sounds on Instagram. This is Framely's first video export.
 
 **Privacy as the pitch**
 - Lead App Store screenshots and copy with "Your photos never leave your phone": no account, no upload, the AI runs on the iPhone.
