@@ -13,7 +13,10 @@
         "ITSAppUsesNonExemptEncryption": false,
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true
-      }
+      },
+      "associatedDomains": [
+        "applinks:framely.app"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -75,6 +78,7 @@
           }
         }
       ]
-    ]
+    ],
+    "scheme": "framely"
   }
 }

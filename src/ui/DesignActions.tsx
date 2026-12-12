@@ -1,4 +1,4 @@
-import { Copy, Trash2, Undo2 } from 'lucide-react-native';
+import { Copy, Link2, Trash2, Undo2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
@@ -11,11 +11,12 @@ import { font, lift, radius, type, useTheme } from './theme';
 export const MAX_NAME = 40;
 
 /** Rename, duplicate or delete one design. The name is saved when the sheet closes. */
-export function DesignActionsSheet({ design, onClose, onRename, onDuplicate, onDelete, bottomInset }: {
+export function DesignActionsSheet({ design, onClose, onRename, onDuplicate, onDelete, onShareLayout, bottomInset }: {
   design: Project | null;
   onClose: () => void;
   onRename: (id: string, name: string) => void;
   onDuplicate: (id: string) => void;
+  onShareLayout?: (id: string) => void;
   onDelete: (id: string) => void;
   bottomInset: number;
 }) {
@@ -80,6 +81,16 @@ export function DesignActionsSheet({ design, onClose, onRename, onDuplicate, onD
               <Text style={[styles.actionText, { color: '#E5484D' }]}>Delete</Text>
             </PressableScale>
           </View>
+          {onShareLayout && (
+            <PressableScale onPress={() => { commit(); onShareLayout(d.id); onClose(); }} pressedScale={0.97} accessibilityRole="button" accessibilityLabel="Share layout"
+              style={[styles.action, styles.wide, { backgroundColor: t.card, borderColor: t.line }]}>
+              <View style={[styles.icon, { backgroundColor: t.well }]}><Link2 size={18} color={t.ink} strokeWidth={2.2} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.actionText, { color: t.ink }]}>Share layout</Text>
+                <Text style={[styles.meta, { color: t.muted, marginTop: 0 }]}>A link with the layout inside. Your photos stay here.</Text>
+              </View>
+            </PressableScale>
+          )}
           <PressableScale onPress={close} pressedScale={0.97} accessibilityRole="button" accessibilityLabel="Done"
             style={[styles.done, { backgroundColor: t.primary }]}>
             <Text style={[styles.doneText, { color: t.onPrimary }]}>Done</Text>
@@ -91,15 +102,15 @@ export function DesignActionsSheet({ design, onClose, onRename, onDuplicate, onD
 }
 
 /** "Deleted 'X'" with Undo, floating above the nav. */
-export function UndoToast({ text, onUndo, bottom, undoLabel = 'Undo delete' }: { text: string | null; onUndo: () => void; bottom: number; undoLabel?: string }) {
+export function UndoToast({ text, onUndo, bottom, undoLabel = 'Undo delete', actionText = 'Undo', Icon = Undo2 }: { text: string | null; onUndo: () => void; bottom: number; undoLabel?: string; actionText?: string; Icon?: typeof Undo2 }) {
   const t = useTheme();
   if (!text) return null;
   return (
     <Animated.View entering={FadeInDown.springify().damping(18)} exiting={FadeOutDown.duration(180)} style={[styles.toast, { bottom, backgroundColor: t.mode === 'light' ? '#18181B' : '#2A2A30' }, lift(t, 2)]}>
       <Text style={styles.toastText} numberOfLines={1}>{text}</Text>
       <PressableScale onPress={onUndo} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={undoLabel} style={[styles.undo, { backgroundColor: t.accent }]}>
-        <Undo2 size={15} color={t.onAccent} strokeWidth={2.4} />
-        <Text style={[styles.undoText, { color: t.onAccent }]}>Undo</Text>
+        <Icon size={15} color={t.onAccent} strokeWidth={2.4} />
+        <Text style={[styles.undoText, { color: t.onAccent }]}>{actionText}</Text>
       </PressableScale>
     </Animated.View>
   );
@@ -115,6 +126,7 @@ const styles = StyleSheet.create({
   action: { flex: 1, height: 60, borderRadius: 20, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   actionText: { ...font.bold, fontSize: 15 },
+  wide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', marginTop: 10, height: 66 },
   done: { height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   doneText: { ...font.bold, fontSize: 16 },
   toast: { position: 'absolute', left: 20, right: 20, height: 56, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, gap: 10 },

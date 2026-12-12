@@ -15,3 +15,4 @@ export * from './layout';
 export * from './magic';
 export * from './carousel';
 export * from './dump';
+export * from './shareLayout';

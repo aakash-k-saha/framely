@@ -14,7 +14,7 @@ import { AppState, Platform, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
-import { applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
+import { layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
 import { sampleDesigns } from './src/ui/designs';
 import { DEFAULT_PREFS, loadDesigns, loadPrefs, saveDesigns, savePrefs, type Prefs } from './src/ui/persist/storage';
 import { Onboarding } from './src/ui/Onboarding';
@@ -25,6 +25,10 @@ import { HomeScreen } from './src/ui/HomeScreen';
 import { useInsets } from './src/ui/insets';
 import { HomeV3 } from './src/ui/HomeV3';
 import { UndoToast } from './src/ui/DesignActions';
+import { ArrowUpRight } from 'lucide-react-native';
+import { onSharedLayout, openLayoutUrl, watchLinks } from './src/ui/incoming';
+import { LayoutInviteSheet } from './src/ui/LayoutInviteSheet';
+import { shareLayoutLink } from './src/ui/persist/shareLink';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
 // Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
@@ -171,6 +175,26 @@ function Screens({ variant }: { variant: Variant }) {
       return [...list.slice(0, i + 1), copy, ...list.slice(i + 1)];
     });
 
+  // Share layout: the link carries the layout; a link that arrives opens the invite sheet.
+  const [incoming, setIncoming] = useState<Project | null>(null);
+  useEffect(() => {
+    const off = onSharedLayout(setIncoming);
+    const stop = watchLinks();
+    return () => { off(); stop(); };
+  }, []);
+  const [linkNote, setLinkNote] = useState<{ text: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!linkNote) return;
+    const id = setTimeout(() => setLinkNote(null), 7000);
+    return () => clearTimeout(id);
+  }, [linkNote]);
+  const shareLayout = async (id: string) => {
+    const d = designs?.find((x) => x.id === id);
+    if (!d) return;
+    // In the preview the link is copied; the toast's Open acts out a friend tapping it.
+    if ((await shareLayoutLink(d)) === 'copied') setLinkNote({ text: 'Layout link copied', url: layoutLink(d) });
+  };
+
   if (!designs) return <View style={{ flex: 1 }} />;
 
   return (
@@ -185,10 +209,16 @@ function Screens({ variant }: { variant: Variant }) {
             onOpen: (id: string) => { const d = designs.find((x) => x.id === id); if (d) open(d); },
             onCreate: (s: { width: number; height: number }) => open(newProject(s.width, s.height, `Design ${designs.length + 1}`)),
           };
-          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onDump={dump} onCarousel={(n, shape) => open(newCarousel(n, shape, `Carousel ${designs.length + 1}`))} onRename={rename} onDuplicate={duplicate} onDelete={remove} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
+          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onDump={dump} onCarousel={(n, shape) => open(newCarousel(n, shape, `Carousel ${designs.length + 1}`))} onRename={rename} onDuplicate={duplicate} onDelete={remove} onShareLayout={shareLayout} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
         })()
       )}
       {!editor && <UndoToast text={deleted ? `Deleted “${deleted.design.name}”` : null} onUndo={restore} bottom={insets.bottom + 100} />}
+      {!editor && !deleted && (
+        <UndoToast text={linkNote?.text ?? null} actionText="Open" Icon={ArrowUpRight} undoLabel="Open the link as a friend would"
+          onUndo={() => { if (linkNote) openLayoutUrl(linkNote.url); setLinkNote(null); }} bottom={insets.bottom + 100} />
+      )}
+      <LayoutInviteSheet layout={incoming} onClose={() => setIncoming(null)} bottomInset={insets.bottom}
+        onUse={(p) => { setIncoming(null); setEditor(null); open({ ...p, name: `Shared layout ${designs.length + 1}` }); }} />
     </View>
   );
 }

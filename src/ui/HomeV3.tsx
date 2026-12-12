@@ -36,11 +36,12 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, onDump, insets }: {
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, onDump, onShareLayout, insets }: {
   designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void;
   onMagic: (photos: Photo[]) => void;
   onCarousel: (slides: number, shape: SlideShape) => void;
   onDump: (photos: Photo[], title: string) => void;
+  onShareLayout: (id: string) => void;
   onRename: (id: string, name: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
   insets: { top: number; bottom: number };
 }) {
@@ -301,7 +302,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
         onMake={(ps) => { setDumpPick(false); onDump(ps, 'photo dump'); }} />
       <MagicPicker open={magicOpen} onClose={() => setMagicOpen(false)} onMake={(ps) => { setMagicOpen(false); onMagic(ps); }} bottomInset={insets.bottom} />
 
-      <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} bottomInset={insets.bottom} />
+      <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} onShareLayout={actionsFor?.sample ? undefined : onShareLayout} bottomInset={insets.bottom} />
 
       <Sheet open={newOpen} onClose={() => setNewOpen(false)} bottomInset={insets.bottom}>
         <Text style={[type.title, { color: t.ink }]}>New design</Text>

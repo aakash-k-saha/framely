@@ -1,9 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
-import { Check, Copy, Download, Share } from 'lucide-react-native';
+import { Check, Copy, Download, Link2, Share } from 'lucide-react-native';
+import { openLayoutUrl } from './incoming';
+import { shareLayoutLink } from './persist/shareLink';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
-import { ratioLabel, slideCount, slideWidth, type Project } from '../core';
+import { layoutLink, ratioLabel, slideCount, slideWidth, type Project } from '../core';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
@@ -29,6 +31,9 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
   const [format, setFormat] = useState<ExportFormat>('jpg');
   const [stage, setStage] = useState<Stage>({ k: 'idle' });
   const [label, setLabelState] = useState(labelOn);
+  const [linkCopied, setLinkCopied] = useState(false);
+  useEffect(() => { if (open) setLinkCopied(false); }, [open]);
+  const shareLayout = async () => setLinkCopied((await shareLayoutLink(project)) === 'copied');
   const setLabel = (v: boolean) => { labelOn = v; setLabelState(v); setStage({ k: 'idle' }); };
   useEffect(() => { if (open) setStage({ k: 'idle' }); }, [open]);
 
@@ -122,6 +127,19 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
           </PressableScale>
         </View>
       )}
+      {!project.sample && (
+        <View style={styles.linkRow}>
+          <PressableScale onPress={shareLayout} pressedScale={0.96} accessibilityRole="button" accessibilityLabel="Share layout as a link" style={styles.linkBtn}>
+            <Link2 size={15} color={t.muted} strokeWidth={2.4} />
+            <Text style={[styles.linkText, { color: t.muted }]}>{linkCopied ? 'Layout link copied' : 'Share layout as a link'}</Text>
+          </PressableScale>
+          {linkCopied && (
+            <PressableScale onPress={() => { onClose(); openLayoutUrl(layoutLink(project)); }} accessibilityRole="button" accessibilityLabel="Open the link as a friend would" style={styles.linkBtn}>
+              <Text style={[styles.linkText, { color: t.accent }]}>Open it</Text>
+            </PressableScale>
+          )}
+        </View>
+      )}
     </Sheet>
   );
 }
@@ -152,6 +170,9 @@ function PostCard({ caption, hashtags }: { caption: string; hashtags: string[] }
 }
 
 const styles = StyleSheet.create({
+  linkRow: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 6 },
+  linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
+  linkText: { ...font.bold, fontSize: 13 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10 },
   labelTitle: { ...font.bold, fontSize: 14 },
   labelNote: { ...font.medium, fontSize: 12, marginTop: 1 },

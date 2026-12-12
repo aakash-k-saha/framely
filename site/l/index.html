@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A Framely layout for you</title>
+<meta name="description" content="Someone shared a Framely layout. Open it in Framely and add your own photos.">
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#F4F1EC; --card:#FFFFFF; --ink:#141416; --muted:#8E8E95; --accent:#FF6A1F; --line:rgba(20,20,22,.08); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0E0E10; --card:#1B1B1E; --ink:#F4F4F6; --muted:#8A8A92; --line:rgba(255,255,255,.08); } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font:500 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:24px; }
+  main { width:100%; max-width:420px; }
+  .mark { width:52px; height:52px; border-radius:16px; background:#141416; position:relative; margin-bottom:28px; box-shadow:0 12px 30px rgba(20,20,40,.12); }
+  .mark i { position:absolute; width:22px; height:28px; border-radius:4px; border:2px solid #fff; }
+  .mark i:first-child { left:10px; top:11px; background:#E9E4DA; transform:rotate(-8deg); }
+  .mark i:last-child { left:20px; top:13px; background:var(--accent); transform:rotate(7deg); }
+  .kicker { font-weight:800; font-size:12px; letter-spacing:.14em; color:var(--accent); }
+  h1 { font-size:38px; line-height:1.05; letter-spacing:-.04em; font-weight:800; margin:8px 0 12px; }
+  p { color:var(--muted); margin:0 0 28px; }
+  .card { background:var(--card); border-radius:28px; padding:20px; box-shadow:0 10px 24px rgba(26,26,46,.07); }
+  #preview { display:block; width:100%; height:auto; border-radius:10px; background:var(--bg); }
+  .btn { display:flex; align-items:center; justify-content:center; height:58px; border-radius:999px; font-weight:800; font-size:16px; text-decoration:none; margin-top:12px; }
+  .primary { background:var(--accent); color:#fff; }
+  .secondary { background:var(--ink); color:var(--bg); }
+  small { display:block; text-align:center; color:var(--muted); margin-top:18px; font-size:12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true"><i></i><i></i></div>
+  <div class="kicker">SHARED LAYOUT</div>
+  <h1>A Framely layout for you.</h1>
+  <p>Open it in Framely and fill it with your own photos. The layout travels inside this link, so nothing was uploaded anywhere.</p>
+  <div class="card">
+    <canvas id="preview" width="600" height="300" aria-label="Layout preview"></canvas>
+    <a class="btn primary" id="open" href="framely://layout">Open in Framely</a>
+    <a class="btn secondary" id="store" href="https://apps.apple.com/app/framely">Get Framely on the App Store</a>
+  </div>
+  <small>Framely is a photo collage studio for iPhone. Your photos never leave your phone.</small>
+</main>
+<script>
+  // The layout code is after "#", which browsers never send to a server. It is only read here, to draw the preview.
+  (function () {
+    var code = location.hash.slice(1);
+    if (!/^[A-Za-z0-9_-]{8,20000}$/.test(code)) return;
+    document.getElementById('open').href = 'framely://layout#' + code;
+    try {
+      var b64 = code.replace(/-/g, '+').replace(/_/g, '/');
+      var bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+      var d = JSON.parse(decodeURIComponent(Array.prototype.map.call(bin, function (c) { return '%' + ('0' + c.charCodeAt(0).toString(16)).slice(-2); }).join('')));
+      var cv = document.getElementById('preview'), ctx = cv.getContext('2d');
+      var maxW = 600, maxH = 360, s = Math.min(maxW / d.w, maxH / d.h);
+      cv.width = Math.round(d.w * s); cv.height = Math.round(d.h * s);
+      ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(d.b) ? d.b : '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      (d.f || []).slice(0, 30).forEach(function (r) {
+        ctx.save(); ctx.translate(r[0] * s, r[1] * s); ctx.rotate(r[4] * Math.PI / 180);
+        ctx.fillStyle = '#DDDDE2'; ctx.fillRect(-r[2] * s / 2, -r[3] * s / 2, r[2] * s, r[3] * s); ctx.restore();
+      });
+      (d.t || []).slice(0, 30).forEach(function (r) {
+        ctx.save(); ctx.translate(r[0] * s, r[1] * s); ctx.rotate(r[3] * Math.PI / 180);
+        ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(r[7]) ? r[7] : '#141416'; ctx.font = '700 ' + Math.max(8, r[6] * s) + 'px -apple-system, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(r[4]).slice(0, 60), 0, 0); ctx.restore();
+      });
+      if (d.s > 1) { ctx.strokeStyle = 'rgba(20,20,22,.3)'; ctx.setLineDash([6, 5]); for (var i = 1; i < d.s; i++) { ctx.beginPath(); ctx.moveTo(i * cv.width / d.s, 0); ctx.lineTo(i * cv.width / d.s, cv.height); ctx.stroke(); } }
+    } catch (e) { document.getElementById('preview').style.display = 'none'; }
+  })();
+</script>
+</body>
+</html>
