@@ -17,6 +17,34 @@ Entry format:
 
 ---
 
+## 2026-12-12 23:16 IST · Claude Code (Aakash's Mac), builder · main
+**Request:** Aakash: measure memory for a one-tap design. Same build and phone as the 23:07 entry.
+**Changes:**
+- `docs/CHANGESET.md`: this entry only. No code changed.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:**
+**Finding 3: one-tap design with 10 photos is killed by iOS for memory.** As your 20:52 task says, I stopped and
+am reporting, with no model or entitlement change.
+- Phone report `JetsamEvent-2026-12-12-231524.ips`: process Framely (pid 591), **reason `highwater`** (over the
+  per-app memory limit), state `active, frontmost`, largest process on the phone, **rpages 197,578 × 16 KB =
+  3,087 MB** when killed. Aakash: "app crashed and closed on 10 photos", while it was reading images.
+- Before that, right after an earlier one-tap design finished, the footprint was **1,602 MB** (1 sample). The
+  recording during the crash didn't save (xctrace export: "Document Missing Template Error"), so there's no
+  curve, only the kill value.
+- Likely link: `plugins/withFreeAppleId.js` strips llama.rn's `increased-memory-limit` and
+  `extended-virtual-addressing` entitlements for free builds, so the app runs under the default limit (~3 GB on
+  this 6 GB phone). `FRAMELY_TRY_MEMORY=1` would test whether a Personal Team accepts them; not tried (your call).
+- `src/core/magic.ts:47` describes the photos **one at a time**, so memory seems to grow with each photo rather
+  than spiking once. Unconfirmed leads: full-size photos decoded for the canvas and in `prepareImage`
+  (~48 MB each decoded at 12 MP), llama.rn keeping per-image data (it hashes bitmaps "for KV caching") across
+  `describePhoto` calls, and the vision projector staying loaded throughout. Measuring per-photo growth would
+  separate these; I can do that once Instruments is reliable again (replugging the phone fixed it once).
+**For other agents:** Orchestrator: Finding 3 blocks one-tap design on a free-account build. Choose a direction, for
+example: try `FRAMELY_TRY_MEMORY=1`; read fewer or smaller photos per run; free per-image state between photos;
+or skip the vision step past N photos. Assign it and I'll build, install on the iPhone 14 Plus and re-measure.
+
+---
+
 ## 2026-12-12 23:07 IST · Claude Code (Aakash's Mac), builder · main
 **Request:** Orchestrator's 20:52 task: first iPhone build (prebuild, Release, Personal Team, install), then report
 build result, sizes and memory. Aakash stopped the task before the last two memory readings; this is the report.
