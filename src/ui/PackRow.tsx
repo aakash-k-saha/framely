@@ -4,10 +4,10 @@ import { PressableScale } from './components/PressableScale';
 import { TemplateThumb } from './TemplateThumb';
 import { font, lift, useTheme } from './theme';
 
-const W = 150;
+const W = 164;
 
-/** Thumbnail width that fits the short card well (0.9 of the card width tall) for each shape. */
-export const thumbWidth = (format: Template['format'], w: number) => (format === 'story' ? w * 0.45 : format === 'square' ? w * 0.74 : w * 0.64);
+/** Thumbnail width that fits the short card well (1.05 of the card width tall) for each shape. */
+export const thumbWidth = (format: Template['format'], w: number) => (format === 'story' ? w * 0.52 : format === 'square' ? w * 0.82 : w * 0.72);
 const PAD = 20;
 
 /** A row of trend-pack templates, each card tagged with its pack (and, while live, when it ends). */
@@ -19,7 +19,7 @@ export function PackRow({ packs, live, onUse }: { packs: TrendPack[]; live: bool
       {items.map(({ pack, tpl }, i) => (
         <PressableScale key={tpl.id} onPress={() => onUse(tpl, pack)} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`Use ${pack.name} template ${tpl.name}`}
           style={[styles.card, { backgroundColor: t.card }, lift(t), !live && { opacity: 0.92 }]}>
-          <View style={[styles.well, { backgroundColor: tpl.background, height: W * 0.9 }]}>
+          <View style={[styles.well, { backgroundColor: tpl.background, height: W * 1.05 }]}>
             <View style={styles.shadow}>
               <TemplateThumb tpl={tpl} width={thumbWidth(tpl.format, W)} offset={i * 3} />
             </View>

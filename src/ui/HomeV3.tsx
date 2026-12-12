@@ -19,7 +19,7 @@ import { SizePicker, type Size } from './SizePicker';
 import { font, glass, lift, photoGlass, radius, springs, type, useTheme, useThemeToggle } from './theme';
 
 const PAD = 20;
-const TPL_W = 150;
+const TPL_W = 164;
 const enter = (i: number) => FadeInDown.delay(70 * i).springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness);
 
 type Filter = 'all' | 'post' | 'square' | 'story';
@@ -198,7 +198,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             <PressableScale key={label} onPress={() => onCreate({ width: s.width, height: s.height })} pressedScale={0.95}
               style={[styles.tool, { backgroundColor: t.card }, lift(t)]} accessibilityRole="button" accessibilityLabel={`New ${label}`}>
               <View style={[styles.toolChip, { backgroundColor: t.mode === 'light' ? '#FFF0E6' : 'rgba(255,122,48,0.16)' }]}>
-                <Icon size={18} color={t.accent} strokeWidth={2} />
+                <Icon size={21} color={t.accent} strokeWidth={2} />
               </View>
               <View style={styles.toolText}>
                 <Text style={[styles.toolLabel, { color: t.ink }]} numberOfLines={1}>{label}</Text>
@@ -208,7 +208,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
           ))}
           <PressableScale onPress={() => setNewOpen(true)} pressedScale={0.95} style={[styles.tool, { backgroundColor: t.primary }, lift(t)]} accessibilityRole="button" accessibilityLabel="Custom size">
             <View style={[styles.toolChip, { backgroundColor: t.accent }]}>
-              <Sparkles size={18} color={t.onAccent} strokeWidth={2} />
+              <Sparkles size={21} color={t.onAccent} strokeWidth={2} />
             </View>
             <View style={styles.toolText}>
               <Text style={[styles.toolLabel, { color: t.onPrimary }]} numberOfLines={1}>Custom</Text>
@@ -238,7 +238,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               <Animated.View key={tpl.id} entering={FadeInRight.delay(Math.min(i, 5) * 60).springify().damping(springs.soft.damping)}>
                 <PressableScale onPress={() => onCreateFrom(projectFromTemplate(tpl))} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`Use template ${tpl.name}`}
                   style={[styles.tplCard, { backgroundColor: t.card }, lift(t)]}>
-                  <View style={[styles.tplWell, { backgroundColor: t.well, height: TPL_W * 0.9 }]}>
+                  <View style={[styles.tplWell, { backgroundColor: t.well, height: TPL_W * 1.05 }]}>
                     <View style={styles.tplShadow}>
                       <TemplateThumb tpl={tpl} width={thumbWidth(tplFormat, TPL_W)} offset={i * 2} />
                     </View>
@@ -281,7 +281,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               <Animated.View key={d.id} entering={FadeInRight.delay(80 * i).springify().damping(springs.soft.damping)} style={styles.cell}>
                 <PressableScale onPress={() => onOpen(d.id)} onLongPress={() => setActionsId(d.id)} delayLongPress={350} pressedScale={0.97} style={[styles.card, lift(t)]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}`}
                   accessibilityHint="Long press for rename, duplicate and delete">
-                  <DesignThumb project={d} maxW={185} maxH={196} fit="cover" />
+                  <DesignThumb project={d} maxW={185} maxH={218} fit="cover" />
                   <View style={[styles.cardRatio, photoGlass(12)]}>
                     <Text style={styles.cardRatioText}>{formatLabel(d)}</Text>
                   </View>
@@ -385,11 +385,11 @@ const styles = StyleSheet.create({
   link: { ...font.bold, fontSize: 13 },
   // Quick start: a 2 by 2 grid of short, wide cards with the icon beside the label.
   tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: PAD, marginBottom: 32 },
-  tool: { flexBasis: '45%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 10 },
-  toolChip: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  tool: { flexBasis: '45%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 22, paddingVertical: 15, paddingHorizontal: 14 },
+  toolChip: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   toolText: { flex: 1, minWidth: 0 },
-  toolLabel: { ...font.bold, fontSize: 14, letterSpacing: -0.2 },
-  toolSub: { ...font.medium, fontSize: 11.5, marginTop: 1 },
+  toolLabel: { ...font.bold, fontSize: 15.5, letterSpacing: -0.2 },
+  toolSub: { ...font.medium, fontSize: 12.5, marginTop: 1 },
   chips: { gap: 8, paddingHorizontal: PAD, marginBottom: 14 },
   chip: { height: 36, borderRadius: radius.pill, paddingHorizontal: 18, justifyContent: 'center' },
   chipText: { ...font.bold, fontSize: 13 },
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   tplName: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 8, paddingHorizontal: 4 },
   tplMeta: { ...font.medium, fontSize: 11, marginTop: 1, paddingHorizontal: 4 },
   cell: { width: 185 },
-  card: { width: 185, height: 196, borderRadius: 24, overflow: 'hidden' },
+  card: { width: 185, height: 218, borderRadius: 24, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
   magic: { marginHorizontal: PAD, marginBottom: 12, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
   pair: { flexDirection: 'row', gap: 10, marginHorizontal: PAD, marginBottom: 28 },

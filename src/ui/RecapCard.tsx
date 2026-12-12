@@ -17,7 +17,7 @@ export function RecapCard({ project, month, reminder, onOpen, onFormat, onRemind
     <View style={[styles.card, { backgroundColor: t.card }, lift(t, 2)]}>
       <PressableScale onPress={onOpen} pressedScale={0.97} accessibilityRole="button" accessibilityLabel={`Open your ${month} recap`} style={styles.main}>
         <View style={[styles.thumb, { backgroundColor: t.well }]}>
-          <DesignThumb project={project} maxW={58} maxH={78} />
+          <DesignThumb project={project} maxW={66} maxH={88} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.kicker, { color: t.accent }]}>MONTHLY RECAP</Text>
@@ -53,7 +53,7 @@ export function RecapCard({ project, month, reminder, onOpen, onFormat, onRemind
 const styles = StyleSheet.create({
   card: { marginHorizontal: 20, marginBottom: 12, borderRadius: 28, padding: 14 },
   main: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  thumb: { width: 66, height: 84, borderRadius: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  thumb: { width: 74, height: 96, borderRadius: 15, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   kicker: { ...font.heavy, fontSize: 11, letterSpacing: 1.4 },
   title: { ...font.heavy, fontSize: 17, letterSpacing: -0.5, marginTop: 1 },
   body: { ...font.medium, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
