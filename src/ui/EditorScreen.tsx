@@ -3,7 +3,7 @@ import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Typ
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { formatLabel, MAGIC_MIN, makeItForMe, pixelLabel, slideCount, slideShape, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
+import { captionDump, dumpCommands, dumpSpan, formatLabel, MAGIC_MIN, makeItForMe, pixelLabel, slideCount, slideShape, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
 import { CanvasView } from './CanvasView';
 import { ChatSheet } from './ChatSheet';
 import { IconButton } from './components/IconButton';
@@ -14,6 +14,7 @@ import { ColourCard, Dock, ToolGrid, type DockAction } from './EditorParts';
 import { nextSamplePhoto } from './samples';
 import { UndoToast } from './DesignActions';
 import { CarouselSheet } from './CarouselSheet';
+import { gatherDump } from './DumpSheet';
 import { SlideStrip } from './SlideStrip';
 import { ExportSheet } from './ExportSheet';
 import { MagicProgress } from './MagicProgress';
@@ -56,6 +57,18 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
     const res = await makeItForMe(editor, ai, { onProgress: setMagicStep });
     setMagicStep(null);
     setMagicToast(res.ok ? `Arranged ${photoCount} photos${res.plan?.caption ? ' · caption on Export' : ''}` : res.summary);
+  };
+  // "Make a photo dump from my weekend" in chat: gather the photos, rebuild this design as a dump (one undo step).
+  const runDump = async (range: Parameters<typeof dumpSpan>[0]): Promise<string | null> => {
+    const res = await gatherDump(range);
+    if ('error' in res) return res.error;
+    editor.select(null);
+    editor.run(dumpCommands(editor.project, res.photos, res.title));
+    if (carousel) setSlide('all');
+    setChat(false);
+    setMagicToast(`Made a dump of ${res.photos.length} photos`);
+    void captionDump(editor, ai, res.title);
+    return null;
   };
   useEffect(() => {
     if (!autoMagic) return;
@@ -209,7 +222,7 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
       <UndoToast text={magicToast} bottom={Math.max(insets.bottom, 12) + 150 + (carousel ? 44 : 0)} undoLabel="Undo Make it for me"
         onUndo={() => { editor.undo(); setMagicToast(null); }} />
       <ExportSheet project={project} open={exportOpen} onClose={() => setExportOpen(false)} bottomInset={insets.bottom} />
-      <ChatSheet editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
+      <ChatSheet onAction={(a) => runDump(a.range)} editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
       <CarouselSheet open={slidesOpen} onClose={() => setSlidesOpen(false)} bottomInset={insets.bottom} action="Apply"
         initial={{ slides, shape: slideShape(project) }}
         onApply={(n, shape) => { editor.run([{ type: 'set_slides', count: n, height: shape === 'square' ? 1080 : 1350 }]); setSlidesOpen(false); }} />

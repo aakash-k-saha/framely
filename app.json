@@ -44,6 +44,7 @@
       [
         "expo-media-library",
         {
+          "photosPermission": "Framely uses your photos to place them on your designs and to make photo dumps from the days you choose. They never leave your phone.",
           "savePhotosPermission": "Framely saves your finished designs to Photos.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": [
@@ -54,7 +55,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Framely uses your photos to place them on your designs. They never leave your phone.",
+          "photosPermission": "Framely uses your photos to place them on your designs and to make photo dumps from the days you choose. They never leave your phone.",
           "cameraPermission": false,
           "microphonePermission": false
         }

@@ -4,6 +4,7 @@ import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } fr
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
 import { formatLabel, projectFromTemplate, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
 import { CarouselSheet } from './CarouselSheet';
+import { DumpSheet } from './DumpSheet';
 import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -35,10 +36,11 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, insets }: {
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, onDump, insets }: {
   designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void;
   onMagic: (photos: Photo[]) => void;
   onCarousel: (slides: number, shape: SlideShape) => void;
+  onDump: (photos: Photo[], title: string) => void;
   onRename: (id: string, name: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
   insets: { top: number; bottom: number };
 }) {
@@ -54,6 +56,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const [actionsId, setActionsId] = useState<string | null>(null);
   const [magicOpen, setMagicOpen] = useState(false);
   const [carouselOpen, setCarouselOpen] = useState(false);
+  const [dumpOpen, setDumpOpen] = useState(false);
+  const [dumpPick, setDumpPick] = useState(false);
   const actionsFor = designs.find((d) => d.id === actionsId) ?? null;
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   const shown = designs.filter((d) => matches(d, filter));
@@ -135,23 +139,29 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
           </PressableScale>
         </Animated.View>
 
-        <Animated.View entering={enter(3)}>
-          <PressableScale onPress={() => setCarouselOpen(true)} pressedScale={0.97} accessibilityRole="button" accessibilityLabel="New seamless carousel"
+        <Animated.View entering={enter(3)} style={styles.pair}>
+          <PressableScale onPress={() => setCarouselOpen(true)} pressedScale={0.96} accessibilityRole="button" accessibilityLabel="New seamless carousel"
             style={[styles.feature, { backgroundColor: t.card }, lift(t)]}>
-            <View style={styles.strip}>
-              {[0, 1, 2].map((i) => <View key={i} style={[styles.stripSlide, { left: i * 30, borderColor: t.line, backgroundColor: t.well }]} />)}
+            <View style={styles.art}>
+              {[0, 1, 2].map((i) => <View key={i} style={[styles.stripSlide, { left: i * 34, borderColor: t.line, backgroundColor: t.well }]} />)}
               {(['blossom', 'waterfall'] as const).map((k, j) => (
-                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.stripPic, { left: (j + 1) * 30 - 13, top: j ? 18 : 4, transform: [{ rotate: j ? '5deg' : '-5deg' }] }]} />
+                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.stripPic, { left: (j + 1) * 34 - 15, top: j ? 22 : 6, transform: [{ rotate: j ? '5deg' : '-5deg' }] }]} />
               ))}
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.featureKicker, { color: t.accent }]}>SWIPE-WORTHY</Text>
-              <Text style={[styles.featureTitle, { color: t.ink }]}>Seamless carousel</Text>
-              <Text style={[styles.featureBody, { color: t.muted }]}>2–10 slides that flow into each other.</Text>
+            <Text style={[styles.featureKicker, { color: t.accent }]}>SWIPE-WORTHY</Text>
+            <Text style={[styles.featureTitle, { color: t.ink }]}>Seamless carousel</Text>
+            <Text style={[styles.featureBody, { color: t.muted }]}>2–10 slides that flow into each other.</Text>
+          </PressableScale>
+          <PressableScale onPress={() => setDumpOpen(true)} pressedScale={0.96} accessibilityRole="button" accessibilityLabel="New photo dump"
+            style={[styles.feature, { backgroundColor: t.card }, lift(t)]}>
+            <View style={styles.art}>
+              {(['tulips', 'reddress', 'fern', 'portrait'] as const).map((k, i) => (
+                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.dumpPic, { left: 4 + i * 22, top: i % 2 ? 16 : 4, transform: [{ rotate: `${[-7, 5, -3, 8][i]}deg` }] }]} />
+              ))}
             </View>
-            <View style={[styles.magicGo, { backgroundColor: t.primary }]}>
-              <ArrowRight size={18} color={t.onPrimary} strokeWidth={2.6} />
-            </View>
+            <Text style={[styles.featureKicker, { color: t.accent }]}>ONE TAP</Text>
+            <Text style={[styles.featureTitle, { color: t.ink }]}>Photo dump</Text>
+            <Text style={[styles.featureBody, { color: t.muted }]}>Your weekend in one post.</Text>
           </PressableScale>
         </Animated.View>
 
@@ -284,6 +294,11 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
 
       <CarouselSheet open={carouselOpen} onClose={() => setCarouselOpen(false)} bottomInset={insets.bottom} action="Create carousel"
         onApply={(n, shape) => { setCarouselOpen(false); onCarousel(n, shape); }} />
+      <DumpSheet open={dumpOpen} onClose={() => setDumpOpen(false)} bottomInset={insets.bottom}
+        onMake={(ps, title) => { setDumpOpen(false); onDump(ps, title); }} onChoose={() => { setDumpOpen(false); setDumpPick(true); }} />
+      <MagicPicker open={dumpPick} onClose={() => setDumpPick(false)} bottomInset={insets.bottom} title="Photo dump" action="Make dump"
+        note="Pick 2 to 10 photos, in the order you like. They go in as loose prints with a title."
+        onMake={(ps) => { setDumpPick(false); onDump(ps, 'photo dump'); }} />
       <MagicPicker open={magicOpen} onClose={() => setMagicOpen(false)} onMake={(ps) => { setMagicOpen(false); onMagic(ps); }} bottomInset={insets.bottom} />
 
       <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} bottomInset={insets.bottom} />
@@ -352,12 +367,14 @@ const styles = StyleSheet.create({
   card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
   magic: { marginHorizontal: PAD, marginBottom: 12, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  feature: { marginHorizontal: PAD, marginBottom: 28, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  strip: { width: 92, height: 56 },
-  stripSlide: { position: 'absolute', top: 6, width: 30, height: 38, borderWidth: 1, borderRadius: 4 },
-  stripPic: { position: 'absolute', width: 26, height: 22, borderRadius: 3, borderWidth: 1.5, borderColor: '#FFFFFF' },
+  pair: { flexDirection: 'row', gap: 10, marginHorizontal: PAD, marginBottom: 28 },
+  feature: { flex: 1, borderRadius: 26, padding: 14 },
+  art: { height: 62, marginBottom: 8 },
+  dumpPic: { position: 'absolute', width: 34, height: 42, borderRadius: 3, borderWidth: 2, borderColor: '#FFFFFF' },
+  stripSlide: { position: 'absolute', top: 6, width: 34, height: 44, borderWidth: 1, borderRadius: 4 },
+  stripPic: { position: 'absolute', width: 30, height: 24, borderRadius: 3, borderWidth: 1.5, borderColor: '#FFFFFF' },
   featureKicker: { ...font.heavy, fontSize: 11, letterSpacing: 1.4 },
-  featureTitle: { ...font.heavy, fontSize: 17, letterSpacing: -0.4, marginTop: 2 },
+  featureTitle: { ...font.heavy, fontSize: 16, letterSpacing: -0.4, marginTop: 2 },
   featureBody: { ...font.medium, fontSize: 12.5, lineHeight: 17, marginTop: 1 },
   magicPics: { width: 92, height: 72 },
   magicPic: { position: 'absolute', top: 4, width: 46, height: 62, borderRadius: 10, borderWidth: 2, borderColor: '#FFFFFF' },

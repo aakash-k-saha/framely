@@ -2,7 +2,7 @@ import { ArrowUp, Check, Sparkles, Type } from 'lucide-react-native';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import type { AiService, Caption, Editor } from '../core';
+import type { AiService, Caption, ChatReply, Editor } from '../core';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { font, radius, springs, useTheme } from './theme';
@@ -15,7 +15,7 @@ interface Msg {
   added?: boolean;
 }
 
-const SUGGESTIONS = ['Make it a 3-photo grid', 'Write a caption for these photos', 'Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
+const SUGGESTIONS = ['Make it a 3-photo grid', 'Write a caption for these photos', 'Make a photo dump from my weekend', 'Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
 
 function Dot({ delay, color }: { delay: number; color: string }) {
   const v = useSharedValue(0);
@@ -27,7 +27,11 @@ function Dot({ delay, color }: { delay: number; color: string }) {
 }
 
 /** The assistant, in a bottom sheet. */
-export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: Editor; ai: AiService; open: boolean; onClose: () => void; bottomInset: number }) {
+export function ChatSheet({ editor, ai, open, onClose, bottomInset, onAction }: {
+  editor: Editor; ai: AiService; open: boolean; onClose: () => void; bottomInset: number;
+  /** Runs a reply's app action (e.g. a photo dump). Returns text to show if it could not be done; null when done. */
+  onAction?: (a: NonNullable<ChatReply['action']>) => Promise<string | null>;
+}) {
   const t = useTheme();
   const status = useSyncExternalStore(ai.onStatus, ai.status);
   const [text, setText] = useState('');
@@ -45,6 +49,10 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
     try {
       const reply = await editor.chatTurn(ai, msg);
       setLog((l) => [...l, { id: seq.current++, from: 'ai', text: reply.text, caption: reply.caption }]);
+      if (reply.action && onAction) {
+        const problem = await onAction(reply.action);
+        if (problem) setLog((l) => [...l, { id: seq.current++, from: 'ai', text: problem }]);
+      }
     } catch (e) {
       setLog((l) => [...l, { id: seq.current++, from: 'ai', text: `Something went wrong: ${String(e)}` }]);
     } finally {
@@ -115,7 +123,7 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset }: { editor: 
       <View style={[styles.inputRow, { backgroundColor: t.well }]}>
         <TextInput style={[styles.input, { color: t.ink }]} value={text} onChangeText={setText} onSubmitEditing={() => send()}
           placeholder="Describe a change…" placeholderTextColor={t.muted} returnKeyType="send" />
-        <PressableScale onPress={() => send()} disabled={!text.trim() || busy} haptic="medium" style={[styles.send, { backgroundColor: t.accent }]} accessibilityLabel="Send">
+        <PressableScale onPress={() => send()} disabled={!text.trim() || busy} haptic="medium" style={[styles.send, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="Send">
           <ArrowUp size={20} color={t.onAccent} strokeWidth={2.6} />
         </PressableScale>
       </View>

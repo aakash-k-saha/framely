@@ -8,12 +8,15 @@ import { applyCommands } from './executor';
 import { createHistory, push, redo as redoH, undo as undoH, type History } from './history';
 import { newId } from './ids';
 import { toSnapshot } from './snapshot';
-import type { Project } from './types';
+import { dumpRequest, dumpSpan, type DumpRange } from './dump';
+import type { PostText, Project } from './types';
 
 export interface ChatReply {
   text: string;
   /** Set when the reply is a caption the person can add to the design. */
   caption?: Caption;
+  /** Something the app does outside the canvas, e.g. gather recent photos for a photo dump. */
+  action?: { type: 'photo_dump'; range: DumpRange };
 }
 
 export interface EditorState {
@@ -90,7 +93,13 @@ export function createEditor(initial: Project = newProject()) {
      * One chat turn: a caption request returns the caption (so the UI can offer to add it),
      * anything else becomes commands, applied as one undo step.
      */
+    /** Sets the post caption without an undo step (it arrives after the design was made). */
+    setPostQuietly(post: PostText) {
+      set({ ...state, history: { ...state.history, present: { ...state.history.present, post } } });
+    },
     async chatTurn(ai: AiService, message: string): Promise<ChatReply> {
+      const range = dumpRequest(message);
+      if (range) return { text: `Gathering photos from ${dumpSpan(range).label.toLowerCase()}…`, action: { type: 'photo_dump', range } };
       if (isMagicRequest(message)) return { text: (await makeItForMe(editor, ai, { prompt: message })).summary };
       if (isCaptionRequest(message)) {
         const photos = state.history.present.frames.flatMap((f) => (f.photo ? [f.photo] : []));
