@@ -1,4 +1,4 @@
-import { Canvas, DashPathEffect, Group, Line, Rect, Skia } from '@shopify/react-native-skia';
+import { BlurMask, Canvas, DashPathEffect, Group, Line, Rect, Skia } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { ImagePlus } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -263,15 +263,33 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
               <Canvas style={{ width: cw, height: ch }}>
                 <Group transform={[{ scale }, { translateX: -x0 }]}>
                   <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
-                  {layers ? layers.map(({ frame: f, opacity, reveal, cover, clip, edge }) => (
-                    <Group key={cover ? `${f.id}~cover` : f.id} opacity={opacity}
-                      clip={reveal < 1 ? writeClip(f, reveal) : clip ? Skia.XYWHRect(clip.x, clip.y, clip.width, clip.height) : undefined}>
-                      <FrameNode frame={f} selected={false} dragging={false} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} instant={cover} />
-                    </Group>
-                  )) : frames.map((f) => (
+                  {layers ? layers.map(({ frame: f, opacity, reveal, cover, clip, part, local, fill, shadow }) => {
+                    const key = cover ? `${f.id}~cover` : part ? `${f.id}#${part}` : f.id;
+                    if (fill) return <Rect key={key} x={f.x - f.width / 2} y={f.y - f.height / 2} width={f.width} height={f.height} color={fill} opacity={opacity} />;
+                    const r = local ?? { x: -f.width / 2, y: -f.height / 2, width: f.width, height: f.height };
+                    return (
+                      <Group key={key}>
+                        {!!shadow && !f.text && (
+                          <Group transform={[{ translateX: f.x }, { translateY: f.y + project.width * 0.018 * shadow }, { rotate: (f.rotation * Math.PI) / 180 }]}>
+                            <Rect x={r.x} y={r.y} width={r.width} height={r.height} color={`rgba(0,0,0,${0.32 * shadow * opacity})`}>
+                              <BlurMask blur={project.width * 0.012} style="normal" />
+                            </Rect>
+                          </Group>
+                        )}
+                        <Group opacity={opacity}
+                          clip={reveal < 1 ? writeClip(f, reveal) : local ? localClip(f, local) : clip ? Skia.XYWHRect(clip.x, clip.y, clip.width, clip.height) : undefined}>
+                          <FrameNode frame={f} selected={false} dragging={false} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} instant={cover || !!part} />
+                        </Group>
+                      </Group>
+                    );
+                  }) : frames.map((f) => (
+                    // Same shape as a reveal layer (an empty shadow slot, then the frame), so playing never remounts it.
                     <Group key={f.id}>
-                      <FrameNode frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
-                        dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
+                      {false}
+                      <Group>
+                        <FrameNode frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
+                          dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
+                      </Group>
                     </Group>
                   ))}
                   {layers?.filter((l) => l.edge && l.clip).map((l) => (
@@ -334,8 +352,16 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
 /** Every frame at time t of the reveal, in drawing order; frames still to come are kept, hidden, so nothing remounts. */
 function playLayers(p: Parameters<typeof revealPlayer>[0], t: number, style: RevealStyle): RevealLayer[] {
   const now = revealPlayer(p, style)(t);
-  const seen = new Set(now.filter((l) => !l.cover).map((l) => l.frame.id));
+  const seen = new Set(now.filter((l) => !l.cover && !l.part).map((l) => l.frame.id));
   return [...p.frames.filter((f) => !seen.has(f.id)).map((frame) => ({ frame, opacity: 0, reveal: 1 })), ...now];
+}
+
+/** One shard of a frame: a rect in the frame's own units, turned with it. */
+function localClip(f: Frame, r: { x: number; y: number; width: number; height: number }) {
+  return Skia.PathBuilder.Make()
+    .addRect(Skia.XYWHRect(r.x, r.y, r.width, r.height))
+    .transform(Skia.Matrix().translate(f.x, f.y).rotate((f.rotation * Math.PI) / 180))
+    .detach();
 }
 
 /** The written part of a text box: a strip from its left edge, turned with the box. */

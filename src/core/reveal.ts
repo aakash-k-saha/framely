@@ -27,6 +27,13 @@ export interface RevealLayer {
   clip?: { x: number; y: number; width: number; height: number };
   /** Draw a white line on the clip's left edge (the swipe line). */
   edge?: boolean;
+  /** One piece of a frame (a shard): a key suffix, and the part shown, in the frame's own units around its centre. */
+  part?: string;
+  local?: { x: number; y: number; width: number; height: number };
+  /** A plain colour over the frame's rect instead of its content (the flash). */
+  fill?: string;
+  /** A soft drop shadow under the layer, 0 to 1 (pieces lifted off the page). */
+  shadow?: number;
 }
 
 interface Cue { id: string; preset: RevealPreset; start: number; dur: number }
@@ -229,45 +236,106 @@ export function revealPlayer(p: Project, style: RevealStyle = 'build'): (t: numb
 }
 
 /**
- * Explode: every element flies out from the middle with a spin, as if the layers came apart in
- * depth (front layers grow, back ones shrink), drifts for a beat, then springs back into place.
+ * Explode, in five beats over 6 seconds:
+ *   0.0  the finished design
+ *   0.6  anticipation: the whole design squeezes in a touch
+ *   0.95 impact: a white flash, and every photo shatters into shards that burst outward with
+ *        spin, lifted off the page with soft shadows (front layers come closer, back ones recede)
+ *   1.7  slow motion: the pieces hang and drift
+ *   3.1  snap: everything rushes back with an overshoot, a second flash and a small camera shake
+ *   4.3  the finished design again, held to the end
+ * Set EXPLODE_STARTS_FINISHED to false to start already burst apart and only snap together.
  */
 function explodePlayer(p: Project): (t: number) => RevealLayer[] {
   const W = p.width;
   const H = p.height;
   const n = p.frames.length;
-  // A fixed scatter per element (no randomness, so every play and the video match).
+  // A fixed scatter (no randomness, so every play and the video match).
   const rnd = (i: number, k: number) => { const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-  const scatter = p.frames.map((f, i) => {
-    let dx = f.x - W / 2;
-    let dy = f.y - H / 2;
-    const len = Math.hypot(dx, dy);
-    if (len < W * 0.04) { const a = rnd(i, 1) * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); } else { dx /= len; dy /= len; }
-    const dist = W * (0.22 + 0.2 * rnd(i, 2));
+  interface Piece { f: Frame; part?: string; local?: RevealLayer['local']; ox: number; oy: number; dx: number; dy: number; spin: number; depth: number; bob: number }
+  const pieces: Piece[] = [];
+  p.frames.forEach((f, i) => {
     const depth = n > 1 ? i / (n - 1) : 0.5; // drawing order stands in for depth
-    return {
-      dx: dx * dist, dy: dy * dist,
-      spin: (rnd(i, 3) > 0.5 ? 1 : -1) * (14 + 22 * rnd(i, 4)),
-      scale: 0.8 + 0.4 * depth,
-      bob: rnd(i, 5) * Math.PI * 2,
-    };
+    // Photos break into a grid of shards (more for big ones); text and empty frames fly whole.
+    const big = f.width * f.height > W * H * 0.2;
+    const [cols, rows] = !f.photo || f.text ? [1, 1] : big ? [3, 3] : [2, 2];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const j = i * 16 + r * cols + c;
+      const w = f.width / cols;
+      const h = f.height / rows;
+      const ox = -f.width / 2 + w * (c + 0.5); // piece centre, frame-local
+      const oy = -f.height / 2 + h * (r + 0.5);
+      // Its centre on the canvas, then outward from the middle of the canvas.
+      const rad = (f.rotation * Math.PI) / 180;
+      const px = f.x + ox * Math.cos(rad) - oy * Math.sin(rad);
+      const py = f.y + ox * Math.sin(rad) + oy * Math.cos(rad);
+      let ux = px - W / 2 + (rnd(j, 6) - 0.5) * W * 0.2;
+      let uy = py - H / 2 + (rnd(j, 7) - 0.5) * H * 0.2;
+      const len = Math.hypot(ux, uy) || 1;
+      ux /= len; uy /= len;
+      const dist = W * (0.08 + 0.16 * rnd(j, 2)) * (0.85 + 0.5 * depth);
+      pieces.push({
+        f, ox, oy, dx: ux * dist, dy: uy * dist,
+        spin: (rnd(j, 3) > 0.5 ? 1 : -1) * (8 + 26 * rnd(j, 4)),
+        depth, bob: rnd(j, 5) * Math.PI * 2,
+        ...(cols * rows > 1 ? { part: `${r}-${c}`, local: { x: ox - w / 2, y: oy - h / 2, width: w, height: h } } : {}),
+      });
+    }
   });
-  // amount: 0 is the finished design, 1 fully burst.
-  const amount = EXPLODE_STARTS_FINISHED
-    ? (t: number) => t < 0.7 ? 0 : t < 1.9 ? easeOut((t - 0.7) / 1.2) : t < 3.0 ? 1 : t < 4.4 ? 1 - easeBack((t - 3.0) / 1.4) : 0
-    : (t: number) => t < 1.6 ? 1 : t < 3.4 ? 1 - easeBack((t - 1.6) / 1.8) : 0;
+
+  // How far apart (0 together, 1 burst), the squeeze, the flash and the shake at time t.
+  const START = EXPLODE_STARTS_FINISHED;
+  const burstAt = START ? 0.95 : -1;
+  const snapAt = START ? 3.1 : 1.9;
+  const apart = (t: number) => {
+    if (t < burstAt) return 0;
+    if (t < burstAt + 0.75) return easeOut((t - burstAt) / 0.75);
+    if (t < snapAt) return 1 + 0.08 * ((t - burstAt - 0.75) / (snapAt - burstAt - 0.75)); // slow drift
+    const k = (t - snapAt) / 0.8;
+    return k >= 1 ? 0 : 1.08 * (1 - easeBack(Math.pow(k, 1.6)));
+  };
+  const squeeze = (t: number) => (START && t > 0.6 && t < burstAt ? 1 - 0.05 * Math.sin(((t - 0.6) / (burstAt - 0.6)) * Math.PI / 2) : 1);
+  const flash = (t: number) => {
+    const at = (t0: number, peak: number) => (t >= t0 && t < t0 + 0.35 ? peak * (t < t0 + 0.05 ? (t - t0) / 0.05 : 1 - (t - t0 - 0.05) / 0.3) : 0);
+    return Math.max(START ? at(burstAt, 0.75) : 0, at(snapAt + 0.75, 0.35));
+  };
+  const shake = (t: number) => {
+    const k = (t - snapAt - 0.75) / 0.45;
+    if (k < 0 || k >= 1) return { x: 0, y: 0 };
+    const amp = W * 0.012 * (1 - k);
+    return { x: amp * Math.sin(k * 40), y: amp * 0.7 * Math.cos(k * 33) };
+  };
+
   return (t) => {
-    const a = amount(t);
-    if (a === 0) return all(p);
-    return p.frames.map((f, i) => {
-      const s = scatter[i];
-      const drift = a * W * 0.012 * Math.sin(t * 2.4 + s.bob);
-      const k = lerp(1, s.scale, a);
-      return {
-        frame: { ...scaled(f, k), x: f.x + s.dx * a + drift, y: f.y + s.dy * a + drift * 0.7, rotation: f.rotation + s.spin * a },
-        opacity: 1, reveal: 1,
-      };
-    });
+    const a = apart(t);
+    const sq = squeeze(t);
+    const sh = shake(t);
+    const fl = flash(t);
+    let out: RevealLayer[];
+    if (a === 0) {
+      out = all(p);
+      if (sq !== 1 || sh.x || sh.y) {
+        out = out.map((l) => ({ ...l, frame: { ...scaled(l.frame, sq), x: W / 2 + (l.frame.x - W / 2) * sq + sh.x, y: H / 2 + (l.frame.y - H / 2) * sq + sh.y } }));
+      }
+    } else {
+      out = pieces.map((pc) => {
+        const drift = a * W * 0.01 * Math.sin(t * 1.6 + pc.bob);
+        const k = lerp(1, 0.82 + 0.4 * pc.depth, Math.min(1, a));
+        const rot = pc.f.rotation + pc.spin * a;
+        const rad = (rot * Math.PI) / 180;
+        // Where this piece's centre should be, then the frame centre that puts it there.
+        const home = { x: pc.f.x + pc.ox * Math.cos((pc.f.rotation * Math.PI) / 180) - pc.oy * Math.sin((pc.f.rotation * Math.PI) / 180), y: pc.f.y + pc.ox * Math.sin((pc.f.rotation * Math.PI) / 180) + pc.oy * Math.cos((pc.f.rotation * Math.PI) / 180) };
+        const cx = W / 2 + (home.x + pc.dx * a + drift - W / 2) * 1 + sh.x;
+        const cy = H / 2 + (home.y + pc.dy * a + drift * 0.6 - H / 2) * 1 + sh.y;
+        const ox = pc.ox * k;
+        const oy = pc.oy * k;
+        const frame = { ...scaled(pc.f, k), rotation: rot, x: cx - (ox * Math.cos(rad) - oy * Math.sin(rad)), y: cy - (ox * Math.sin(rad) + oy * Math.cos(rad)) };
+        const local = pc.local && { x: pc.local.x * k, y: pc.local.y * k, width: pc.local.width * k, height: pc.local.height * k };
+        return { frame, opacity: 1, reveal: 1, shadow: Math.max(0, Math.min(1, a)), ...(pc.part ? { part: pc.part, local } : {}) };
+      });
+    }
+    if (fl > 0) out.push({ frame: { ...full(p, p.frames[0] ?? ({ id: 'flash' } as Frame)), id: 'flash' }, opacity: fl, reveal: 1, fill: '#FFFFFF', part: 'flash' });
+    return out;
   };
 }
 

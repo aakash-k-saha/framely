@@ -1,4 +1,4 @@
-import { AlphaType, ClipOp, ColorType, FilterMode, ImageFormat, MipmapMode, Skia, type SkCanvas, type SkImage } from '@shopify/react-native-skia';
+import { AlphaType, BlurStyle, ClipOp, ColorType, FilterMode, ImageFormat, MipmapMode, Skia, type SkCanvas, type SkImage } from '@shopify/react-native-skia';
 import { revealPlayer, type Project, type RevealLayer, type RevealStyle } from '../../core';
 import { layoutText, loadFontProvider } from '../text';
 
@@ -77,8 +77,27 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
   c.drawRect(Skia.XYWHRect(0, 0, p.width, p.height), paint);
   const empty = Skia.Paint();
   empty.setColor(Skia.Color('#DDDDE2'));
-  for (const { frame: f, opacity, reveal, clip, edge } of layers) {
+  const shade = Skia.Paint();
+  shade.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, p.width * 0.012, true));
+  for (const { frame: f, opacity, reveal, clip, edge, local, fill, shadow } of layers) {
     if (opacity <= 0) continue;
+    if (fill) {
+      const fp = Skia.Paint();
+      fp.setColor(Skia.Color(fill));
+      fp.setAlphaf(opacity);
+      c.drawRect(Skia.XYWHRect(f.x - f.width / 2, f.y - f.height / 2, f.width, f.height), fp);
+      continue;
+    }
+    if (shadow && !f.text) {
+      // Pieces lifted off the page cast a soft shadow below them.
+      const r = local ?? { x: -f.width / 2, y: -f.height / 2, width: f.width, height: f.height };
+      shade.setColor(Skia.Color(`rgba(0,0,0,${0.32 * shadow * opacity})`));
+      c.save();
+      c.translate(f.x, f.y + p.width * 0.018 * shadow);
+      c.rotate(f.rotation, 0, 0);
+      c.drawRect(Skia.XYWHRect(r.x, r.y, r.width, r.height), shade);
+      c.restore();
+    }
     if (clip) {
       c.save();
       c.clipRect(Skia.XYWHRect(clip.x, clip.y, clip.width, clip.height), ClipOp.Intersect, true);
@@ -95,6 +114,7 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
       c.translate(f.x, f.y);
       c.rotate(f.rotation, 0, 0);
       if (reveal < 1) c.clipRect(Skia.XYWHRect(-f.width / 2, -height, f.width * reveal, height * 2), ClipOp.Intersect, true);
+      if (local) c.clipRect(Skia.XYWHRect(local.x, local.y, local.width, local.height), ClipOp.Intersect, true);
       para.paint(c, -f.width / 2, -height / 2);
       c.restore();
     } else {
@@ -104,6 +124,7 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
       c.translate(f.x, f.y);
       c.rotate(f.rotation, 0, 0);
       c.clipRect(dst, ClipOp.Intersect, true);
+      if (local) c.clipRect(Skia.XYWHRect(local.x, local.y, local.width, local.height), ClipOp.Intersect, true);
       if (img) {
         const iw = img.width();
         const ih = img.height();
