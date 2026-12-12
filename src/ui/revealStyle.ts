@@ -1,4 +1,4 @@
-import { ArrowUpFromLine, Bomb, Blend, GalleryHorizontalEnd, Layers, PartyPopper, SquareSplitHorizontal, ZoomOut } from 'lucide-react-native';
+import { ArrowUpFromLine, Bomb, Blend, Gift, GalleryHorizontalEnd, Layers, PartyPopper, SquareSplitHorizontal, ZoomOut } from 'lucide-react-native';
 import { useSyncExternalStore } from 'react';
 import type { RevealStyle } from '../core';
 
@@ -16,5 +16,5 @@ export function useRevealStyle(): RevealStyle {
 }
 
 export const REVEAL_ICONS: Record<RevealStyle, typeof Layers> = {
-  build: Layers, fade: Blend, swipe: SquareSplitHorizontal, pop: PartyPopper, slideshow: GalleryHorizontalEnd, zoom: ZoomOut, explode: Bomb, rise: ArrowUpFromLine,
+  build: Layers, fade: Blend, swipe: SquareSplitHorizontal, pop: PartyPopper, slideshow: GalleryHorizontalEnd, zoom: ZoomOut, explode: Bomb, rise: ArrowUpFromLine, unbox: Gift,
 };

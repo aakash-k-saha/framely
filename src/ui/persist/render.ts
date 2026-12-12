@@ -79,13 +79,27 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
   empty.setColor(Skia.Color('#DDDDE2'));
   const shade = Skia.Paint();
   shade.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, p.width * 0.012, true));
-  for (const { frame: f, opacity, reveal, clip, edge, local, fill, shadow } of layers) {
+  for (const { frame: f, opacity, reveal, clip, edge, local, fill, shadow, round } of layers) {
     if (opacity <= 0) continue;
     if (fill) {
+      if (shadow) {
+        shade.setColor(Skia.Color(`rgba(0,0,0,${0.3 * shadow * opacity})`));
+        c.save();
+        c.translate(f.x, f.y + p.width * 0.014 * shadow);
+        c.rotate(f.rotation, 0, 0);
+        c.drawRect(Skia.XYWHRect(-f.width / 2, -f.height / 2, f.width, f.height), shade);
+        c.restore();
+      }
       const fp = Skia.Paint();
+      fp.setAntiAlias(true);
       fp.setColor(Skia.Color(fill));
       fp.setAlphaf(opacity);
-      c.drawRect(Skia.XYWHRect(f.x - f.width / 2, f.y - f.height / 2, f.width, f.height), fp);
+      c.save();
+      c.translate(f.x, f.y);
+      if (f.rotation) c.rotate(f.rotation, 0, 0);
+      const r = Skia.XYWHRect(-f.width / 2, -f.height / 2, f.width, f.height);
+      if (round) c.drawRRect(Skia.RRectXY(r, round, round), fp); else c.drawRect(r, fp);
+      c.restore();
       continue;
     }
     if (shadow && !f.text) {
