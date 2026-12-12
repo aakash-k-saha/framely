@@ -42,10 +42,14 @@ const SNAP = 7;
  * selected photo. While a finger is down the change is only previewed; on release one command
  * is sent, so each gesture is a single undo step.
  */
-export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe, playing = false, onPlayEnd, playStyle = 'build' }: {
+export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe, playing = false, onPlayEnd, playStyle = 'build', playKey = 0, locked = false, onLockedTap }: {
   editor: Editor; onEditText?: (id: string) => void; onFillFrame?: (id: string) => void;
   /** Plays the before and after reveal on the canvas. Nothing is edited; a tap or the end calls onPlayEnd. */
   playing?: boolean; onPlayEnd?: () => void; playStyle?: RevealStyle;
+  /** Changes to restart the reveal from the top. */
+  playKey?: number;
+  /** No editing gestures (reveal mode): a tap calls onLockedTap instead. */
+  locked?: boolean; onLockedTap?: () => void;
   /** For a carousel: the slide in view (0-based, with a peek at its neighbours), or 'all' for the whole strip. */
   slide?: number | 'all';
   /** A swipe on empty canvas: -1 for the previous slide, 1 for the next. */
@@ -71,6 +75,10 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   playingRef.current = playing;
   const endRef = useRef(onPlayEnd);
   endRef.current = onPlayEnd;
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked || playing;
+  const lockedTapRef = useRef(onLockedTap ?? onPlayEnd);
+  lockedTapRef.current = onLockedTap ?? onPlayEnd;
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
@@ -84,7 +92,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, playStyle]);
+  }, [playing, playStyle, playKey]);
   // Any change to the design (an undo from elsewhere, say) stops the show.
   const shown = useRef(project);
   useEffect(() => {
@@ -127,7 +135,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   const tap = useTapGesture({
     runOnJS: true,
     onActivate: (e) => {
-      if (playingRef.current) { endRef.current?.(); return; }
+      if (lockedRef.current) { lockedTapRef.current?.(); return; }
       const p = toCanvas(e.x, e.y);
       const hit = hitTest(framesRef.current, p.x, p.y);
       // Tapping a text box that is already selected opens its editor.
@@ -143,7 +151,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
     minDistance: 3,
     maxPointers: 1,
     onActivate: (e) => {
-      if (playingRef.current) return;
+      if (lockedRef.current) return;
       const p = toCanvas(e.x - e.translationX, e.y - e.translationY);
       const sel = framesRef.current.find((f) => f.id === editor.getState().selectedId);
       const handle = sel ? handleAt(sel, p.x, p.y) : null;
@@ -202,7 +210,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
 
   // Two fingers: pinch to scale and twist to rotate the selected photo (or the one under the fingers).
   const startTwo = (fx: number, fy: number) => {
-    if (two.current || playingRef.current) return;
+    if (two.current || lockedRef.current) return;
     const p = toCanvas(fx, fy);
     const fs = framesRef.current;
     const target = fs.find((f) => f.id === editor.getState().selectedId) ?? hitTest(fs, p.x, p.y);
@@ -292,6 +300,11 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
               </Canvas>
             </View>
           </GestureDetector>
+          {locked && !layers && (
+            <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <View style={styles.playPill}><Text style={styles.playPillText}>Tap to keep editing</Text></View>
+            </Animated.View>
+          )}
           {layers && (
             <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(200)} pointerEvents="none" style={StyleSheet.absoluteFill}>
               <View style={styles.playPill}><Text style={styles.playPillText}>Tap to stop</Text></View>

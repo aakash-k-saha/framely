@@ -106,7 +106,7 @@ export function revealAt(p: Project, t: number, cues = revealCues(p)): RevealLay
 }
 
 /** The looks a reveal can have. "build" is the default: the step-by-step build above. */
-export type RevealStyle = 'build' | 'fade' | 'swipe' | 'pop' | 'slideshow' | 'zoom';
+export type RevealStyle = 'build' | 'fade' | 'swipe' | 'pop' | 'slideshow' | 'zoom' | 'explode';
 export const REVEAL_STYLES: { id: RevealStyle; name: string; blurb: string }[] = [
   { id: 'build', name: 'Build', blurb: 'Your photo first, then the design builds in piece by piece.' },
   { id: 'fade', name: 'Fade', blurb: 'Your photo fades into the finished design.' },
@@ -114,7 +114,14 @@ export const REVEAL_STYLES: { id: RevealStyle; name: string; blurb: string }[] =
   { id: 'pop', name: 'Pop', blurb: 'Everything springs in with a playful bounce.' },
   { id: 'slideshow', name: 'Slides', blurb: 'Each photo full screen, one by one, then all fly into place.' },
   { id: 'zoom', name: 'Zoom', blurb: 'Starts close on one photo, then pulls back to the whole design.' },
+  { id: 'explode', name: 'Explode', blurb: 'The design bursts apart, floats, then snaps back together.' },
 ];
+
+/**
+ * Explode runs finished, burst, float, snap back. Set false to flip it: start burst apart, float,
+ * then snap together into the design (no finished design at the start).
+ */
+export const EXPLODE_STARTS_FINISHED = true;
 
 const full = (p: Project, f: Frame): Frame => ({ ...f, x: p.width / 2, y: p.height / 2, width: p.width, height: p.height, rotation: 0 });
 const towards = (a: Frame, b: Frame, e: number): Frame => ({
@@ -129,6 +136,7 @@ const isPhoto = (f: Frame) => !f.text;
  */
 export function revealPlayer(p: Project, style: RevealStyle = 'build'): (t: number) => RevealLayer[] {
   const hero = revealHero(p);
+  if (style === 'explode') return explodePlayer(p);
   if (style === 'build' || (!hero && style !== 'pop')) {
     const cues = revealCues(p);
     return (t) => revealAt(p, t, cues);
@@ -216,6 +224,49 @@ export function revealPlayer(p: Project, style: RevealStyle = 'build'): (t: numb
       const dx = (f.x - cx) * k;
       const dy = (f.y - cy) * k;
       return { frame: { ...scaled(f, k), x: W / 2 + dx * cos - dy * sin, y: H / 2 + dx * sin + dy * cos, rotation: f.rotation + a }, opacity: 1, reveal: 1 };
+    });
+  };
+}
+
+/**
+ * Explode: every element flies out from the middle with a spin, as if the layers came apart in
+ * depth (front layers grow, back ones shrink), drifts for a beat, then springs back into place.
+ */
+function explodePlayer(p: Project): (t: number) => RevealLayer[] {
+  const W = p.width;
+  const H = p.height;
+  const n = p.frames.length;
+  // A fixed scatter per element (no randomness, so every play and the video match).
+  const rnd = (i: number, k: number) => { const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const scatter = p.frames.map((f, i) => {
+    let dx = f.x - W / 2;
+    let dy = f.y - H / 2;
+    const len = Math.hypot(dx, dy);
+    if (len < W * 0.04) { const a = rnd(i, 1) * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); } else { dx /= len; dy /= len; }
+    const dist = W * (0.22 + 0.2 * rnd(i, 2));
+    const depth = n > 1 ? i / (n - 1) : 0.5; // drawing order stands in for depth
+    return {
+      dx: dx * dist, dy: dy * dist,
+      spin: (rnd(i, 3) > 0.5 ? 1 : -1) * (14 + 22 * rnd(i, 4)),
+      scale: 0.8 + 0.4 * depth,
+      bob: rnd(i, 5) * Math.PI * 2,
+    };
+  });
+  // amount: 0 is the finished design, 1 fully burst.
+  const amount = EXPLODE_STARTS_FINISHED
+    ? (t: number) => t < 0.7 ? 0 : t < 1.9 ? easeOut((t - 0.7) / 1.2) : t < 3.0 ? 1 : t < 4.4 ? 1 - easeBack((t - 3.0) / 1.4) : 0
+    : (t: number) => t < 1.6 ? 1 : t < 3.4 ? 1 - easeBack((t - 1.6) / 1.8) : 0;
+  return (t) => {
+    const a = amount(t);
+    if (a === 0) return all(p);
+    return p.frames.map((f, i) => {
+      const s = scatter[i];
+      const drift = a * W * 0.012 * Math.sin(t * 2.4 + s.bob);
+      const k = lerp(1, s.scale, a);
+      return {
+        frame: { ...scaled(f, k), x: f.x + s.dx * a + drift, y: f.y + s.dy * a + drift * 0.7, rotation: f.rotation + s.spin * a },
+        opacity: 1, reveal: 1,
+      };
     });
   };
 }

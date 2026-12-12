@@ -1,9 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles, GalleryHorizontal, Play } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles, GalleryHorizontal, Play, Film, Square } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { captionDump, dumpCommands, dumpSpan, formatLabel, MAGIC_MIN, makeItForMe, REVEAL_STYLES, pixelLabel, slideCount, slideShape, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo } from '../core';
+import { captionDump, dumpCommands, dumpSpan, formatLabel, MAGIC_MIN, makeItForMe, REVEAL_STYLES, pixelLabel, slideCount, slideShape, startPhotoAnalysis, useEditor, type AiService, type Editor, type Photo, type RevealStyle } from '../core';
 import { CanvasView } from './CanvasView';
 import { REVEAL_ICONS, setRevealStyle, useRevealStyle } from './revealStyle';
 import { ChatSheet } from './ChatSheet';
@@ -40,7 +40,16 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
   const v3 = useVariant() === 'v3';
   const [exportOpen, setExportOpen] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
+  // Reveal mode: the style row stays up while the reveal plays and after it ends, until Done.
+  const [revealMode, setRevealMode] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [playKey, setPlayKey] = useState(0);
+  const playReveal = (style?: RevealStyle) => {
+    if (style) setRevealStyle(style);
+    setColour(false); setDial(false); editor.select(null);
+    setRevealMode(true); setPlaying(true); setPlayKey((k) => k + 1);
+  };
+  const exitReveal = () => { setPlaying(false); setRevealMode(false); };
   const revealStyle = useRevealStyle();
   const [chat, setChat] = useState(false);
   const [colour, setColour] = useState(false);
@@ -181,7 +190,8 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
 
       <View style={styles.stage}>
         <CanvasView editor={editor} slide={slide} onSwipe={(d) => setSlide((cur) => (cur === 'all' ? cur : Math.max(0, Math.min(slides - 1, cur + d))))} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }}
-          playing={playing} playStyle={revealStyle} onPlayEnd={() => setPlaying(false)} />
+          playing={playing} playKey={playKey} playStyle={revealStyle} onPlayEnd={() => setPlaying(false)}
+          locked={revealMode} onLockedTap={() => (playing ? setPlaying(false) : exitReveal())} />
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {magicStep && <MagicProgress step={magicStep} />}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
@@ -206,16 +216,22 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
             photoTools[4],
           ],
         ] : [
-          playing
-            // While the reveal plays, the top row picks its style; a pick replays it in that style.
-            ? REVEAL_STYLES.map((r) => ({ label: r.name, Icon: REVEAL_ICONS[r.id], on: () => setRevealStyle(r.id), active: r.id === revealStyle }))
+          revealMode
+            // While in reveal mode the top row picks the style; a pick (re)plays it in that style.
+            ? REVEAL_STYLES.map((r) => ({ label: r.name, Icon: REVEAL_ICONS[r.id], on: () => playReveal(r.id), active: r.id === revealStyle }))
             : [...canvasTools, { label: 'Ask AI', Icon: Sparkles, on: () => { setColour(false); setChat(true); }, accent: true }],
-          [
+          revealMode ? [
+            { label: 'Done', Icon: X, on: exitReveal },
+            { label: 'Save video', Icon: Film, on: () => { setPlaying(false); setRevealOpen(true); } },
+            playing
+              ? { label: 'Stop', Icon: Square, on: () => setPlaying(false), active: true }
+              : { label: 'Replay', Icon: Play, on: () => playReveal() },
+          ] : [
             { label: 'Undo', Icon: Undo2, on: editor.undo, disabled: !canUndo },
             { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
             samplesTool,
             { label: 'Make it', Icon: Wand, on: runMagic, disabled: photoCount < MAGIC_MIN || !!magicStep, active: !!magicStep },
-            { label: playing ? 'Stop' : 'Play', Icon: Play, on: () => { if (playing) { setPlaying(false); return; } setColour(false); setDial(false); editor.select(null); setPlaying(true); }, disabled: carousel || project.frames.length === 0, active: playing },
+            { label: 'Play', Icon: Play, on: () => playReveal(), disabled: carousel || project.frames.length === 0 },
           ],
         ]} />
       ) : (
