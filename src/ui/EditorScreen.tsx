@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles, GalleryHorizontal } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles, GalleryHorizontal, Play } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -39,6 +39,7 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
   const v3 = useVariant() === 'v3';
   const [exportOpen, setExportOpen] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [chat, setChat] = useState(false);
   const [colour, setColour] = useState(false);
   const [dial, setDial] = useState(false);
@@ -177,7 +178,8 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
       </View>
 
       <View style={styles.stage}>
-        <CanvasView editor={editor} slide={slide} onSwipe={(d) => setSlide((cur) => (cur === 'all' ? cur : Math.max(0, Math.min(slides - 1, cur + d))))} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }} />
+        <CanvasView editor={editor} slide={slide} onSwipe={(d) => setSlide((cur) => (cur === 'all' ? cur : Math.max(0, Math.min(slides - 1, cur + d))))} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }}
+          playing={playing} onPlayEnd={() => setPlaying(false)} />
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {magicStep && <MagicProgress step={magicStep} />}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
@@ -208,7 +210,7 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
             { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
             samplesTool,
             { label: 'Make it', Icon: Wand, on: runMagic, disabled: photoCount < MAGIC_MIN || !!magicStep, active: !!magicStep },
-            { label: 'Delete', Icon: Trash2, on: () => {}, disabled: true },
+            { label: playing ? 'Stop' : 'Play', Icon: Play, on: () => { if (playing) { setPlaying(false); return; } setColour(false); setDial(false); editor.select(null); setPlaying(true); }, disabled: carousel || project.frames.length === 0, active: playing },
           ],
         ]} />
       ) : (

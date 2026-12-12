@@ -1,11 +1,11 @@
-import { Canvas, DashPathEffect, Group, Line, Rect } from '@shopify/react-native-skia';
+import { Canvas, DashPathEffect, Group, Line, Rect, Skia } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { ImagePlus } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { MIN_FRAME_SIZE, seams, slideCount, snapMove, useEditor, type Editor, type Frame } from '../core';
+import { MIN_FRAME_SIZE, REVEAL_SECONDS, revealAt, revealCues, seams, slideCount, snapMove, useEditor, type Editor, type Frame, type RevealLayer } from '../core';
 import { FrameNode } from './FrameNode';
 import { hitTest, toLocal } from './geometry';
 import { live, snapAngle, useLive, wrapAngle } from './livePreview';
@@ -42,8 +42,10 @@ const SNAP = 7;
  * selected photo. While a finger is down the change is only previewed; on release one command
  * is sent, so each gesture is a single undo step.
  */
-export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe }: {
+export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe, playing = false, onPlayEnd }: {
   editor: Editor; onEditText?: (id: string) => void; onFillFrame?: (id: string) => void;
+  /** Plays the before and after reveal on the canvas. Nothing is edited; a tap or the end calls onPlayEnd. */
+  playing?: boolean; onPlayEnd?: () => void;
   /** For a carousel: the slide in view (0-based, with a peek at its neighbours), or 'all' for the whole strip. */
   slide?: number | 'all';
   /** A swipe on empty canvas: -1 for the previous slide, 1 for the next. */
@@ -62,6 +64,33 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   const [dragId, setDragId] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
   const two = useRef<Two | null>(null);
+
+  // The reveal, played in place: a clock from 0 to REVEAL_SECONDS that only changes what is drawn.
+  const [playT, setPlayT] = useState(0);
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const endRef = useRef(onPlayEnd);
+  endRef.current = onPlayEnd;
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const t0 = Date.now();
+    setPlayT(0);
+    const tick = () => {
+      const now = (Date.now() - t0) / 1000;
+      if (now >= REVEAL_SECONDS) { setPlayT(REVEAL_SECONDS); endRef.current?.(); return; }
+      setPlayT(now);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+  // Any change to the design (an undo from elsewhere, say) stops the show.
+  const shown = useRef(project);
+  useEffect(() => {
+    if (shown.current !== project && playingRef.current) endRef.current?.();
+    shown.current = project;
+  }, [project]);
 
   // The part of the canvas in view: all of it, or one carousel slide with a peek either side.
   const n = slideCount(project);
@@ -98,6 +127,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   const tap = useTapGesture({
     runOnJS: true,
     onActivate: (e) => {
+      if (playingRef.current) { endRef.current?.(); return; }
       const p = toCanvas(e.x, e.y);
       const hit = hitTest(framesRef.current, p.x, p.y);
       // Tapping a text box that is already selected opens its editor.
@@ -113,6 +143,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
     minDistance: 3,
     maxPointers: 1,
     onActivate: (e) => {
+      if (playingRef.current) return;
       const p = toCanvas(e.x - e.translationX, e.y - e.translationY);
       const sel = framesRef.current.find((f) => f.id === editor.getState().selectedId);
       const handle = sel ? handleAt(sel, p.x, p.y) : null;
@@ -171,7 +202,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
 
   // Two fingers: pinch to scale and twist to rotate the selected photo (or the one under the fingers).
   const startTwo = (fx: number, fy: number) => {
-    if (two.current) return;
+    if (two.current || playingRef.current) return;
     const p = toCanvas(fx, fy);
     const fs = framesRef.current;
     const target = fs.find((f) => f.id === editor.getState().selectedId) ?? hitTest(fs, p.x, p.y);
@@ -212,6 +243,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
   const ink = t.mode === 'dark' ? t.accent : t.ink;
   const darkPaper = isDark(project.background);
+  const layers = playing ? playLayers({ ...project, frames }, playT) : null;
 
   return (
     <View style={styles.fill} onLayout={onLayout}>
@@ -223,10 +255,17 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
               <Canvas style={{ width: cw, height: ch }}>
                 <Group transform={[{ scale }, { translateX: -x0 }]}>
                   <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
-                  {frames.map((f) => (
-                    <FrameNode key={f.id} frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
-                      dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
+                  {layers ? layers.map(({ frame: f, opacity, reveal }) => (
+                    <Group key={f.id} opacity={opacity} clip={reveal < 1 ? writeClip(f, reveal) : undefined}>
+                      <FrameNode frame={f} selected={false} dragging={false} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
+                    </Group>
+                  )) : frames.map((f) => (
+                    <Group key={f.id}>
+                      <FrameNode frame={patch?.id === f.id ? { ...f, ...patch } : f} selected={f.id === selectedId}
+                        dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
+                    </Group>
                   ))}
+                  {!layers && (<>
                   {seams(project).map((x) => (
                     <Line key={`seam${x}`} p1={{ x, y: 0 }} p2={{ x, y: project.height }} color={darkPaper ? 'rgba(255,255,255,0.55)' : 'rgba(20,20,22,0.32)'} strokeWidth={1.25 / scale}>
                       <DashPathEffect intervals={[8 / scale, 6 / scale]} />
@@ -244,16 +283,23 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
                     <FrameNode key={`sel-${f.id}`} layer="overlay" frame={patch?.id === f.id ? { ...f, ...patch } : f} selected
                       dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} />
                   ))}
+                  </>)}
                 </Group>
               </Canvas>
             </View>
           </GestureDetector>
-          {n > 1 && Array.from({ length: n }, (_, i) => i).filter((i) => (i + 1) * sw > x0 && i * sw < x1).map((i) => (
+          {layers && (
+            <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(200)} pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <View style={styles.playPill}><Text style={styles.playPillText}>Tap to stop</Text></View>
+              <View style={styles.playTrack}><View style={[styles.playFill, { width: `${Math.min(100, (playT / REVEAL_SECONDS) * 100)}%` }]} /></View>
+            </Animated.View>
+          )}
+          {!layers && n > 1 && Array.from({ length: n }, (_, i) => i).filter((i) => (i + 1) * sw > x0 && i * sw < x1).map((i) => (
             <View key={`n${i}`} pointerEvents="none" style={[styles.slideNo, { left: Math.max(6, (i * sw - x0) * scale + 8), backgroundColor: focus === i || focus === null ? 'rgba(20,20,22,0.62)' : 'rgba(20,20,22,0.3)' }]}>
               <Text style={styles.slideNoText}>{i + 1}/{n}</Text>
             </View>
           ))}
-          {project.frames.length === 0 && (
+          {!layers && project.frames.length === 0 && (
             <Animated.View entering={FadeIn.duration(400)} exiting={FadeOut.duration(200)} style={styles.empty} pointerEvents="none">
               <View style={[styles.emptyIcon, { backgroundColor: t.accent }]}>
                 <ImagePlus size={24} color={t.onAccent} strokeWidth={2.2} />
@@ -266,6 +312,21 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
       )}
     </View>
   );
+}
+
+/** Every frame at time t of the reveal, in drawing order; frames still to come are kept, hidden, so nothing remounts. */
+function playLayers(p: { frames: Frame[] } & Parameters<typeof revealAt>[0], t: number): RevealLayer[] {
+  const now = revealAt(p, t, revealCues(p));
+  const seen = new Set(now.map((l) => l.frame.id));
+  return [...p.frames.filter((f) => !seen.has(f.id)).map((frame) => ({ frame, opacity: 0, reveal: 1 })), ...now];
+}
+
+/** The written part of a text box: a strip from its left edge, turned with the box. */
+function writeClip(f: Frame, reveal: number) {
+  return Skia.PathBuilder.Make()
+    .addRect(Skia.XYWHRect(-f.width / 2, -f.height, f.width * reveal, f.height * 2))
+    .transform(Skia.Matrix().translate(f.x, f.y).rotate((f.rotation * Math.PI) / 180))
+    .detach();
 }
 
 function isDark(hex: string): boolean {
@@ -283,4 +344,8 @@ const styles = StyleSheet.create({
   slideNo: { position: 'absolute', top: 8, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   slideNoText: { ...font.bold, fontSize: 11, color: '#FFFFFF' },
   emptyText: { ...font.medium, fontSize: 14, textAlign: 'center' },
+  playPill: { position: 'absolute', top: 10, alignSelf: 'center', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: 'rgba(20,20,22,0.55)' },
+  playPillText: { ...font.bold, fontSize: 12, color: '#FFFFFF' },
+  playTrack: { position: 'absolute', left: 12, right: 12, bottom: 10, height: 3, borderRadius: 2, backgroundColor: 'rgba(20,20,22,0.14)', overflow: 'hidden' },
+  playFill: { height: 3, borderRadius: 2, backgroundColor: 'rgba(20,20,22,0.7)' },
 });
