@@ -1,180 +1,271 @@
-# PRD: Framely - Offline Instagram Canvas Editor (v1)
+# PRD: Framely - Instagram Canvas Editor (v1, production)
 
-Status: Approved to proceed. Open questions in section 9 are treated as confirmed.
+Status: Rewritten 2026-12-13 for the production app. Open decisions are in section 12. No code changes start until they are answered.
 
 ## 1. Overview
-Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for creating Instagram posts, images and stories. There is no login and no network. All data and the AI model live on the device, and the app ships as a single package. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands the user's photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
+Framely is an iPhone app (React Native, designed for the iPhone 14 Plus) for creating Instagram posts, images and stories. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands their photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
+
+Framely is an online app with accounts. All user data (designs, photos, settings, AI results) is stored on Framely's server, so one account shows the same work on every device. The phone keeps only the app, the on-device AI model and a cache of images. The AI model runs on the phone.
 
 ## 2. Goals
-1. Create Instagram posts, images and stories.
-2. Provide a canvas with built-in templates and a blank canvas.
-3. Let users upload photos, then drag, drop, rearrange, resize, rotate and delete frames, and swap a frame's photo.
-4. Let users make these edits by chatting with a local LLM.
-5. Let the model understand the photos, so users can refer to them by what they show and get photo-aware captions.
-6. Work 100% offline, with all data stored on the device.
+1. Create Instagram posts, images, stories and carousels.
+2. Provide a canvas with templates, trend packs and a blank canvas.
+3. Let users add photos, then drag, drop, rearrange, resize, rotate and delete frames, and swap a frame's photo.
+4. Let users make these edits by chatting with the on-device AI.
+5. Let the AI understand the photos, so users can refer to them by what they show and get photo-aware captions.
+6. Store all user data securely on the server, readable only by its owner, and the same on every device.
+7. Show every failure clearly, with what happened and what to do next.
 
-## 3. Non-goals (v1)
-- Login, cloud sync, analytics or any network call.
-- Video and reels.
-- Image generation or AI photo edits (background removal, filters via AI).
+## 3. Product rules
+These rules apply to every feature and every change.
+
+| Rule | What it means |
+| --- | --- |
+| One source of truth | The server's database and file storage hold all user data. The app never keeps its own copy of a design, a setting or a photo record. |
+| No fallbacks | When something fails, the app says so. It never quietly uses a default, a sample, a mock AI or an older copy instead. |
+| Nothing stale | The phone caches only files that never change after upload (photo sizes stored under fixed ids). Anything that can change is fetched from the server. |
+| No dual sources | Each kind of data has exactly one home. |
+| Secure and private | Encrypted in transit and at rest; every request is checked against its owner; nobody else can read a user's photos or designs. |
+| Clear errors | Every error shows a plain title, what happened, what to do next, and details with a code and a reference id for support. |
+
+## 4. Non-goals (v1)
+- Video and reels editing (the reveal video export in 5.14 is the only video).
+- Image generation or AI photo edits (background removal, AI filters).
 - Android.
-- Direct posting to Instagram (users export or use the share sheet).
-
-## 4. Target device and users
-- iPhone 14 Plus (A15 chip, 6 GB RAM, 6.7" screen), portrait only.
-- Casual users who want quick, good-looking Instagram content without a complex editor.
+- Use without a connection (see section 12, D-2).
+- Direct posting to Instagram (v2), API-based AI providers (v3), payments (v4). See section 11.
 
 ## 5. Features
 
-### 5.1 Formats
+### 5.1 Accounts
+- Sign in with Apple, and email sign-in by one-time code. No passwords stored by Framely.
+- Signing in on another device shows the same designs, photos and settings.
+- Settings lists signed-in devices; any device can be signed out remotely.
+- Delete account in Settings removes all designs, photos, settings and AI records after a 7-day grace period, with the date shown.
+- Download my data in Settings gives a zip of the designs and original photos.
+
+### 5.2 Formats
 | Format | Size |
 |---|---|
 | Post | 1080 x 1350 (4:5) |
 | Square | 1080 x 1080 (1:1) |
 | Story | 1080 x 1920 (9:16) |
 
-### 5.2 Canvas and templates
-- Start from a blank canvas or from a built-in template (about 10-15 photo-collage layouts per format).
-- Templates are made of empty frames. Tapping a frame lets the user pick a photo from the gallery.
+Custom sizes between 320 and 4096 px are also allowed.
+
+### 5.3 Canvas and templates
+- Start from a blank canvas, a template or a trend pack. Templates are made of empty frames; tapping a frame picks a photo.
+- Templates, trend packs, seasonal packs, themes and size presets are served by the server (section 7.4), so new ones appear without an app update.
 - Background colour setting.
 
-### 5.3 Frame editing
+### 5.4 Frame editing
 - Add a photo as a new frame, or fill an empty frame.
 - Drag to move; pinch or corner handles to resize; rotate handle or two-finger rotate.
 - Delete frame; replace the frame's photo.
 - Bring forward / send backward.
-- Undo and redo.
-- Optional: snap to guides and canvas edges.
+- Undo and redo within the editing session.
+- Snap to guides and canvas edges.
 
-### 5.4 Text
+### 5.5 Text
 - Add and edit text boxes (font, size, colour, alignment). Text boxes move, resize, rotate and delete like frames.
 
-### 5.5 Chat assistant (on-device LLM)
-- A chat panel below or over the canvas.
-- Supported intents in v1:
-  - Move / reposition (e.g. "move frame 2 to the top right", "centre the first photo")
-  - Resize / rotate
-  - Delete
-  - Swap or reorder frames
-  - Apply a template or change layout (e.g. "make it a 3-photo grid")
-  - Add or edit text
-  - Write a caption and suggest hashtags, based on what the photos show plus any description the user gives
-  - Refer to photos by their content (e.g. "swap the sunset and the group photo", "make the dog photo bigger")
-  - Describe or suggest (e.g. "which photo should be the cover?", "arrange these by colour")
-- The model reads photos but does not edit pixels. It converts the request into structured commands (see section 6).
+### 5.6 Chat assistant (on-device AI)
+- A chat panel over the canvas.
+- Supported intents: move, resize, rotate, delete, swap or reorder frames, apply a layout ("make it a 3-photo grid"), add or edit text, write a caption with hashtags, refer to photos by content ("make the dog photo bigger"), and describe or suggest ("which photo should be the cover?").
+- The AI reads photos but does not edit pixels. It turns the request into structured commands (section 6).
 - Every chat edit can be undone.
 - If a request is not understood, the assistant says so and suggests an example.
 
-### 5.6 Photo understanding
-- When a photo is added, the model analyses it once in the background and stores a short description, tags (people, place, objects, mood) and dominant colours with the project.
-- These descriptions go into the canvas snapshot, so normal chat edits stay fast and do not re-read the images.
-- For captions and "look at the photos" requests, the model reads the images again directly.
-- A frame shows a small spinner until its photo is analysed; chat still works meanwhile, using frame numbers.
-- All analysis runs on the device; images and descriptions never leave it.
+### 5.7 Photo understanding
+- When a photo is added, the on-device AI reads it once and writes a short description and tags. These are saved on the server with the photo, so other devices do not read it again.
+- Photo reading runs only when the user is idle (no touches for 3 seconds), pauses on any touch, and the model is unloaded after 60 seconds without use.
+- The AI reads the preview size of the photo, never the full-size file.
+- A frame shows a small spinner until its photo is read; chat still works meanwhile, using frame numbers.
 
-### 5.7 Projects and storage
-- Auto-save designs locally; a "My Designs" screen to open, duplicate and delete.
-- Nothing leaves the device.
+### 5.8 My Designs
+- Designs save to the server automatically, 0.4 s after each change.
+- Home lists designs newest first, drawn from small thumbnails, in a recycled list. Open, duplicate and delete. Delete can be undone for 6 seconds; deleted designs and their photos are removed for good after 7 days.
+- If a design was changed on another device since it was opened, saving shows "This design was changed on another device" with a button to load the latest version. Nothing is overwritten silently.
 
-### 5.8 Export
-- Export PNG or JPG at full resolution (1080 px wide) to the Photos library.
-- iOS share sheet.
+### 5.9 Export
+- Export PNG or JPG at full resolution (1080 px wide per slide) to the Photos library, or through the iOS share sheet. Export uses the full-size photo; the editor uses the preview size.
+- Optional "Made with Framely" label, off by default.
 
-### 5.9 One-tap "Make it for me"
-- Pick 5 to 10 photos and tap once. The on-device AI chooses the layout, the photo order (strongest photo in the largest slot), a caption and hashtags, using the stored photo descriptions.
-- The result opens as a normal design: everything stays editable, and one Undo returns to the photos as placed before the AI arranged them.
-- The caption and hashtags are kept with the design and shown on Export, ready to copy into Instagram.
-- Works without the model too (built-in rules choose a layout and caption), so it is never a dead button.
+### 5.10 One-tap "Make it for me"
+- Pick 5 to 10 photos and tap once. The AI chooses the layout, the photo order (strongest photo in the largest slot), a caption and hashtags, using the stored photo descriptions.
+- The result is a normal design: everything stays editable, and one Undo returns to the photos as placed before the AI arranged them.
+- The caption and hashtags are saved with the design and shown on Export, ready to copy.
+- If the AI is unavailable, the button shows the AI error (section 8). It does not switch to built-in rules.
+- Must complete with 10 photos on an iPhone 14 Plus without being stopped for memory.
 
-### 5.10 Seamless carousels
-- A carousel is one wide design that spans 2 to 10 slides, each 1080 × 1350 (4:5) or 1080 × 1080 (1:1).
-- Photos and text can cross slide edges; the editor shows the slide edges as guides, snaps to them, and has a slide strip to jump between slides.
-- Export cuts the design into one image per slide, perfectly aligned, saved in order (or shared together), so the swipe-through looks continuous on Instagram.
-- Carousel templates include layouts that cross the seams.
+### 5.11 Seamless carousels
+- One wide design spanning 2 to 10 slides, each 1080 x 1350 or 1080 x 1080.
+- Photos and text can cross slide edges; the editor shows slide edges as guides, snaps to them, and has a slide strip.
+- Export cuts the design into one image per slide, aligned and in order.
 
-### 5.11 Photo dump generator
-- "Make a photo dump from my weekend" (in chat, or from the home screen) builds a trendy collage: loose, slightly tilted prints on a paper background with a small date title.
-- Photo sources: this weekend, the last 7 days, this month (read from the photo library by date, with permission), or photos the person picks.
-- Up to 10 photos, spread across the period; the person can swap or add any photo afterwards. One Undo removes the dump.
+### 5.12 Photo dump generator
+- "Make a photo dump from my weekend" (in chat or from Home) builds a loose, slightly tilted collage on a paper background with a small date title.
+- Sources: this weekend, the last 7 days, this month (read from the photo library by date, with permission), or picked photos. Up to 10 photos, spread across the period; each one is uploaded like any other photo.
+- One Undo removes the dump.
+
+### 5.13 Monthly recap
+- Built on the 1st for the previous month, using the photo dump engine. 9:16 story by default, with an option for post size.
+- A reminder is on by default and can be turned off in Settings. The setting is stored on the server.
+
+### 5.14 Before and after reveal video
+- "Export as reveal video", about 6 seconds at 30 fps. Elements come in step by step using motion presets. Encoded to MP4 on the phone. No music.
+
+### 5.15 Share layout
+- Shares a link that carries the layout (frame positions, sizes, rotation, text, fonts, colours, background) with no photos. Framely opens it ready for the person's own photos. People without the app land on a "Get Framely" page with an App Store link.
+
+### 5.16 Trend and seasonal packs
+- Packs (Diwali, Holi, New Year, Valentine's and so on) are published on the server with start and end dates. A pack shows in "Trending" while it runs and moves to "Seasonal" afterwards. A notification announces a new pack. All free in v1.
 
 ## 6. Chat-to-canvas design
-1. The app sends the model a compact JSON snapshot of the canvas (frame ids, position, size, rotation, order, text, and each photo's stored description and tags) and the user's message. Images are attached only for caption and describe requests.
-2. The LLM replies with a list of commands from a fixed set, e.g. `move`, `resize`, `rotate`, `delete`, `swap`, `reorder`, `apply_template`, `add_text`, `set_caption`.
+1. The app sends the AI a compact JSON snapshot of the canvas (frame ids, position, size, rotation, order, text, and each photo's saved description and tags) and the user's message. Images are attached only for caption and describe requests.
+2. The AI replies with commands from a fixed set, e.g. `move`, `resize`, `rotate`, `delete`, `swap`, `reorder`, `apply_template`, `add_text`, `set_caption`.
 3. The app validates the commands against a schema, rejects unknown or out-of-range ones, applies them, and records them as one undo step.
-4. Caption requests return plain text that the user can edit, copy or insert as a text box.
+4. Caption requests return text the user can edit, copy or add as a text box.
 
 ## 7. Technical approach
+
+### 7.1 Overview
 | Area | Choice |
 |---|---|
-| App | React Native + TypeScript |
+| App | React Native (Expo) + TypeScript |
 | Canvas and gestures | `react-native-skia`, Gesture Handler, Reanimated |
-| On-device model | One small vision-language model, 4-bit quantized GGUF (Qwen3-VL 2B class; SmolVLM2 2.2B or SmolVLM 500M as fallbacks), plus its vision projector (mmproj), via `llama.rn` multimodal support (`initMultimodal`). The same model handles text commands and images. Bundled in the app (~1.5-2 GB total). |
-| Logic layer ("backend") | TypeScript module inside the app: project model, command executor, LLM wrapper. Python is not used (see section 9, Q1). |
-| Storage | SQLite or MMKV for project JSON; images in the app file sandbox |
-| Export | Skia offscreen render, saved to Photos |
-| Build | Xcode / EAS Build (needs a Mac or cloud iOS build) |
+| On-device AI | Qwen3-VL 2B Instruct, Q4_K_M, with its F16 vision projector, via `llama.rn`. Loaded from one location, with one exact file name and a checksum. |
+| API | Node + TypeScript service, JSON over HTTPS, request and response schemas shared with the app (section 12, D-4) |
+| Database | Managed Postgres with daily backups and point-in-time restore |
+| File storage | Private S3-compatible bucket, encrypted, reached only through signed URLs that expire after 5 minutes |
+| Image worker | Makes fixed photo sizes after each upload |
+| Error and crash reporting | A hosted service for the app and the API |
+| Environments | `dev`, `staging`, `prod`, each with its own database, bucket and keys |
+| Build | EAS Build or Xcode on a Mac |
 
-Notes:
-- Model size is chosen to fit the iPhone 14 Plus memory budget and keep replies to a few seconds.
-- Peak memory with the vision projector loaded is roughly 2.5-3.5 GB. The app uses Apple's Increased Memory Limit and Extended Virtual Addressing entitlements, loads the projector only while analysing photos or writing captions, and releases it afterwards.
-- Images are downscaled before analysis to keep vision encoding to a few seconds per photo.
-- Photo analysis is queued in the background and limited to one photo at a time.
-- Constrained decoding (JSON grammar) is used so the model returns valid commands.
+### 7.2 Data model
+Every table that holds user data has `owner_id`. Ids are UUIDs made by the server.
 
-### 7.1 Architecture: the AI is its own service
+| Table | Holds |
+| --- | --- |
+| `users` | Account, Apple id, email, status |
+| `sessions` | One row per signed-in device: device name, app version, hashed refresh token, last seen |
+| `user_settings` | Theme, onboarding done, recap on or off, last recap month |
+| `designs` | Name, size, background, slides, caption and hashtags, frames (JSON), version number, thumbnail |
+| `photos` | Storage key, type, size, checksum, status (uploading, processing, ready, failed) |
+| `photo_variants` | The thumb, preview and full sizes of each photo |
+| `photo_annotations` | AI description and tags, with the model that wrote them |
+| `ai_runs` | One row per AI request: task, model, time taken, tokens, outcome, error code, device |
+| `content_releases` | Versioned templates, packs, themes, size presets, font ids and feature flags |
+| `audit_events` | Sign-ins, sign-outs, token reuse, exports, account deletion |
 
-The app is split so that changing the model never touches the editing logic.
+A frame refers to its photo by `photoId`, never by a file path.
 
+### 7.3 Photos
+1. The app resizes the picked photo to the upload cap (section 12, D-3), converts it to JPEG and removes location data.
+2. The app asks the API for an upload URL, uploads straight to storage, then confirms.
+3. The server checks the file type from its bytes, size and dimensions, and the worker makes three sizes:
+
+| Size | Longest side | Used for |
+| --- | --- | --- |
+| thumb | 384 px | Home cards, pickers, the photo strip |
+| preview | 1440 px | The editor canvas and the on-device AI |
+| full | The upload cap | Export only |
+
+4. Until the sizes are ready the frame shows progress; if processing fails, it shows the error with Retry.
+
+The phone caches downloaded sizes by photo id and size, up to a fixed limit, oldest removed first. A size never changes, so a cached file is never out of date. The cache is cleared on sign-out.
+
+### 7.4 Content from the server
+- Templates, trend and seasonal packs, themes, size presets, the list of font ids and feature flags are published as a versioned content release.
+- The app loads the current release at start and when it returns to the foreground, and keeps it in memory only.
+- A release states the oldest app version it works with. An older app shows "Update Framely to use the new templates".
+- The app build contains only the app icon, splash screen, UI icons and the editor's font files.
+
+### 7.5 Architecture: the AI is its own service
 | Layer | Folder | What it owns | Knows about the model? |
 |---|---|---|---|
-| Core ("backend") | `src/core` | Project model, command schema and validation, executor, undo/redo, chat flow | No. It only knows the `AiService` interface (`src/core/ai.ts`). |
-| AI service | `src/ai` | Which model runs, `llama.rn` calls, prompts, JSON schema for constrained output, loading and unloading, memory handling | Yes, and nothing else does. |
-| UI | `src/ui`, `App.tsx` | Skia canvas, gestures, toolbar, chat panel | No. Touch edits and chat both go through core as commands. |
+| Core | `src/core` | Project model, command schema and validation, executor, undo/redo, chat flow | No. Only the `AiService` interface (`src/core/ai.ts`). |
+| AI service | `src/ai` | Which model runs, `llama.rn` calls, prompts, output schema, loading and unloading | Yes, and nothing else does. |
+| Data | `src/data` | API client, auth tokens, image cache | No |
+| UI | `src/ui`, `App.tsx` | Canvas, gestures, toolbar, chat panel, error screens | No |
 
-- `AiService` has four methods: `parseCommands(snapshot, message)`, `describePhoto(uri)`, `writeCaption(photoUris, prompt)` and `dispose()`. Whatever it returns is treated as untrusted and validated by core before anything changes.
-- All model settings live in one file, `src/ai/config.ts`: model file, quantization, context size, vision projector, image token cap, temperature.
-- Providers live in `src/ai/providers/`: `llama.ts` (on-device) and `mock.ts` (rule-based, no model; used by the web preview, tests and UI work).
-- To change the model: edit `config.ts`. To change the runtime (for example Core ML or MLX): add a provider in `src/ai/providers/` and pick it in `src/ai/index.ts`. Core and UI do not change.
+- `AiService` output is untrusted and validated by core before anything changes.
+- All model settings live in `src/ai/config.ts`.
+- Providers live in `src/ai/providers/`. `llama.ts` is the only provider the app uses. `mock.ts` is used by tests only.
 
-## 8. Success criteria
-- Works fully in airplane mode; no network permission or calls.
-- A simple chat edit (move, delete, resize, swap) completes in under ~5 s.
-- Analysing one photo takes under ~10 s in the background; a photo-aware caption for up to 4 photos takes under ~20 s.
-- At least 90% of content references ("the beach photo") pick the right frame in testing.
-- At least 90% of simple commands are understood in testing.
-- Exports are 1080 px wide and match the on-screen canvas.
-- Installed size under ~2.5 GB; no crashes from memory pressure on iPhone 14 Plus.
+### 7.6 Logs
+| Log | Holds | Kept for |
+| --- | --- | --- |
+| API requests | Request id, route, status, time taken, user id. No bodies, tokens or photo content. | 30 days |
+| App errors and crashes | Error code, request id, screen, app version, device model, stack trace | 90 days |
+| AI runs | Task, model, time taken, tokens, outcome, error code, device memory | 90 days |
+| Security audit | Sign-ins, sign-outs, token reuse, exports, account deletion | 1 year |
 
-## 9. Open questions and assumptions
-| # | Question | Assumption until answered |
-|---|---|---|
-| 1 | Python backend? On-device LLMs on iOS run through native code, and embedding Python adds size, complexity and App Store risk. | Replace with a TypeScript logic layer inside the app. |
-| 2 | Are Post, Square and Story enough formats? | Yes. |
-| 3 | Should the model understand photos? | Yes, in v1: a small on-device vision-language model (section 5.6). |
-| 4 | Is a ~1-2 GB app download acceptable? | Yes. |
-| 5 | iOS builds need a Mac/Xcode or EAS Build. | Code written here, built and tested on a Mac or EAS. |
+Prompts, AI outputs, photos and design text are not logged unless the user opts in (section 12, D-5).
 
-## 10. Milestones
-1. Project setup and canvas with frames (move, resize, rotate, delete, replace photo).
-2. Templates, text, undo/redo, auto-save, My Designs.
-3. Export to Photos and share.
-4. On-device model integration, command executor and background photo analysis.
-5. Chat UI, photo-aware captions and content references, polish and testing on iPhone 14 Plus.
+## 8. Errors
+- The API returns one error shape: `code`, `title`, `message`, `action`, `retryable`, `requestId`.
+- Error codes, with their title, message and action, are defined once and shared by the app and the API.
+- The app shows every error in one component: the title, a plain message, action buttons (Retry, Reload, Sign in again, Update app, Open Settings), and a Details section with the code and reference id and a Copy button.
+- Errors on the phone (no connection, photo permission, AI model, export) use the same codes and component.
+- No connection shows a full-screen message, "You're offline. Framely needs a connection to open and save designs.", with Retry.
+- If the AI model is missing or fails to load, AI features show "AI isn't available on this phone right now" with the reason in Details. Canvas, templates and export keep working.
+- No error is hidden: every caught error is shown to the user or reported with its code.
 
-## 11. Next sprint
-Agreed plan for the next sprint. Not built yet. Everything stays offline, with no server and no account, and every template stays free.
+Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FOUND`, `DESIGN_CHANGED_ELSEWHERE`, `PHOTO_TOO_LARGE`, `PHOTO_TYPE_NOT_SUPPORTED`, `PHOTO_PROCESSING_FAILED`, `UPLOAD_FAILED`, `PHOTOS_PERMISSION_DENIED`, `AI_MODEL_MISSING`, `AI_MODEL_LOAD_FAILED`, `AI_TIMEOUT`, `CONTENT_NEEDS_UPDATE`, `RATE_LIMITED`, `SERVER_ERROR`.
 
-**Growth loops**
-- **"Made with Framely" label.** An optional switch at export, off by default. It gives no reward, and nothing is locked or unlocked by it. A subscription or one-time purchase is a possible future decision and is out of scope here.
-- **Share layout** (replaces the earlier "shareable templates" and "remix" ideas). A "Share layout" button on the person's own designs, including edited templates, shares a link through the iOS share sheet. The link carries the layout itself (frame positions, sizes, rotation, text, fonts, colours, background), with no photos. No server is involved. Framely decodes the link on the phone and opens the layout ready for the person's own photos. Friends without the app land on a simple static "Get Framely" page with an App Store link. No QR code for now.
+## 9. Security and privacy
+- HTTPS only (TLS 1.2 or newer) with HSTS; iOS App Transport Security stays on.
+- Database, backups and storage encrypted at rest with managed keys.
+- Every query is limited to the signed-in owner, and the database enforces the same rule with row-level security.
+- Photos are stored under the owner's id in a private bucket and reached only through signed URLs that expire after 5 minutes.
+- Access tokens last 15 minutes; refresh tokens rotate and can be used once, and reuse ends that device's session. Tokens are kept in the iOS Keychain only.
+- Uploads are checked by content, size and pixel limits; location data is removed.
+- Rate limits on sign-in, uploads and writes.
+- No secrets in the app or the repo; CI scans for them.
+- No staff reads user photos or designs. Production database access is limited to named people and logged.
+- Privacy policy, App Store privacy labels, in-app account deletion and data export before launch. Hosting region and the privacy laws that apply are confirmed before launch (section 12, D-9).
+- A security review and a backup restore test before launch.
 
-**Reasons to come back**
-- **Trend packs** (Diwali, Holi, New Year, Valentine's, "year in photos" and so on). Bundled in the app ahead of time, each one hidden until its date, then shown in a "Trending" row on Home and announced by a local notification (no server). Each app update adds the next few months of packs. Past packs move to a "Seasonal" section. All free.
-- **Monthly recap.** Built automatically on the morning of the 1st for the previous month, reusing the photo dump engine (5.11). 9:16 story by default, with an option to switch to post size. A local reminder is on by default and easy to turn off.
-- **Before and after reveal.** A one-tap "Export as reveal video", about 6 seconds at 30 fps. Elements come in step by step on a timeline built from the design's layers, using motion presets defined in code (shrink to frame, slide in, drop in, write on). Frames are drawn with the same canvas renderer and encoded to MP4 on the phone with AVFoundation. No music, so people add trending sounds on Instagram. This is Framely's first video export.
+## 10. Success criteria
+- One account shows the same designs and photos on two phones within 5 seconds of a save.
+- A save from an out-of-date copy shows the conflict message and never overwrites.
+- No user data remains on the phone after sign-out except the AI model.
+- Every forced failure (offline, expired sign-in, upload failure, AI model missing) shows its message and appears in the logs with the same reference id.
+- A simple chat edit (move, delete, resize, swap) completes in under 5 s.
+- Reading one photo takes under 10 s; a caption for up to 4 photos takes under 20 s.
+- At least 90% of content references ("the beach photo") and simple commands are understood in testing.
+- One-tap design with 10 photos completes on an iPhone 14 Plus without a memory crash.
+- Exports are 1080 px wide per slide and match the canvas.
 
-**Privacy as the pitch**
-- Lead App Store screenshots and copy with "Your photos never leave your phone": no account, no upload, the AI runs on the iPhone.
+## 11. Versions
+| Version | Scope |
+| --- | --- |
+| v1 (this PRD) | Accounts, server storage, server-served content, on-device AI, everything in section 5 |
+| v2 | Social connections, starting with Instagram: connect an account and post from Framely. OAuth tokens are stored only on the server, encrypted, in a `social_accounts` table; posting runs on the server. Instagram's current API rules are checked when v2 starts. |
+| v3 | API-based AI providers alongside the on-device model, added as providers behind `AiService`. Calls go through Framely's server, which holds the provider keys and tracks usage; keys never go into the app. |
+| v4 | Monetization: plans, subscriptions and entitlements. Not designed yet; the data model leaves room for these tables. |
 
-## 12. Future (later)
-More templates and fonts, stickers, filters, Android, optional cloud backup.
+## 12. Open decisions
+| # | Decision | Recommendation |
+| --- | --- | --- |
+| D-1 | Sign-in required before first use? | Yes. A guest mode would need data stored outside the server. |
+| D-2 | What happens without a connection? | Online required, with a clear full-screen message. Read-only cached designs would be a second copy that can go stale. |
+| D-3 | Photo upload cap | 4096 px on the longest side, JPEG quality 0.9. Originals stay in the user's Photos library. |
+| D-4 | Own API (Node, Postgres, S3) or a managed backend such as Supabase? | Own API on managed Postgres and S3, for control over access rules, logs, and v2 and v3. |
+| D-5 | What is logged by default? | Errors, crashes and AI run records with no content. Prompts and AI outputs only with opt-in. |
+| D-6 | Ship the model inside the app, or download it after install? | Keep it in the app for v1, as already decided. Revisit after the performance work. |
+| D-7 | Remove location data from uploads? | Yes, always. |
+| D-8 | Keep the web preview? | For development only, against the `dev` server, with no browser storage. |
+| D-9 | Hosting region and privacy laws (for example India's DPDP Act, GDPR if offered in the EU) | Choose the region closest to the first users and confirm the laws before launch. |
+| D-10 | Keep designs on the current test phones? | No. Delete and reinstall the app; the new build does not read the old on-phone files. |
+
+## 13. Milestones
+1. Foundations: decisions in section 12, API service skeleton, `dev` and `staging`, CI with lint, typecheck, tests and secret scan.
+2. Accounts: sign-in, sessions, Keychain, devices list, sign-out, account deletion, data export.
+3. Designs and photos on the server: API, upload flow, photo sizes, image cache, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
+4. Remove on-phone storage: `designs.json`, `prefs.json`, the `photos/` folder, sample photos and designs, the second model folder, and the mock AI fallback.
+5. Content from the server: content releases and publishing; remove the hard-coded templates, packs, themes and sizes.
+6. Errors, logs and AI: shared error codes and error component, no hidden errors, crash reporting, AI run records, AI results saved to the server, AI only when idle.
+7. Performance and launch readiness: preview sizes everywhere, Home cards from thumbnails in recycled lists, only the icons used are imported; security review, restore test, privacy policy and labels, `prod` environment.

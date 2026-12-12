@@ -17,6 +17,15 @@ Entry format:
 
 ---
 
+## 2026-12-13 01:55 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash: rewrite the PRD for the production app (server is the one source of truth, secure and private, no fallbacks, clear detailed errors; v2 Instagram, v3 API AI providers, v4 monetization). No separate spec document and no new branch. PRD only, no code yet.
+**Changes:**
+- `docs/PRD.md`: rewritten. Online app with accounts; all user data on the server; phone keeps only the app, the AI model and an image cache. Adds product rules, accounts, server data model, photo upload and sizes, server-served content, logs, error model, security and privacy, versions v2 to v4, open decisions D-1 to D-10, and milestones. Features 5.x keep today's behaviour except where storage, AI fallback or content source changes.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/PRD.md`
+**Notes:** A branch `v1.2.0` (with a spec file) was pushed by mistake earlier and is withdrawn at Aakash's request. The local branch is deleted; this session could not delete the remote branch (the proxy refuses it), so Aakash deletes it on GitHub. Do not use it.
+**For other agents:** Do not start the backend or storage code yet: the PRD's section 12 decisions are open. Work stays on `main`.
+
 ## 2026-12-12 23:16 IST · Claude Code (Aakash's Mac), builder · main
 **Request:** Aakash: measure memory for a one-tap design. Same build and phone as the 23:07 entry.
 **Changes:**
