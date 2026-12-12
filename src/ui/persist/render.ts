@@ -1,5 +1,5 @@
-import { ClipOp, FilterMode, ImageFormat, MipmapMode, Skia, type SkCanvas, type SkImage } from '@shopify/react-native-skia';
-import type { Project } from '../../core';
+import { AlphaType, ClipOp, ColorType, FilterMode, ImageFormat, MipmapMode, Skia, type SkCanvas, type SkImage } from '@shopify/react-native-skia';
+import { revealAt, revealCues, type Project, type RevealLayer } from '../../core';
 import { layoutText, loadFontProvider } from '../text';
 
 export type ExportFormat = 'jpg' | 'png';
@@ -46,7 +46,7 @@ export async function renderDesign(p: Project, format: ExportFormat, opts: { lab
 }
 
 /** A small frosted pill with "Made with Framely", scaled to the image. */
-function drawLabel(c: SkCanvas, x0: number, w: number, h: number, fonts: Awaited<ReturnType<typeof loadFontProvider>>) {
+function drawLabel(c: SkCanvas, x0: number, w: number, h: number, fonts: Fonts) {
   const size = Math.round(Math.min(w, h) * 0.024);
   const { para, height } = layoutText({ content: LABEL_TEXT, font: 'modern', size, color: '#FFFFFF', align: 'left' }, w, fonts);
   const tw = para.getLongestLine();
@@ -63,38 +63,90 @@ function drawLabel(c: SkCanvas, x0: number, w: number, h: number, fonts: Awaited
   para.paint(c, bx + padX, by + padY);
 }
 
-function draw(c: SkCanvas, p: Project, images: (SkImage | null)[], fonts: Awaited<ReturnType<typeof loadFontProvider>>) {
+function draw(c: SkCanvas, p: Project, images: (SkImage | null)[], fonts: Fonts) {
+  const byId = new Map(p.frames.map((f, i) => [f.id, images[i]]));
+  drawLayers(c, p, p.frames.map((frame) => ({ frame, opacity: 1, reveal: 1 })), byId, fonts);
+}
+
+type Fonts = Awaited<ReturnType<typeof loadFontProvider>>;
+
+/** Draws layers (frames with an opacity and, for text, how much is written) over the background. */
+function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<string, SkImage | null>, fonts: Fonts) {
   const paint = Skia.Paint();
   paint.setColor(Skia.Color(p.background));
   c.drawRect(Skia.XYWHRect(0, 0, p.width, p.height), paint);
   const empty = Skia.Paint();
   empty.setColor(Skia.Color('#DDDDE2'));
-  p.frames.forEach((f, i) => {
+  for (const { frame: f, opacity, reveal } of layers) {
+    if (opacity <= 0) continue;
+    const faded = opacity < 1;
+    if (faded) {
+      const a = Skia.Paint();
+      a.setAlphaf(opacity);
+      c.saveLayer(a);
+    }
     if (f.text) {
       const { para, height } = layoutText(f.text, f.width, fonts);
       c.save();
       c.translate(f.x, f.y);
       c.rotate(f.rotation, 0, 0);
+      if (reveal < 1) c.clipRect(Skia.XYWHRect(-f.width / 2, -height, f.width * reveal, height * 2), ClipOp.Intersect, true);
       para.paint(c, -f.width / 2, -height / 2);
       c.restore();
-      return;
-    }
-    const img = images[i];
-    const dst = Skia.XYWHRect(-f.width / 2, -f.height / 2, f.width, f.height);
-    c.save();
-    c.translate(f.x, f.y);
-    c.rotate(f.rotation, 0, 0);
-    c.clipRect(dst, ClipOp.Intersect, true);
-    if (img) {
-      const iw = img.width();
-      const ih = img.height();
-      const s = Math.max(f.width / iw, f.height / ih);
-      const sw = f.width / s;
-      const sh = f.height / s;
-      c.drawImageRectOptions(img, Skia.XYWHRect((iw - sw) / 2, (ih - sh) / 2, sw, sh), dst, FilterMode.Linear, MipmapMode.Linear, null);
     } else {
-      c.drawRect(dst, empty);
+      const img = images.get(f.id) ?? null;
+      const dst = Skia.XYWHRect(-f.width / 2, -f.height / 2, f.width, f.height);
+      c.save();
+      c.translate(f.x, f.y);
+      c.rotate(f.rotation, 0, 0);
+      c.clipRect(dst, ClipOp.Intersect, true);
+      if (img) {
+        const iw = img.width();
+        const ih = img.height();
+        const s = Math.max(f.width / iw, f.height / ih);
+        const sw = f.width / s;
+        const sh = f.height / s;
+        c.drawImageRectOptions(img, Skia.XYWHRect((iw - sw) / 2, (ih - sh) / 2, sw, sh), dst, FilterMode.Linear, MipmapMode.Linear, null);
+      } else {
+        c.drawRect(dst, empty);
+      }
+      c.restore();
     }
+    if (faded) c.restore();
+  }
+}
+
+/**
+ * The reveal video, frame by frame: loads the photos and fonts once, then draws any frame of
+ * the timeline with the same renderer as the export. `scale` makes smaller frames (the preview).
+ */
+export async function prepareReveal(p: Project, scale = 1) {
+  const fonts = await loadFontProvider();
+  const images = new Map(await Promise.all(p.frames.map(async (f) => [f.id, f.photo ? await loadImage(f.photo.uri) : null] as const)));
+  const cues = revealCues(p);
+  const w = Math.round(p.width * scale);
+  const h = Math.round(p.height * scale);
+  // Video encoders want even sizes.
+  const W = w - (w % 2);
+  const H = h - (h % 2);
+  const surface = Skia.Surface.Make(W, H);
+  if (!surface) throw new Error('Could not make a video this size');
+  const drawAt = (t: number) => {
+    const c = surface.getCanvas();
+    c.save();
+    c.scale(W / p.width, H / p.height);
+    drawLayers(c, p, revealAt(p, t, cues), images, fonts);
     c.restore();
-  });
+    surface.flush();
+    return surface.makeImageSnapshot();
+  };
+  return {
+    width: W, height: H,
+    /** One frame as an image (for the live preview). */
+    image: (t: number) => drawAt(t),
+    /** One frame as base64 JPEG (for the phone's encoder). */
+    jpeg: (t: number) => drawAt(t).encodeToBase64(ImageFormat.JPEG, 90),
+    /** One frame as raw RGBA pixels (for the browser's encoder). */
+    rgba: (t: number) => drawAt(t).readPixels(0, 0, { width: W, height: H, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque }) as Uint8Array | null,
+  };
 }

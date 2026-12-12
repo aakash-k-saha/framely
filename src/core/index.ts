@@ -18,3 +18,4 @@ export * from './dump';
 export * from './shareLayout';
 export * from './trends';
 export * from './recap';
+export * from './reveal';

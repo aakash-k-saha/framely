@@ -1,0 +1,7 @@
+{
+  "name": "framely-video",
+  "version": "1.0.0",
+  "description": "Encodes Framely's reveal video frames to MP4 on the phone with AVFoundation.",
+  "main": "index.ts",
+  "private": true
+}

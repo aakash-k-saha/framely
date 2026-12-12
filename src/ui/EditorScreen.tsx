@@ -17,6 +17,7 @@ import { CarouselSheet } from './CarouselSheet';
 import { gatherDump } from './DumpSheet';
 import { SlideStrip } from './SlideStrip';
 import { ExportSheet } from './ExportSheet';
+import { RevealSheet } from './RevealSheet';
 import { MagicProgress } from './MagicProgress';
 import { FillSheet } from './FillSheet';
 import { keepPhoto } from './persist/storage';
@@ -37,6 +38,7 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
   const canRedo = useEditor(editor, (s) => s.history.future.length > 0);
   const v3 = useVariant() === 'v3';
   const [exportOpen, setExportOpen] = useState(false);
+  const [revealOpen, setRevealOpen] = useState(false);
   const [chat, setChat] = useState(false);
   const [colour, setColour] = useState(false);
   const [dial, setDial] = useState(false);
@@ -221,7 +223,8 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
         onLibrary={async () => { const id = fillId; const p = await pickPhoto(); if (p && id) editor.run([{ type: 'set_photo', id, photo: p }]); setFillId(null); }} />
       <UndoToast text={magicToast} bottom={Math.max(insets.bottom, 12) + 150 + (carousel ? 44 : 0)} undoLabel="Undo Make it for me"
         onUndo={() => { editor.undo(); setMagicToast(null); }} />
-      <ExportSheet project={project} open={exportOpen} onClose={() => setExportOpen(false)} bottomInset={insets.bottom} />
+      <RevealSheet project={project} open={revealOpen} onClose={() => setRevealOpen(false)} bottomInset={insets.bottom} />
+      <ExportSheet onReveal={() => { setExportOpen(false); setRevealOpen(true); }} project={project} open={exportOpen} onClose={() => setExportOpen(false)} bottomInset={insets.bottom} />
       <ChatSheet onAction={(a) => runDump(a.range)} editor={editor} ai={ai} open={chat} onClose={() => setChat(false)} bottomInset={insets.bottom} />
       <CarouselSheet open={slidesOpen} onClose={() => setSlidesOpen(false)} bottomInset={insets.bottom} action="Apply"
         initial={{ slides, shape: slideShape(project) }}

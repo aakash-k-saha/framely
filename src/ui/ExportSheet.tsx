@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Check, Copy, Download, Link2, Share } from 'lucide-react-native';
+import { Check, ChevronRight, Copy, Download, Film, Link2, Share } from 'lucide-react-native';
 import { openLayoutUrl } from './incoming';
 import { shareLayoutLink } from './persist/shareLink';
 import { useEffect, useState } from 'react';
@@ -26,7 +26,7 @@ const FORMATS: { id: ExportFormat; name: string; note: string }[] = [
 ];
 
 /** Export: a preview of the design, the format, then one button that renders it full size and saves it. */
-export function ExportSheet({ project, open, onClose, bottomInset }: { project: Project; open: boolean; onClose: () => void; bottomInset: number }) {
+export function ExportSheet({ project, open, onClose, bottomInset, onReveal }: { project: Project; open: boolean; onClose: () => void; bottomInset: number; onReveal?: () => void }) {
   const t = useTheme();
   const [format, setFormat] = useState<ExportFormat>('jpg');
   const [stage, setStage] = useState<Stage>({ k: 'idle' });
@@ -71,7 +71,7 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
 
       <View style={[styles.preview, { backgroundColor: t.well }]}>
         <View style={[styles.thumb, lift(t, 2)]}>
-          {open && <DesignThumb project={project} maxW={carousel ? 310 : 200} maxH={210} />}
+          {open && <DesignThumb project={project} maxW={carousel ? 310 : 200} maxH={166} />}
           {label && <View style={styles.mark} pointerEvents="none"><Text style={styles.markText}>{LABEL_TEXT}</Text></View>}
         </View>
         {stage.k === 'done' && (
@@ -93,6 +93,18 @@ export function ExportSheet({ project, open, onClose, bottomInset }: { project: 
           );
         })}
       </View>
+
+      {onReveal && !carousel && (
+        <PressableScale onPress={onReveal} pressedScale={0.97} accessibilityRole="button" accessibilityLabel="Export as reveal video"
+          style={[styles.labelRow, { backgroundColor: t.well }]}>
+          <View style={[styles.film, { backgroundColor: t.accent }]}><Film size={17} color={t.onAccent} strokeWidth={2.4} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.labelTitle, { color: t.ink }]}>Export as reveal video</Text>
+            <Text style={[styles.labelNote, { color: t.muted }]}>6 seconds: the photo, then your design builds in</Text>
+          </View>
+          <ChevronRight size={18} color={t.muted} strokeWidth={2.4} />
+        </PressableScale>
+      )}
 
       <View style={[styles.labelRow, { backgroundColor: t.well }]}>
         <View style={{ flex: 1 }}>
@@ -173,6 +185,7 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 6 },
   linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
   linkText: { ...font.bold, fontSize: 13 },
+  film: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10 },
   labelTitle: { ...font.bold, fontSize: 14 },
   labelNote: { ...font.medium, fontSize: 12, marginTop: 1 },
@@ -185,7 +198,7 @@ const styles = StyleSheet.create({
   copy: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, borderRadius: 19, paddingHorizontal: 13 },
   copyText: { ...font.bold, fontSize: 13 },
   sub: { ...font.medium, fontSize: 14, marginTop: 4, marginBottom: 16 },
-  preview: { height: 220, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  preview: { height: 190, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   thumb: { borderRadius: 6, overflow: 'hidden' },
   tick: { position: 'absolute', width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   formats: { flexDirection: 'row', gap: 10, marginTop: 14 },
