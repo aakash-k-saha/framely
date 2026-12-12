@@ -5,7 +5,7 @@ import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'rea
 import { formatLabel, livePacks, pastPacks, projectFromTemplate, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
 import { CarouselSheet } from './CarouselSheet';
 import { DumpSheet } from './DumpSheet';
-import { PackRow } from './PackRow';
+import { PackRow, thumbWidth } from './PackRow';
 import { TemplateThumb } from './TemplateThumb';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -154,7 +154,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             <View style={styles.art}>
               {[0, 1, 2].map((i) => <View key={i} style={[styles.stripSlide, { left: i * 34, borderColor: t.line, backgroundColor: t.well }]} />)}
               {(['blossom', 'waterfall'] as const).map((k, j) => (
-                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.stripPic, { left: (j + 1) * 34 - 15, top: j ? 22 : 6, transform: [{ rotate: j ? '5deg' : '-5deg' }] }]} />
+                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.stripPic, { left: (j + 1) * 34 - 15, top: j ? 20 : 4, transform: [{ rotate: j ? '5deg' : '-5deg' }] }]} />
               ))}
             </View>
             <Text style={[styles.featureKicker, { color: t.accent }]}>SWIPE-WORTHY</Text>
@@ -165,7 +165,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             style={[styles.feature, { backgroundColor: t.card }, lift(t)]}>
             <View style={styles.art}>
               {(['tulips', 'reddress', 'fern', 'portrait'] as const).map((k, i) => (
-                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.dumpPic, { left: 4 + i * 22, top: i % 2 ? 16 : 4, transform: [{ rotate: `${[-7, 5, -3, 8][i]}deg` }] }]} />
+                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.dumpPic, { left: 4 + i * 22, top: i % 2 ? 10 : 2, transform: [{ rotate: `${[-7, 5, -3, 8][i]}deg` }] }]} />
               ))}
             </View>
             <Text style={[styles.featureKicker, { color: t.accent }]}>ONE TAP</Text>
@@ -198,18 +198,22 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             <PressableScale key={label} onPress={() => onCreate({ width: s.width, height: s.height })} pressedScale={0.95}
               style={[styles.tool, { backgroundColor: t.card }, lift(t)]} accessibilityRole="button" accessibilityLabel={`New ${label}`}>
               <View style={[styles.toolChip, { backgroundColor: t.mode === 'light' ? '#FFF0E6' : 'rgba(255,122,48,0.16)' }]}>
-                <Icon size={20} color={t.accent} strokeWidth={2} />
+                <Icon size={18} color={t.accent} strokeWidth={2} />
               </View>
-              <Text style={[styles.toolLabel, { color: t.ink }]}>{label}</Text>
-              <Text style={[styles.toolSub, { color: t.muted }]}>{sub}</Text>
+              <View style={styles.toolText}>
+                <Text style={[styles.toolLabel, { color: t.ink }]} numberOfLines={1}>{label}</Text>
+                <Text style={[styles.toolSub, { color: t.muted }]} numberOfLines={1}>{sub}</Text>
+              </View>
             </PressableScale>
           ))}
           <PressableScale onPress={() => setNewOpen(true)} pressedScale={0.95} style={[styles.tool, { backgroundColor: t.primary }, lift(t)]} accessibilityRole="button" accessibilityLabel="Custom size">
             <View style={[styles.toolChip, { backgroundColor: t.accent }]}>
-              <Sparkles size={20} color={t.onAccent} strokeWidth={2} />
+              <Sparkles size={18} color={t.onAccent} strokeWidth={2} />
             </View>
-            <Text style={[styles.toolLabel, { color: t.onPrimary }]}>Custom</Text>
-            <Text style={[styles.toolSub, { color: t.onPrimary, opacity: 0.55 }]}>Any size</Text>
+            <View style={styles.toolText}>
+              <Text style={[styles.toolLabel, { color: t.onPrimary }]} numberOfLines={1}>Custom</Text>
+              <Text style={[styles.toolSub, { color: t.onPrimary, opacity: 0.55 }]} numberOfLines={1}>Any size</Text>
+            </View>
           </PressableScale>
         </Animated.View>
 
@@ -234,9 +238,9 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               <Animated.View key={tpl.id} entering={FadeInRight.delay(Math.min(i, 5) * 60).springify().damping(springs.soft.damping)}>
                 <PressableScale onPress={() => onCreateFrom(projectFromTemplate(tpl))} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`Use template ${tpl.name}`}
                   style={[styles.tplCard, { backgroundColor: t.card }, lift(t)]}>
-                  <View style={[styles.tplWell, { backgroundColor: t.well, height: TPL_W * 1.25 }]}>
+                  <View style={[styles.tplWell, { backgroundColor: t.well, height: TPL_W * 0.9 }]}>
                     <View style={styles.tplShadow}>
-                      <TemplateThumb tpl={tpl} width={tplFormat === 'story' ? TPL_W * 0.6 : tplFormat === 'square' ? TPL_W * 0.86 : TPL_W * 0.78} offset={i * 2} />
+                      <TemplateThumb tpl={tpl} width={thumbWidth(tplFormat, TPL_W)} offset={i * 2} />
                     </View>
                   </View>
                   <Text style={[styles.tplName, { color: t.ink }]} numberOfLines={1}>{tpl.name}</Text>
@@ -277,7 +281,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               <Animated.View key={d.id} entering={FadeInRight.delay(80 * i).springify().damping(springs.soft.damping)} style={styles.cell}>
                 <PressableScale onPress={() => onOpen(d.id)} onLongPress={() => setActionsId(d.id)} delayLongPress={350} pressedScale={0.97} style={[styles.card, lift(t)]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}`}
                   accessibilityHint="Long press for rename, duplicate and delete">
-                  <DesignThumb project={d} maxW={185} maxH={240} fit="cover" />
+                  <DesignThumb project={d} maxW={185} maxH={196} fit="cover" />
                   <View style={[styles.cardRatio, photoGlass(12)]}>
                     <Text style={styles.cardRatioText}>{formatLabel(d)}</Text>
                   </View>
@@ -379,11 +383,13 @@ const styles = StyleSheet.create({
   statLabel: { ...font.semibold, fontSize: 12, marginTop: 2 },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: PAD, marginBottom: 14 },
   link: { ...font.bold, fontSize: 13 },
-  tools: { flexDirection: 'row', gap: 10, paddingHorizontal: PAD, marginBottom: 32 },
-  tool: { flex: 1, borderRadius: 24, paddingVertical: 14, alignItems: 'center' },
-  toolChip: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  toolLabel: { ...font.bold, fontSize: 13, letterSpacing: -0.2 },
-  toolSub: { ...font.medium, fontSize: 11, marginTop: 1 },
+  // Quick start: a 2 by 2 grid of short, wide cards with the icon beside the label.
+  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: PAD, marginBottom: 32 },
+  tool: { flexBasis: '45%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 10 },
+  toolChip: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  toolText: { flex: 1, minWidth: 0 },
+  toolLabel: { ...font.bold, fontSize: 14, letterSpacing: -0.2 },
+  toolSub: { ...font.medium, fontSize: 11.5, marginTop: 1 },
   chips: { gap: 8, paddingHorizontal: PAD, marginBottom: 14 },
   chip: { height: 36, borderRadius: radius.pill, paddingHorizontal: 18, justifyContent: 'center' },
   chipText: { ...font.bold, fontSize: 13 },
@@ -392,17 +398,17 @@ const styles = StyleSheet.create({
   tplCard: { width: TPL_W, borderRadius: 24, padding: 8, paddingBottom: 12 },
   tplWell: { borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tplShadow: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  tplName: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 10, paddingHorizontal: 4 },
+  tplName: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 8, paddingHorizontal: 4 },
   tplMeta: { ...font.medium, fontSize: 11, marginTop: 1, paddingHorizontal: 4 },
   cell: { width: 185 },
-  card: { width: 185, height: 240, borderRadius: 26, overflow: 'hidden' },
+  card: { width: 185, height: 196, borderRadius: 24, overflow: 'hidden' },
   cardRatio: { position: 'absolute', top: 10, left: 10, borderRadius: radius.pill, paddingHorizontal: 10, height: 26, justifyContent: 'center' },
   magic: { marginHorizontal: PAD, marginBottom: 12, borderRadius: 28, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
   pair: { flexDirection: 'row', gap: 10, marginHorizontal: PAD, marginBottom: 28 },
-  feature: { flex: 1, borderRadius: 26, padding: 14 },
-  art: { height: 62, marginBottom: 8 },
+  feature: { flex: 1, borderRadius: 24, padding: 12 },
+  art: { height: 52, marginBottom: 6 },
   dumpPic: { position: 'absolute', width: 34, height: 42, borderRadius: 3, borderWidth: 2, borderColor: '#FFFFFF' },
-  stripSlide: { position: 'absolute', top: 6, width: 34, height: 44, borderWidth: 1, borderRadius: 4 },
+  stripSlide: { position: 'absolute', top: 2, width: 34, height: 44, borderWidth: 1, borderRadius: 4 },
   stripPic: { position: 'absolute', width: 30, height: 24, borderRadius: 3, borderWidth: 1.5, borderColor: '#FFFFFF' },
   featureKicker: { ...font.heavy, fontSize: 11, letterSpacing: 1.4 },
   featureTitle: { ...font.heavy, fontSize: 16, letterSpacing: -0.4, marginTop: 2 },

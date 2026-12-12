@@ -5,6 +5,9 @@ import { TemplateThumb } from './TemplateThumb';
 import { font, lift, useTheme } from './theme';
 
 const W = 150;
+
+/** Thumbnail width that fits the short card well (0.9 of the card width tall) for each shape. */
+export const thumbWidth = (format: Template['format'], w: number) => (format === 'story' ? w * 0.45 : format === 'square' ? w * 0.74 : w * 0.64);
 const PAD = 20;
 
 /** A row of trend-pack templates, each card tagged with its pack (and, while live, when it ends). */
@@ -16,9 +19,9 @@ export function PackRow({ packs, live, onUse }: { packs: TrendPack[]; live: bool
       {items.map(({ pack, tpl }, i) => (
         <PressableScale key={tpl.id} onPress={() => onUse(tpl, pack)} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`Use ${pack.name} template ${tpl.name}`}
           style={[styles.card, { backgroundColor: t.card }, lift(t), !live && { opacity: 0.92 }]}>
-          <View style={[styles.well, { backgroundColor: tpl.background, height: W * 1.25 }]}>
+          <View style={[styles.well, { backgroundColor: tpl.background, height: W * 0.9 }]}>
             <View style={styles.shadow}>
-              <TemplateThumb tpl={tpl} width={tpl.format === 'story' ? W * 0.6 : tpl.format === 'square' ? W * 0.86 : W * 0.78} offset={i * 3} />
+              <TemplateThumb tpl={tpl} width={thumbWidth(tpl.format, W)} offset={i * 3} />
             </View>
             {live && <View style={[styles.badge, { backgroundColor: t.accent }]}><Text style={[styles.badgeText, { color: t.onAccent }]}>{endsLabel(pack)}</Text></View>}
           </View>
@@ -37,6 +40,6 @@ const styles = StyleSheet.create({
   shadow: { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   badge: { position: 'absolute', top: 8, left: 8, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   badgeText: { ...font.bold, fontSize: 10.5 },
-  pack: { ...font.heavy, fontSize: 10, letterSpacing: 1.1, marginTop: 10, paddingHorizontal: 4 },
+  pack: { ...font.heavy, fontSize: 10, letterSpacing: 1.1, marginTop: 8, paddingHorizontal: 4 },
   name: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 1, paddingHorizontal: 4 },
 });
