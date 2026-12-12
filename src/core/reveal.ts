@@ -239,11 +239,11 @@ export function revealPlayer(p: Project, style: RevealStyle = 'build'): (t: numb
  * Explode, in five beats over 6 seconds:
  *   0.0  the finished design
  *   0.6  anticipation: the whole design squeezes in a touch
- *   0.95 impact: a white flash, and every photo shatters into shards that burst outward with
+ *   0.9  impact: a white flash, and every photo shatters into shards that burst outward with
  *        spin, lifted off the page with soft shadows (front layers come closer, back ones recede)
- *   1.7  slow motion: the pieces hang and drift
- *   3.1  snap: everything rushes back with an overshoot, a second flash and a small camera shake
- *   4.3  the finished design again, held to the end
+ *   1.5  the pieces keep drifting outward and turning, never still
+ *   2.9  snap: everything rushes back with an overshoot, a second flash and a small camera shake
+ *   3.7  the finished design again, held to the end
  * Set EXPLODE_STARTS_FINISHED to false to start already burst apart and only snap together.
  */
 function explodePlayer(p: Project): (t: number) => RevealLayer[] {
@@ -285,22 +285,23 @@ function explodePlayer(p: Project): (t: number) => RevealLayer[] {
 
   // How far apart (0 together, 1 burst), the squeeze, the flash and the shake at time t.
   const START = EXPLODE_STARTS_FINISHED;
-  const burstAt = START ? 0.95 : -1;
-  const snapAt = START ? 3.1 : 1.9;
+  const burstAt = START ? 0.9 : -1;
+  const snapAt = START ? 2.9 : 1.9;
+  const SNAP = 0.8;
+  // Never still: a fast burst plus a steady outward drift that runs until the snap.
+  const drift = (t: number) => 0.3 * Math.max(0, t - burstAt) / (snapAt - burstAt);
   const apart = (t: number) => {
-    if (t < burstAt) return 0;
-    if (t < burstAt + 0.75) return easeOut((t - burstAt) / 0.75);
-    if (t < snapAt) return 1 + 0.08 * ((t - burstAt - 0.75) / (snapAt - burstAt - 0.75)); // slow drift
-    const k = (t - snapAt) / 0.8;
-    return k >= 1 ? 0 : 1.08 * (1 - easeBack(Math.pow(k, 1.6)));
+    if (t < snapAt) return START ? (t < burstAt ? 0 : easeOut(Math.min(1, (t - burstAt) / 0.6)) + drift(t)) : 1 + 0.3 * (t / snapAt);
+    const k = (t - snapAt) / SNAP;
+    return k >= 1 ? 0 : 1.3 * (1 - easeBack(Math.pow(k, 1.5)));
   };
   const squeeze = (t: number) => (START && t > 0.6 && t < burstAt ? 1 - 0.05 * Math.sin(((t - 0.6) / (burstAt - 0.6)) * Math.PI / 2) : 1);
   const flash = (t: number) => {
     const at = (t0: number, peak: number) => (t >= t0 && t < t0 + 0.35 ? peak * (t < t0 + 0.05 ? (t - t0) / 0.05 : 1 - (t - t0 - 0.05) / 0.3) : 0);
-    return Math.max(START ? at(burstAt, 0.75) : 0, at(snapAt + 0.75, 0.35));
+    return Math.max(START ? at(burstAt, 0.75) : 0, at(snapAt + SNAP - 0.05, 0.35));
   };
   const shake = (t: number) => {
-    const k = (t - snapAt - 0.75) / 0.45;
+    const k = (t - snapAt - SNAP + 0.05) / 0.45;
     if (k < 0 || k >= 1) return { x: 0, y: 0 };
     const amp = W * 0.012 * (1 - k);
     return { x: amp * Math.sin(k * 40), y: amp * 0.7 * Math.cos(k * 33) };
@@ -319,9 +320,9 @@ function explodePlayer(p: Project): (t: number) => RevealLayer[] {
       }
     } else {
       out = pieces.map((pc) => {
-        const drift = a * W * 0.01 * Math.sin(t * 1.6 + pc.bob);
+        const drift = a * W * 0.018 * Math.sin(t * 2.2 + pc.bob);
         const k = lerp(1, 0.82 + 0.4 * pc.depth, Math.min(1, a));
-        const rot = pc.f.rotation + pc.spin * a;
+        const rot = pc.f.rotation + pc.spin * a * (1 + 0.6 * Math.max(0, t - burstAt));
         const rad = (rot * Math.PI) / 180;
         // Where this piece's centre should be, then the frame centre that puts it there.
         const home = { x: pc.f.x + pc.ox * Math.cos((pc.f.rotation * Math.PI) / 180) - pc.oy * Math.sin((pc.f.rotation * Math.PI) / 180), y: pc.f.y + pc.ox * Math.sin((pc.f.rotation * Math.PI) / 180) + pc.oy * Math.cos((pc.f.rotation * Math.PI) / 180) };

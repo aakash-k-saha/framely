@@ -153,6 +153,24 @@ function drawLayers(c: SkCanvas, p: Project, layers: RevealLayer[], images: Map<
  * The reveal video, frame by frame: loads the photos and fonts once, then draws any frame of
  * the timeline with the same renderer as the export. `scale` makes smaller frames (the preview).
  */
+/**
+ * The reveal for live Play on the canvas: photos and fonts load once, then each frame is recorded
+ * as one Skia picture with the same renderer as the video, so the canvas shows exactly what exports
+ * and draws a single node per frame however many pieces are moving.
+ */
+export async function prepareRevealPictures(p: Project, style: RevealStyle = 'build') {
+  const fonts = await loadFontProvider();
+  const images = new Map(await Promise.all(p.frames.map(async (f) => [f.id, f.photo ? await loadImage(f.photo.uri) : null] as const)));
+  const at = revealPlayer(p, style);
+  const bounds = Skia.XYWHRect(0, 0, p.width, p.height);
+  return (t: number) => {
+    const rec = Skia.PictureRecorder();
+    const c = rec.beginRecording(bounds);
+    drawLayers(c, p, at(t), images, fonts);
+    return rec.finishRecordingAsPicture();
+  };
+}
+
 export async function prepareReveal(p: Project, scale = 1, style: RevealStyle = 'build') {
   const fonts = await loadFontProvider();
   const images = new Map(await Promise.all(p.frames.map(async (f) => [f.id, f.photo ? await loadImage(f.photo.uri) : null] as const)));

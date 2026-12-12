@@ -1,11 +1,12 @@
-import { BlurMask, Canvas, DashPathEffect, Group, Line, Rect, Skia } from '@shopify/react-native-skia';
+import { Canvas, DashPathEffect, Group, Line, Picture, Rect, type SkPicture } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { ImagePlus } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { MIN_FRAME_SIZE, REVEAL_SECONDS, revealPlayer, seams, slideCount, snapMove, useEditor, type Editor, type Frame, type RevealLayer, type RevealStyle } from '../core';
+import { MIN_FRAME_SIZE, REVEAL_SECONDS, seams, slideCount, snapMove, useEditor, type Editor, type Frame, type RevealStyle } from '../core';
+import { prepareRevealPictures } from './persist/render';
 import { FrameNode } from './FrameNode';
 import { hitTest, toLocal } from './geometry';
 import { live, snapAngle, useLive, wrapAngle } from './livePreview';
@@ -79,8 +80,18 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   lockedRef.current = locked || playing;
   const lockedTapRef = useRef(onLockedTap ?? onPlayEnd);
   lockedTapRef.current = onLockedTap ?? onPlayEnd;
+  // Photos and fonts load once per play; the clock starts when they are ready.
+  const [picAt, setPicAt] = useState<((t: number) => SkPicture) | null>(null);
   useEffect(() => {
+    setPicAt(null);
     if (!playing) return;
+    let live = true;
+    void prepareRevealPictures(project, playStyle).then((f) => { if (live) setPicAt(() => f); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a design change stops the show (below)
+  }, [playing, playStyle, playKey]);
+  useEffect(() => {
+    if (!playing || !picAt) return;
     let raf = 0;
     const t0 = Date.now();
     setPlayT(0);
@@ -92,7 +103,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, playStyle, playKey]);
+  }, [playing, picAt]);
   // Any change to the design (an undo from elsewhere, say) stops the show.
   const shown = useRef(project);
   useEffect(() => {
@@ -251,7 +262,8 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
   const ink = t.mode === 'dark' ? t.accent : t.ink;
   const darkPaper = isDark(project.background);
-  const layers = playing ? playLayers({ ...project, frames }, playT, playStyle) : null;
+  const picture = playing && picAt ? picAt(playT) : null;
+  const layers = playing ? true : null;
 
   return (
     <View style={styles.fill} onLayout={onLayout}>
@@ -263,26 +275,7 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
               <Canvas style={{ width: cw, height: ch }}>
                 <Group transform={[{ scale }, { translateX: -x0 }]}>
                   <Rect x={0} y={0} width={project.width} height={project.height} color={project.background} />
-                  {layers ? layers.map(({ frame: f, opacity, reveal, cover, clip, part, local, fill, shadow }) => {
-                    const key = cover ? `${f.id}~cover` : part ? `${f.id}#${part}` : f.id;
-                    if (fill) return <Rect key={key} x={f.x - f.width / 2} y={f.y - f.height / 2} width={f.width} height={f.height} color={fill} opacity={opacity} />;
-                    const r = local ?? { x: -f.width / 2, y: -f.height / 2, width: f.width, height: f.height };
-                    return (
-                      <Group key={key}>
-                        {!!shadow && !f.text && (
-                          <Group transform={[{ translateX: f.x }, { translateY: f.y + project.width * 0.018 * shadow }, { rotate: (f.rotation * Math.PI) / 180 }]}>
-                            <Rect x={r.x} y={r.y} width={r.width} height={r.height} color={`rgba(0,0,0,${0.32 * shadow * opacity})`}>
-                              <BlurMask blur={project.width * 0.012} style="normal" />
-                            </Rect>
-                          </Group>
-                        )}
-                        <Group opacity={opacity}
-                          clip={reveal < 1 ? writeClip(f, reveal) : local ? localClip(f, local) : clip ? Skia.XYWHRect(clip.x, clip.y, clip.width, clip.height) : undefined}>
-                          <FrameNode frame={f} selected={false} dragging={false} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} instant={cover || !!part} />
-                        </Group>
-                      </Group>
-                    );
-                  }) : frames.map((f) => (
+                  {picture ? <Picture picture={picture} /> : frames.map((f) => (
                     // Same shape as a reveal layer (an empty shadow slot, then the frame), so playing never remounts it.
                     <Group key={f.id}>
                       {false}
@@ -291,9 +284,6 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
                           dragging={f.id === dragId} scale={scale} ink={ink} halo="#FFFFFF" emptyFill={t.well} knob={t.accent} fonts={fonts} />
                       </Group>
                     </Group>
-                  ))}
-                  {layers?.filter((l) => l.edge && l.clip).map((l) => (
-                    <Rect key="swipe-line" x={l.clip!.x - 2.5 / scale} y={0} width={5 / scale} height={project.height} color="#FFFFFF" />
                   ))}
                   {!layers && (<>
                   {seams(project).map((x) => (
@@ -347,29 +337,6 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
       )}
     </View>
   );
-}
-
-/** Every frame at time t of the reveal, in drawing order; frames still to come are kept, hidden, so nothing remounts. */
-function playLayers(p: Parameters<typeof revealPlayer>[0], t: number, style: RevealStyle): RevealLayer[] {
-  const now = revealPlayer(p, style)(t);
-  const seen = new Set(now.filter((l) => !l.cover && !l.part).map((l) => l.frame.id));
-  return [...p.frames.filter((f) => !seen.has(f.id)).map((frame) => ({ frame, opacity: 0, reveal: 1 })), ...now];
-}
-
-/** One shard of a frame: a rect in the frame's own units, turned with it. */
-function localClip(f: Frame, r: { x: number; y: number; width: number; height: number }) {
-  return Skia.PathBuilder.Make()
-    .addRect(Skia.XYWHRect(r.x, r.y, r.width, r.height))
-    .transform(Skia.Matrix().translate(f.x, f.y).rotate((f.rotation * Math.PI) / 180))
-    .detach();
-}
-
-/** The written part of a text box: a strip from its left edge, turned with the box. */
-function writeClip(f: Frame, reveal: number) {
-  return Skia.PathBuilder.Make()
-    .addRect(Skia.XYWHRect(-f.width / 2, -f.height, f.width * reveal, f.height * 2))
-    .transform(Skia.Matrix().translate(f.x, f.y).rotate((f.rotation * Math.PI) / 180))
-    .detach();
 }
 
 function isDark(hex: string): boolean {
