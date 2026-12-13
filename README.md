@@ -46,7 +46,8 @@ stop the `api` container, then `npm run api:dev`. Checks: `npm run api:typecheck
 tests need a Postgres with an empty `framely_test` database; set `TEST_DATABASE_URL` (default
 `postgres://framely:framely-local@localhost:5432/framely_test`). To use the Compose Postgres:
 `docker exec framely-postgres createdb -U framely framely_test`, then
-`TEST_DATABASE_URL=postgres://framely:framely-local@localhost:5481/framely_test npm run api:test`.
+`TEST_DATABASE_URL=postgres://framely:framely-local@localhost:5481/framely_test npm run api:test`. Photo tests also
+need the Compose storage (`TEST_S3_ENDPOINT`, default `http://localhost:5482`, bucket `framely-test`, created by the tests).
 
 ## Signing in (app)
 
@@ -55,6 +56,10 @@ Sign-in is required. The app reads the API address from `EXPO_PUBLIC_API_URL`: `
 then the 6-digit code from Mailpit (http://localhost:5484). Tokens are kept in the iOS Keychain (`expo-secure-store`),
 which is native code, so the app needs a new development build after pulling this change. Google sign-in on the
 phone waits for a Google OAuth iOS client id; the API turns it on with `GOOGLE_CLIENT_IDS`.
+
+Designs and photos are kept on the server only. Photos upload straight to storage with signed links, so an iPhone
+must reach storage too: start the stack with `FRAMELY_PUBLIC_HOST=<your-mac-name>.local docker compose up -d`
+(the simulator works with the default, `localhost`). Download my data is in the Account sheet.
 
 The web preview (`npx setup-skia-web public && npx expo start --web`) talks to the same local API, which allows
 `http://localhost:8081` through `WEB_PREVIEW_ORIGINS`.

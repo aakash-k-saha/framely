@@ -1,7 +1,9 @@
 import { DeletionResponse, EmailStartResponse, MeResponse, SessionsResponse, Settings, SignInResponse, type Session, type User } from '@framely/shared';
 import { useSyncExternalStore } from 'react';
 import { api, clearTokens, deviceInfo, hasRefreshToken, refreshSession, saveTokens, setSignedOutHandler } from './client';
+import { forgetDesigns } from './designs';
 import { ApiError, asApiError } from './errors';
+import { clearCache } from './photoFiles';
 
 /**
  * Who is signed in, and their settings, as the server last said (PRD 5.1). The app shows nothing
@@ -26,7 +28,16 @@ export function useAccount(): AccountState {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, getAccount);
 }
 
-setSignedOutHandler((reason) => set({ status: 'signedOut', reason }));
+/** Nothing of the account stays in memory or the photo cache after a sign-out (PRD 10). */
+function forgetAccount() {
+  forgetDesigns();
+  clearCache();
+}
+
+setSignedOutHandler((reason) => {
+  forgetAccount();
+  set({ status: 'signedOut', reason });
+});
 
 /** On launch: a phone with a sign-in refreshes it and loads the account; one without shows sign-in. */
 export async function loadAccount(): Promise<void> {
@@ -67,6 +78,7 @@ export async function signOut(): Promise<void> {
   } finally {
     // Signing out always ends the sign-in on this phone, even if the server couldn't be told.
     await clearTokens();
+    forgetAccount();
     set({ status: 'signedOut', reason: null });
   }
 }

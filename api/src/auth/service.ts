@@ -94,6 +94,8 @@ export function createAuthService(deps: AuthDeps) {
   }
 
   return {
+    /** Writes a security or data event (export, deletion) to the audit log. */
+    audit,
     /** Sends a 6-digit code. The answer is the same whether or not an account exists. */
     async startEmail(rawEmail: string, meta: RequestMeta) {
       const email = normalizeEmail(rawEmail);

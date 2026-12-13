@@ -15,7 +15,7 @@ export function FillSheet({ open, onClose, onPick, onLibrary, bottomInset }: {
   return (
     <Sheet open={open} onClose={onClose} bottomInset={bottomInset}>
       <Text style={[type.title, { color: t.ink }]}>Fill this frame</Text>
-      <Text style={[styles.sub, { color: t.muted }]}>Photos stay on your phone.</Text>
+      <Text style={[styles.sub, { color: t.muted }]}>Photos are saved to your account, private to you.</Text>
       <Pill label="Choose from Photos" icon={Images} variant="accent" onPress={onLibrary} />
       <Text style={[styles.label, { color: t.muted }]}>Or try a sample</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>

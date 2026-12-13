@@ -53,6 +53,11 @@ export function createStorage(c: Config['s3']) {
         return Buffer.from(await r.Body!.transformToByteArray());
       });
     },
+    /** The object as a stream, for the data export (originals are not loaded into memory). */
+    async stream(key: string): Promise<NodeJS.ReadableStream> {
+      const r = await s3.send(new GetObjectCommand({ Bucket, Key: key }));
+      return r.Body as NodeJS.ReadableStream;
+    },
     async put(key: string, body: Buffer, contentType: string) {
       await timed('storage', () => s3.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: contentType })));
     },

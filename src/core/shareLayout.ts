@@ -1,5 +1,5 @@
 import { CAROUSEL_MAX, CAROUSEL_MIN, SLIDE_WIDTH } from './carousel';
-import { newId } from './ids';
+import { newDesignId, newId } from './ids';
 import { isValidSize } from './sizes';
 import { FONT_IDS, type FontId, type Frame, type Project, type TextAlign } from './types';
 
@@ -73,7 +73,7 @@ export function decodeLayout(code: string, name = 'Shared layout'): Project | nu
       text: { content: r[4], font: FONT_IDS[r[5]] as FontId, size: r[6], color: r[7], align: ALIGNS[r[8]] },
     });
   }
-  return { id: newId('p'), name, width: d.w, height: d.h, background: d.b, ...(slides > 1 ? { slides } : {}), frames };
+  return { id: newDesignId(), name, width: d.w, height: d.h, background: d.b, ...(slides > 1 ? { slides } : {}), frames };
 }
 
 // Base64url over UTF-8, written out so it needs no Buffer, btoa or TextEncoder.

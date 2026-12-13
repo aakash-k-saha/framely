@@ -6,7 +6,7 @@ export * from './history';
 export * from './snapshot';
 export * from './ai';
 export * from './store';
-export { newId } from './ids';
+export { isDesignId, newDesignId, newId } from './ids';
 export * from './templates';
 export * from './analyzer';
 export * from './snap';

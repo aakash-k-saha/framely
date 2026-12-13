@@ -12,7 +12,9 @@ import type { DesignService } from './designs/service';
 import type { Events } from './events';
 import type { PhotoService } from './photos/service';
 import { designRoutes } from './routes/designs';
+import { exportRoutes } from './routes/exportData';
 import { photoRoutes } from './routes/photos';
+import type { Storage } from './storage';
 import { registerErrorHandling } from './errors';
 import { REDACT_PATHS, requestIdFrom, requestLogLine } from './logging';
 import { authRoutes } from './routes/auth';
@@ -28,7 +30,7 @@ export interface AppOptions {
   /** Accounts and sign-in. Left out only by tests that exercise the framework alone. */
   accounts?: { auth: AuthService; db: Db };
   /** Designs, photos and change events (milestone 3). */
-  content?: { designs: DesignService; photos: PhotoService; events: Events; eventsStreamMs?: number };
+  content?: { designs: DesignService; photos: PhotoService; events: Events; storage: Storage; eventsStreamMs?: number };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
   webPreviewOrigins?: string[];
   /** Where log lines go; stdout unless a test passes its own stream. */
@@ -93,6 +95,7 @@ export async function buildApp(opts: AppOptions) {
     if (opts.content) {
       await app.register(designRoutes(opts.accounts.auth, opts.content.designs, opts.content.events, { streamMs: opts.content.eventsStreamMs }));
       await app.register(photoRoutes(opts.accounts.auth, opts.content.photos));
+      await app.register(exportRoutes(opts.accounts.auth, opts.accounts.db, opts.content.storage));
     }
   }
   return app;

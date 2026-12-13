@@ -159,7 +159,7 @@ Custom sizes between 320 and 4096 px are also allowed.
 | Build | EAS Build or Xcode on a Mac | |
 
 ### 7.2 Data model
-Every table that holds user data has `owner_id`. Ids are UUIDs made by the server.
+Every table that holds user data has `owner_id`. Ids are UUIDs. A design's id is made by the app when the design is created, so it keeps one id from its first edit; the server checks that it belongs to the account. All other ids are made by the server.
 
 | Table | Holds |
 | --- | --- |
@@ -331,9 +331,9 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | D-13 | Same person on iPhone and Android | Not needed: both sign-in methods resolve to the account by verified email (D-14), so the same person reaches the same account on any phone. |
 
 ## 13. Milestones
-1. Foundations (built 2026-12-13; Mac check found the health-check bug, fixed in 9b50173, rerun pending): local stack with Docker Compose (API, Postgres, SeaweedFS, Mailpit, Loki, Alloy, Grafana), API skeleton (settings check, one log line per call, shared error shape, `/health`, `/ready`, `/docs`), CI with lint, typecheck, tests and secret scan.
+1. Foundations (done 2026-12-13; Mac check passed after the health-check fix): local stack with Docker Compose (API, Postgres, SeaweedFS, Mailpit, Loki, Alloy, Grafana), API skeleton (settings check, one log line per call, shared error shape, `/health`, `/ready`, `/docs`), CI with lint, typecheck, tests and secret scan.
 2. Accounts (built 2026-12-13, Mac check pending): required sign-in by email one-time code or Google, sessions, secure token storage, devices list, sign-out, account deletion, and settings on the server. Built so far: everything on the API (Google included, tested with local keys) and email sign-in in the app. Google sign-in in the app waits for a Google OAuth iOS client id. Data export moves to milestone 3, where there are designs and photos to export.
-3. Designs and photos on the server, and Download my data: API, original upload with resume, photo sizes, image cache, sync across devices, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
+3. Designs and photos on the server, and Download my data (built 2026-12-13, Mac check pending): API, original upload with resume, photo sizes, image cache, sync across devices, conflict handling, delete with restore and cleanup. The app reads and writes only through the API. Built: all of it, plus Download my data. Not yet: a size limit on the phone's photo cache, cleanup of photos no design uses, and row-level security (with milestone 7).
 4. Remove on-phone storage: `designs.json`, `prefs.json`, the `photos/` folder, sample photos and designs, the second model folder, and the mock AI fallback.
 5. Content from the server: content releases for templates, packs, themes, sizes, fonts, wording, AI prompts and feature flags; remove the hard-coded versions; over-the-air app updates.
 6. Errors, logs and AI: shared error codes and error component, no hidden errors, API call logging, crash reporting, AI run records, AI results saved to the server, AI only when idle.

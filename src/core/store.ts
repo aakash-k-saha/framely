@@ -6,7 +6,7 @@ import { isMagicRequest, makeItForMe } from './magic';
 import { validateCommands, type Command } from './commands';
 import { applyCommands } from './executor';
 import { createHistory, push, redo as redoH, undo as undoH, type History } from './history';
-import { newId } from './ids';
+import { newDesignId } from './ids';
 import { toSnapshot } from './snapshot';
 import { dumpRequest, dumpSpan, type DumpRange } from './dump';
 import type { PostText, Project } from './types';
@@ -25,7 +25,7 @@ export interface EditorState {
 }
 
 export function newProject(width = 1080, height = 1350, name = 'Untitled'): Project {
-  return { id: newId('p'), name, width, height, background: '#ffffff', frames: [] };
+  return { id: newDesignId(), name, width, height, background: '#ffffff', frames: [] };
 }
 
 /** A copy of a design with a new id, named "<name> copy" (or "copy 2", "copy 3"… if taken). */
@@ -34,7 +34,7 @@ export function duplicateProject(p: Project, existingNames: string[] = []): Proj
   const taken = new Set(existingNames);
   let name = base;
   for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
-  return { ...p, id: newId('p'), name, frames: p.frames.map((f) => ({ ...f, photo: f.photo ? { ...f.photo } : f.photo })) };
+  return { ...p, id: newDesignId(), name, frames: p.frames.map((f) => ({ ...f, photo: f.photo ? { ...f.photo } : f.photo })) };
 }
 
 /** A small store: the single place where edits happen. UI and chat both call into it. */

@@ -1,5 +1,5 @@
 import { cols, rows, slot, type R, type Slot, type Template } from './templates';
-import { newId } from './ids';
+import { newDesignId } from './ids';
 import { ratioLabel } from './sizes';
 import type { Project } from './types';
 
@@ -37,7 +37,7 @@ export function isValidSlides(count: unknown): count is number {
 /** A new, empty carousel. */
 export function newCarousel(slides: number, shape: SlideShape = 'portrait', name = 'Carousel'): Project {
   const n = Math.max(CAROUSEL_MIN, Math.min(CAROUSEL_MAX, Math.round(slides)));
-  return { id: newId('p'), name, width: n * SLIDE_WIDTH, height: SLIDE_HEIGHT[shape], background: '#ffffff', slides: n, frames: [] };
+  return { id: newDesignId(), name, width: n * SLIDE_WIDTH, height: SLIDE_HEIGHT[shape], background: '#ffffff', slides: n, frames: [] };
 }
 
 const wobble = (i: number) => Math.sin(i * 12.9898 + 4.1414) * 0.5 + Math.sin(i * 3.7) * 0.5;

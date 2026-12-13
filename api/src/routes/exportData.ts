@@ -1,0 +1,60 @@
+import { ZipArchive } from 'archiver';
+import { and, eq, isNull } from 'drizzle-orm';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { AuthService } from '../auth/service';
+import { toUser } from '../auth/service';
+import type { Db } from '../db/client';
+import { designs, photos, userSettings } from '../db/schema';
+import { toDesign } from '../designs/service';
+import type { Storage } from '../storage';
+import { requestMeta } from './auth';
+import { requireAuth } from './requireAuth';
+
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic' };
+
+/**
+ * Download my data (PRD 5.1): one zip with the account, settings, every design (Recently deleted
+ * included) and every photo's original exactly as uploaded, metadata and location included.
+ */
+export function exportRoutes(auth: AuthService, db: Db, storage: Storage): FastifyPluginAsyncZod {
+  return async (app) => {
+    requireAuth(app, auth);
+    app.get('/me/export', { config: { logGroup: 'audit' }, schema: { tags: ['account'] } }, async (req, reply) => {
+      const ownerId = req.user.id;
+      const [settings] = await db.select().from(userSettings).where(eq(userSettings.userId, ownerId));
+      const ds = await db.select().from(designs).where(eq(designs.ownerId, ownerId));
+      const ps = await db.select().from(photos).where(and(eq(photos.ownerId, ownerId), eq(photos.status, 'ready'), isNull(photos.deletedAt)));
+      await auth.audit('data_exported', requestMeta(req), { userId: ownerId, sessionId: req.session.id }, { designs: ds.length, photos: ps.length });
+
+      const zip = new ZipArchive({ zlib: { level: 6 } });
+      const day = new Date().toISOString().slice(0, 10);
+      zip.append(JSON.stringify({ exportedAt: new Date().toISOString(), user: toUser(req.user), settings: settings ?? null }, null, 2), { name: 'account.json' });
+      zip.append(JSON.stringify({ designs: ds.map(toDesign) }, null, 2), { name: 'designs.json' });
+      zip.append(
+        'Framely export\n\naccount.json  your account and settings\ndesigns.json  every design; frames refer to photos by photoId\nphotos/       each photo as you uploaded it, named by photoId\n',
+        { name: 'README.txt' },
+      );
+      reply.header('content-type', 'application/zip');
+      reply.header('content-disposition', `attachment; filename="framely-export-${day}.zip"`);
+      // Photos are added one at a time as the zip is sent, so a large library never sits in memory.
+      void (async () => {
+        try {
+          for (const p of ps) {
+            const ext = EXT[p.contentType ?? ''] ?? 'bin';
+            const body = await storage.stream(p.storageKey);
+            await new Promise<void>((resolve, reject) => {
+              zip.once('entry', () => resolve());
+              zip.once('error', reject);
+              zip.append(body as never, { name: `photos/${p.id}.${ext}` });
+            });
+          }
+          await zip.finalize();
+        } catch (e) {
+          req.log.error({ kind: 'error', err: e }, 'export failed while streaming');
+          zip.abort();
+        }
+      })();
+      return reply.send(zip);
+    });
+  };
+}

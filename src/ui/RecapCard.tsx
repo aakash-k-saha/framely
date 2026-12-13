@@ -22,7 +22,7 @@ export function RecapCard({ project, month, reminder, onOpen, onFormat, onRemind
         <View style={{ flex: 1 }}>
           <Text style={[styles.kicker, { color: t.accent }]}>MONTHLY RECAP</Text>
           <Text style={[styles.title, { color: t.ink }]}>Your {month} in photos</Text>
-          <Text style={[styles.body, { color: t.muted }]}>{photos} photos, ready to post. Made on this phone.</Text>
+          <Text style={[styles.body, { color: t.muted }]}>{photos} photos, ready to post.</Text>
         </View>
         <View style={[styles.go, { backgroundColor: t.accent }]}><ArrowRight size={18} color={t.onAccent} strokeWidth={2.6} /></View>
       </PressableScale>

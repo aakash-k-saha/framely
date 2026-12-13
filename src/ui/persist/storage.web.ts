@@ -9,9 +9,7 @@ const KEY = 'framely.designs.v1';
 const PREFS = 'framely.prefs.v1';
 
 /**
- * The settings screens use. They come from the server with the account (`src/data/account.ts`);
- * only `recapId` is kept on the phone, because it names a design and designs are still saved here
- * until milestone 3 moves them to the server.
+ * The settings screens use. They come from the server with the account (`src/data/account.ts`).
  */
 export interface Prefs {
   theme: 'light' | 'dark' | null;
@@ -25,26 +23,6 @@ export interface Prefs {
   recapHidden?: boolean;
 }
 
-/** What still lives on the phone: the recap design's id. */
-export interface LocalPrefs { recapId?: string }
-
-export async function loadLocalPrefs(): Promise<LocalPrefs> {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(PREFS) : null;
-    const saved = raw ? JSON.parse(raw) : null;
-    return typeof saved?.recapId === 'string' ? { recapId: saved.recapId } : {};
-  } catch {
-    return {};
-  }
-}
-
-export async function saveLocalPrefs(p: LocalPrefs): Promise<void> {
-  try {
-    localStorage.setItem(PREFS, JSON.stringify(p));
-  } catch {
-    // Storage blocked: the recap card just won't show again this visit.
-  }
-}
 
 export async function loadDesigns(): Promise<Project[] | null> {
   try {

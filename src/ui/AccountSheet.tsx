@@ -1,9 +1,10 @@
 import type { Session, User } from '@framely/shared';
-import { LogOut, Smartphone, Trash2 } from 'lucide-react-native';
+import { Download, LogOut, Smartphone, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { cancelDeletion, listSessions, requestDeletion, signOut, signOutDevice } from '../data/account';
 import { asApiError, type ApiError } from '../data/errors';
+import { downloadMyData } from '../data/exportData';
 import { ErrorNotice } from './ErrorNotice';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -80,7 +81,11 @@ function AccountBody({ user }: { user: User }) {
           </View>
         ))}
 
-        <Pill label="Sign out of this phone" icon={LogOut} variant="soft" style={{ marginTop: 22 }} disabled={busy !== null}
+        <Pill label="Download my data" icon={Download} variant="soft" style={{ marginTop: 22 }} disabled={busy !== null}
+          onPress={() => run('export', downloadMyData)} />
+        <Text style={[styles.hint, { color: t.muted }]}>A zip of your designs and every photo as you uploaded it.</Text>
+
+        <Pill label="Sign out of this phone" icon={LogOut} variant="soft" style={{ marginTop: 14 }} disabled={busy !== null}
           onPress={() => run('signout', signOut)} />
 
         {!scheduled && (confirmDelete ? (
@@ -116,6 +121,7 @@ const styles = StyleSheet.create({
   deviceSeen: { ...font.medium, fontSize: 12, marginTop: 2 },
   small: { height: 34, borderRadius: radius.pill, paddingHorizontal: 14, justifyContent: 'center', minWidth: 80, alignItems: 'center' },
   smallText: { ...font.bold, fontSize: 13 },
+  hint: { ...font.medium, fontSize: 12, textAlign: 'center', marginTop: 6 },
   delete: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', paddingVertical: 16, marginTop: 6 },
   deleteText: { ...font.bold, fontSize: 14 },
 });

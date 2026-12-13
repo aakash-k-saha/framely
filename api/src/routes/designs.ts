@@ -5,6 +5,7 @@ import type { AuthService } from '../auth/service';
 import type { DesignService } from '../designs/service';
 import { toDesign } from '../designs/service';
 import type { Events } from '../events';
+import { requestLogLine } from '../logging';
 import { requireAuth } from './requireAuth';
 
 const errors = { 400: ApiErrorBody, 401: ApiErrorBody, 404: ApiErrorBody, 409: ApiErrorBody };
@@ -46,17 +47,20 @@ export function designRoutes(auth: AuthService, designs: DesignService, events: 
     app.get('/events', { config: { logGroup: 'read' }, schema: { tags: ['sync'] } }, async (req, reply) => {
       reply.hijack();
       const res = reply.raw;
+      // Headers Fastify already prepared (request id, CORS for the web preview) go out with the stream.
       res.writeHead(200, {
+        ...(reply.getHeaders() as Record<string, string>),
         'content-type': 'text/event-stream',
         'cache-control': 'no-store',
         connection: 'keep-alive',
-        [HEADERS.requestId]: req.id,
       });
       res.write(': connected\n\n');
       const unsubscribe = events.subscribe(req.user.id, (e) => res.write(`event: change\ndata: ${JSON.stringify(e)}\n\n`));
       const beat = setInterval(() => res.write(': heartbeat\n\n'), HEARTBEAT_MS);
       const end = setTimeout(() => res.end(), opts.streamMs ?? EVENTS_STREAM_MS);
       req.raw.on('close', () => {
+        // A taken-over reply skips Fastify's onResponse, so the stream writes its own request line.
+        req.log.info({ ...requestLogLine(req, reply), status: 200 }, 'request');
         unsubscribe();
         clearInterval(beat);
         clearTimeout(end);

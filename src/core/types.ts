@@ -7,6 +7,9 @@
  */
 
 export interface Photo {
+  /** The server's photo id, once uploaded. A photo without one is uploaded before its design is saved. */
+  id?: string;
+  /** Where the phone reads the pixels: a cached size from the server, or the picked file until it is uploaded. */
   uri: string;
   width: number;
   height: number;

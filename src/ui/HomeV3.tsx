@@ -101,10 +101,10 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             </View>
           </View>
           <Animated.View entering={enter(1)}>
-            <Text style={[styles.kicker, { color: t.accent }]}>OFFLINE PHOTO STUDIO</Text>
+            <Text style={[styles.kicker, { color: t.accent }]}>YOUR PHOTO STUDIO</Text>
             <Text style={styles.display}>Turn moments</Text>
             <Text style={styles.display}>into <Text style={{ color: t.accent }}>frames.</Text></Text>
-            <Text style={styles.heroSub}>Collages for posts and stories, laid out by hand or by asking. Nothing leaves your phone.</Text>
+            <Text style={styles.heroSub}>Collages for posts and stories, laid out by hand or by asking. Your designs follow you to every phone.</Text>
             <View style={styles.heroActions}>
               <PressableScale onPress={() => setNewOpen(true)} haptic="medium" pressedScale={0.96} style={[styles.cta, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="Start creating">
                 <Text style={[styles.ctaText, { color: t.onAccent }]}>Start creating</Text>

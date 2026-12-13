@@ -17,6 +17,48 @@ Entry format:
 
 ---
 
+## 2026-12-13 13:57 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Milestone 3, the app half: designs and photos only through the API, photo cache, live sync, and
+Download my data (moved here from milestone 2).
+**Changes:**
+- `src/data/designs.ts` (new): the server's list is the only list. `loadDesigns` (each photo's preview from the cache),
+  `syncDesigns` (sends what changed, one save at a time, with the version it started from; deletes what was removed;
+  restores what came back with Undo), `fetchDesign`, `markDeleted`. A design changed on another device is never
+  overwritten: the save gets `DESIGN_CHANGED_ELSEWHERE` and the error card offers Reload.
+- `src/data/photos.ts`, `photoFiles.ts` / `.web.ts` (new): a picked photo is uploaded once, as the phone holds it, in
+  8 MB parts read from the file (`File.open()`), resuming from the parts storage already has; sizes are downloaded once
+  into `Paths.cache/framely-photos` (`File.downloadFileAsync`). Cleared on sign-out.
+- `src/data/changes.ts` (new): the `/events` stream through `expo/fetch` (streaming); reconnects with a fresh token
+  and a growing pause. `App.tsx` applies changes from other devices (a design open here is left alone, so its next
+  save reports the conflict).
+- `src/data/exportData.ts` / `.web.ts` (new), `src/ui/AccountSheet.tsx`: Download my data, then the share sheet.
+- `api/src/routes/exportData.ts` (new): `GET /me/export` streams a zip (account.json, designs.json, README.txt,
+  photos/<id>.<ext> originals as uploaded); audited as `data_exported`. `api/src/storage.ts`: `stream`.
+  `api/src/auth/service.ts`: `audit` exported for it. `archiver` (+ types) added.
+- `shared/src/designs.ts`, `api/src/designs/service.ts`: `PUT /designs/:id` with `baseVersion: 0` creates the design
+  under the id the app made (PRD 7.2 updated). `src/core/ids.ts`: `newDesignId()` (UUID v4) for every new design.
+  `src/core/types.ts`: `Photo.id` (server photo id).
+- `App.tsx`: designs from the server (full-screen error with Try again if they can't load; no sample designs and no
+  `designs.json`); recap design id now in server settings (`recapDesignId`); local `prefs.json` no longer used
+  (`loadLocalPrefs`/`saveLocalPrefs` removed from `src/ui/persist/storage*.ts`; `designs.json` code goes in milestone 4).
+- `api/src/routes/designs.ts`: the `/events` stream sends Fastify's headers (request id, CORS: the web preview was
+  refused without them) and writes its own request log line.
+- Wording that was no longer true now that photos upload: Home hero, recap card, Fill and Dump sheets, and the iOS
+  photo permission text in `app.json` (native: needs the next build).
+- Tests: `src/data/__tests__/client.test.ts` (+3: load with cache, upload in parts then save, create/delete/conflict),
+  `api/test/content.test.ts` (+2: create under the app's id, export zip). App 89, API 54.
+- `README.md`, `docs/PRD.md` 7.2 and 13 (milestone 1 done; milestone 3 status).
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:** Checked here: app 89/89, API 54/54, typecheck, lint on changed files (the DumpSheet react-hooks error is
+the old FR-045 one), API build. Web preview against the Docker stack: a new account's recap design uploaded its 10
+photos from the browser and saved; a design saved by "another device" (API call) appeared on Home without a reload
+and stayed after reload. Docker: HEIC upload, sizes, design save and export zip all work in the Alpine image.
+Not on an iPhone yet. Open: no size limit on the phone's photo cache yet; photos no design uses are not cleaned up;
+Postgres row-level security comes with milestone 7. iPhone needs `FRAMELY_PUBLIC_HOST=<mac>.local` for photo links.
+**For other agents:** Builder: Aakash will send the milestone 2 + 3 iPhone check.
+
+---
+
 ## 2026-12-13 13:41 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Aakash: "lets move to next item": milestone 3, designs and photos on the server (PRD 7.2, 7.3, 13). This
 commit is the API half; the app moves onto it next.

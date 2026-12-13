@@ -119,6 +119,24 @@ function safeJson(text: string): unknown {
   }
 }
 
+/** Headers for a request the client doesn't send itself (the change stream): signed in, with a fresh token. */
+export async function authorizedHeaders(): Promise<Record<string, string>> {
+  if (!accessToken) await refreshSession();
+  return {
+    authorization: `Bearer ${accessToken}`,
+    [HEADERS.requestId]: newId('req'),
+    [HEADERS.deviceId]: await getDeviceId(),
+    [HEADERS.appVersion]: APP_VERSION,
+  };
+}
+
+/** After the server says the access token expired outside `api` (the change stream). */
+export function dropAccessToken() {
+  accessToken = null;
+}
+
+export const myDeviceId = getDeviceId;
+
 /** Swaps the refresh token for a new pair. Calls made at the same moment share one refresh. */
 export function refreshSession(): Promise<void> {
   refreshing ??= (async () => {

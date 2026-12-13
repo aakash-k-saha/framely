@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiErrorBody, Design, DesignsResponse, Photo, PhotoUploadResponse } from '@framely/shared';
@@ -63,6 +66,17 @@ describe('designs', () => {
     expect(stale.statusCode).toBe(409);
     expect(ApiErrorBody.parse(stale.json()).error).toMatchObject({ code: 'DESIGN_CHANGED_ELSEWHERE', details: { currentVersion: 2 } });
     expect(Design.parse((await c.app.inject({ method: 'GET', url: `/designs/${d.id}`, headers: a.h })).json()).name).toBe('From phone');
+  });
+
+  it('creates a design under the id the app made, once', async () => {
+    const c = await open();
+    const a = await user(c, 'a@example.com');
+    const b = await user(c, 'b@example.com');
+    const id = '0b7e4c1a-8f2d-4c3e-9a1b-2c3d4e5f6a7b';
+    const first = await c.app.inject({ method: 'PUT', url: `/designs/${id}`, headers: a.h, payload: { baseVersion: 0, design: designInput() } });
+    expect(Design.parse(first.json())).toMatchObject({ id, version: 1 });
+    expect(code(await c.app.inject({ method: 'PUT', url: `/designs/${id}`, headers: a.h, payload: { baseVersion: 0, design: designInput() } }))).toBe('DESIGN_CHANGED_ELSEWHERE');
+    expect(code(await c.app.inject({ method: 'PUT', url: `/designs/${id}`, headers: b.h, payload: { baseVersion: 0, design: designInput() } }))).toBe('DESIGN_NOT_FOUND');
   });
 
   it("keeps each account's designs to itself", async () => {
@@ -169,6 +183,30 @@ describe('photos', () => {
     const { id } = await upload(c, a.h, await jpeg(500, 500));
     expect(code(await c.app.inject({ method: 'GET', url: `/photos/${id}`, headers: b.h }))).toBe('NOT_FOUND');
     expect(code(await c.app.inject({ method: 'POST', url: `/photos/${id}/parts`, headers: b.h, payload: { partNumbers: [1] } }))).toBe('NOT_FOUND');
+  });
+});
+
+describe('download my data', () => {
+  it('zips the account, every design and each original exactly as uploaded', async () => {
+    const c = await open();
+    const a = await user(c);
+    const heic = readFileSync(new URL('./fixtures/sample.heic', import.meta.url));
+    const { id } = await upload(c, a.h, heic, 'image/heic');
+    await c.photos.process(id);
+    const frames = [{ id: 'f1', x: 0, y: 0, width: 500, height: 400, rotation: 0, photo: { photoId: id, width: 1200, height: 900 } }];
+    await c.app.inject({ method: 'POST', url: '/designs', headers: a.h, payload: designInput({ frames }) });
+    const url = await c.app.listen({ port: 0, host: '127.0.0.1' });
+    const res = await fetch(`${url}/me/export`, { headers: a.h });
+    expect(res.headers.get('content-type')).toBe('application/zip');
+    const dir = mkdtempSync(join(tmpdir(), 'export-'));
+    writeFileSync(join(dir, 'x.zip'), Buffer.from(await res.arrayBuffer()));
+    execFileSync('unzip', ['-q', join(dir, 'x.zip'), '-d', join(dir, 'out')]);
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['README.txt', 'account.json', 'designs.json', 'photos']);
+    expect(readFileSync(join(dir, 'out', 'photos', `${id}.heic`)).equals(heic)).toBe(true);
+    const exported = JSON.parse(readFileSync(join(dir, 'out', 'designs.json'), 'utf8'));
+    expect(exported.designs[0].frames[0].photo.photoId).toBe(id);
+    expect(JSON.parse(readFileSync(join(dir, 'out', 'account.json'), 'utf8')).user.email).toBe('a@example.com');
+    expect((await c.sql`select type from audit_events where type = 'data_exported'`).length).toBe(1);
   });
 });
 

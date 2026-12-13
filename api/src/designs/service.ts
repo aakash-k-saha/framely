@@ -74,6 +74,17 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
 
     async save(ownerId: string, id: string, baseVersion: number, input: DesignInput, deviceId: string | null) {
       await checkPhotos(ownerId, input);
+      if (baseVersion === 0) {
+        // A new design, with the id the app gave it. If the id is taken, it was already created (another save won).
+        const t = now();
+        const [created] = await timed('db', () => db.insert(designs).values({ id, ownerId, ...values(input), createdAt: t, updatedAt: t }).onConflictDoNothing().returning());
+        if (!created) {
+          const current = await get(ownerId, id, { includeDeleted: true });
+          throw new AppError('DESIGN_CHANGED_ELSEWHERE', { id, baseVersion, currentVersion: current.version });
+        }
+        await events.publish(ownerId, { type: 'design.saved', id, version: created.version, deviceId });
+        return created;
+      }
       const [row] = await timed('db', () =>
         db.update(designs)
           .set({ ...values(input), version: sql`${designs.version} + 1`, updatedAt: now() })

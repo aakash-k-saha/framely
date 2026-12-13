@@ -56,7 +56,7 @@ export function DumpSheet({ open, onClose, onMake, onChoose, bottomInset }: {
     <Sheet open={open} onClose={onClose} bottomInset={bottomInset}>
       <Text style={[type.title, { color: t.ink }]}>Photo dump</Text>
       <Text style={[styles.sub, { color: t.muted }]}>
-        Up to {DUMP_MAX} photos spread across the time you pick, near-duplicates and screenshots skipped. Nothing leaves your phone.
+        Up to {DUMP_MAX} photos spread across the time you pick, near-duplicates and screenshots skipped. Only the photos you use are uploaded, private to your account.
         {DUMP_FROM_SAMPLES ? ' This preview uses the sample photos.' : ''}
       </Text>
       {DUMP_RANGES.map((r) => {

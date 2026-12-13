@@ -74,7 +74,8 @@ export const Design = z.object({
 export type Design = z.infer<typeof Design>;
 
 export const DesignsResponse = z.object({ designs: z.array(Design) });
-export const SaveDesignRequest = z.object({ baseVersion: z.number().int().positive(), design: DesignInput });
+/** `baseVersion` is the version the edit started from; 0 creates the design with the id in the path (made by the app). */
+export const SaveDesignRequest = z.object({ baseVersion: z.number().int().min(0), design: DesignInput });
 export const DesignIdParams = z.object({ id: z.uuid() });
 /** Days a deleted design stays restorable before its row and unused photos are removed. */
 export const DESIGN_RESTORE_DAYS = 30;

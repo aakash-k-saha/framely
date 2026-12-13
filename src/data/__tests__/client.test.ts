@@ -4,6 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const keychain = new Map<string, string>();
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('expo-device', () => ({ modelName: 'iPhone 14 Plus', deviceName: null }));
+vi.mock('expo/fetch', () => ({ fetch: (...a: Parameters<typeof fetch>) => fetch(...a) }));
+const files = new Map<string, Uint8Array>();
+const cache = new Map<string, string>();
+vi.mock('../photoFiles', () => ({
+  fileSize: (uri: string) => files.get(uri)!.length,
+  prepareFile: async () => {},
+  readPart: async (uri: string, o: number, n: number) => files.get(uri)!.subarray(o, o + n),
+  cachedUri: (k: string) => cache.get(k) ?? null,
+  download: async (url: string, k: string) => { cache.set(k, `file:///cache/${k}`); return `file:///cache/${k}`; },
+  clearCache: () => cache.clear(),
+}));
 vi.mock('../secureStore', () => ({
   secureGet: async (k: string) => keychain.get(k) ?? null,
   secureSet: async (k: string, v: string) => { keychain.set(k, v); },
@@ -20,14 +31,18 @@ const tokens = (n: number) => ({ accessToken: `access-${n}`, accessTokenExpiresA
 async function load() {
   vi.resetModules();
   process.env.EXPO_PUBLIC_API_URL = 'http://api.test/';
-  return { client: await import('../client'), account: await import('../account'), errors: await import('../errors') };
+  return { client: await import('../client'), account: await import('../account'), errors: await import('../errors'), designs: await import('../designs') };
 }
 
 beforeEach(() => {
   keychain.clear();
+  files.clear();
+  cache.clear();
   calls = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    const call = { method: init.method ?? 'GET', path: url.replace('http://api.test', ''), headers: init.headers as Record<string, string>, body: init.body ? JSON.parse(init.body as string) : undefined };
+    const raw = init.body;
+    const body = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const call = { method: init.method ?? 'GET', path: url.replace('http://api.test', ''), headers: (init.headers ?? {}) as Record<string, string>, body };
     calls.push(call);
     const r = handler(call);
     if (r === 'offline') throw new TypeError('Network request failed');
@@ -134,5 +149,80 @@ describe('account', () => {
     expect(account.getAccount()).toMatchObject({ settings: { theme: 'dark' } });
     await expect(failed).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     expect(account.getAccount()).toMatchObject({ settings: { theme: null } });
+  });
+});
+
+describe('designs', () => {
+  const design = (over: Record<string, unknown> = {}) => ({
+    id: '6f1c1b1e-6a3b-4f7e-9d7e-1f2a3b4c5d6e', name: 'Beach', width: 1080, height: 1350, background: '#fff', slides: null, post: null,
+    frames: [], version: 1, createdAt: '2026-12-13T10:00:00.000Z', updatedAt: '2026-12-13T10:00:00.000Z', deletedAt: null, ...over,
+  });
+  const project = (over: Record<string, unknown> = {}) => ({ id: '6f1c1b1e-6a3b-4f7e-9d7e-1f2a3b4c5d6e', name: 'Beach', width: 1080, height: 1350, background: '#fff', frames: [], ...over });
+  const photoId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+  it('loads the list with each photo from the cache, and sends nothing when nothing changed', async () => {
+    const { client, designs } = await load();
+    await client.saveTokens(tokens(1));
+    const frames = [{ id: 'f1', x: 0, y: 0, width: 100, height: 100, rotation: 0, photo: { photoId, width: 400, height: 300 } }];
+    handler = (c) => {
+      if (c.path === '/designs') return { status: 200, body: { designs: [design({ frames })] } };
+      if (c.path === `/photos/${photoId}`) return { status: 200, body: { id: photoId, status: 'ready', contentType: 'image/jpeg', width: 400, height: 300, bytes: 10, failureCode: null, createdAt: '2026-12-13T10:00:00.000Z', sizes: { preview: { url: 'http://s3.test/p', width: 400, height: 300, bytes: 10, expiresAt: '2026-12-13T10:05:00.000Z' } } } };
+      return { status: 500 };
+    };
+    const list = await designs.loadDesigns();
+    expect(list[0]!.frames[0]!.photo).toMatchObject({ id: photoId, uri: `file:///cache/${photoId}-preview.jpg` });
+    calls = [];
+    await designs.syncDesigns(list, (e) => { throw e; });
+    expect(calls).toEqual([]);
+  });
+
+  it('uploads a picked photo in parts, then saves the design with its id and the known version', async () => {
+    const { client, designs } = await load();
+    await client.saveTokens(tokens(1));
+    files.set('file:///picked/IMG_1.HEIC', new Uint8Array(9 * 1024 * 1024));
+    const puts: number[] = [];
+    let stored: { partNumber: number; etag: string; bytes: number }[] = [];
+    handler = (c) => {
+      if (c.path === '/designs') return { status: 200, body: { designs: [design()] } };
+      if (c.path === '/photos' && c.method === 'POST') return { status: 201, body: { photo: { id: photoId, status: 'uploading', contentType: null, width: null, height: null, bytes: null, failureCode: null, sizes: {}, createdAt: '2026-12-13T10:00:00.000Z' }, partBytes: 8 * 1024 * 1024, partCount: 2 } };
+      if (c.path === `/photos/${photoId}/parts` && c.method === 'GET') return { status: 200, body: { parts: stored } };
+      if (c.path === `/photos/${photoId}/parts`) return { status: 200, body: { links: (c.body as { partNumbers: number[] }).partNumbers.map((n) => ({ partNumber: n, url: `http://s3.test/part${n}`, expiresAt: '2026-12-13T10:15:00.000Z' })) } };
+      if (c.path.startsWith('http://s3.test/part')) { const n = Number(c.path.slice(-1)); puts.push((c.body as Uint8Array).length); stored = [...stored, { partNumber: n, etag: `"e${n}"`, bytes: (c.body as Uint8Array).length }]; return { status: 200 }; }
+      if (c.path === `/photos/${photoId}/complete`) return { status: 200, body: { id: photoId, status: 'processing', contentType: null, width: null, height: null, bytes: null, failureCode: null, sizes: {}, createdAt: '2026-12-13T10:00:00.000Z' } };
+      if (c.method === 'PUT' && c.path.startsWith('/designs/')) return { status: 200, body: design({ version: 2 }) };
+      return { status: 500 };
+    };
+    await designs.loadDesigns();
+    const p = project({ frames: [{ id: 'f1', x: 0, y: 0, width: 100, height: 100, rotation: 0, photo: { uri: 'file:///picked/IMG_1.HEIC', width: 4032, height: 3024 } }] });
+    await designs.syncDesigns([p as never], (e) => { throw e; });
+    expect(calls.find((c) => c.path === '/photos')!.body).toEqual({ contentType: 'image/heic', bytes: 9 * 1024 * 1024 });
+    expect(puts).toEqual([8 * 1024 * 1024, 1024 * 1024]);
+    expect(calls.find((c) => c.path.endsWith('/complete'))!.body).toEqual({ parts: [{ partNumber: 1, etag: '"e1"' }, { partNumber: 2, etag: '"e2"' }] });
+    const save = calls.find((c) => c.method === 'PUT' && c.path.startsWith('/designs/'))!;
+    expect(save.body).toMatchObject({ baseVersion: 1, design: { frames: [{ photo: { photoId, width: 4032, height: 3024 } }] } });
+    expect(designs.knownVersion(p.id)).toBe(2);
+  });
+
+  it('creates a new design with version 0, deletes a removed one, and reports a conflict without retrying', async () => {
+    const { client, designs } = await load();
+    await client.saveTokens(tokens(1));
+    const other = '1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a';
+    handler = (c) => {
+      if (c.path === '/designs') return { status: 200, body: { designs: [design()] } };
+      if (c.method === 'PUT' && c.path === `/designs/${other}`) return { status: 200, body: design({ id: other }) };
+      if (c.method === 'DELETE') return { status: 200, body: design({ version: 2, deletedAt: '2026-12-13T10:01:00.000Z' }) };
+      return { status: 500 };
+    };
+    await designs.loadDesigns();
+    await designs.syncDesigns([project({ id: other }) as never], (e) => { throw e; });
+    expect(calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, (c.body as { baseVersion?: number } | undefined)?.baseVersion])).toEqual([
+      ['PUT', `/designs/${other}`, 0], ['DELETE', '/designs/6f1c1b1e-6a3b-4f7e-9d7e-1f2a3b4c5d6e', undefined],
+    ]);
+    handler = () => ({ status: 409, body: errorBody('DESIGN_CHANGED_ELSEWHERE', 'reload') });
+    const errs: string[] = [];
+    calls = [];
+    await designs.syncDesigns([project({ id: other, name: 'Edited' }) as never], (e) => errs.push(e.code));
+    expect(errs).toEqual(['DESIGN_CHANGED_ELSEWHERE']);
+    expect(calls).toHaveLength(1);
   });
 });

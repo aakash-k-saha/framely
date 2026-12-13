@@ -9,24 +9,24 @@ import { PlayfairDisplay_700Bold_Italic } from '@expo-google-fonts/playfair-disp
 import { Caveat_700Bold } from '@expo-google-fonts/caveat/700Bold';
 import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue/400Regular';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, Text, useColorScheme, View } from 'react-native';
 import type { User } from '@framely/shared';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
 import { RECAP_DAYS, RECAP_MAX, recapDue, recapFor, recapFormat, recapProject, resizeRecap, layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
-import { sampleDesigns } from './src/ui/designs';
-import { loadDesigns, loadLocalPrefs, saveDesigns, saveLocalPrefs, type LocalPrefs, type Prefs } from './src/ui/persist/storage';
+import type { Prefs } from './src/ui/persist/storage';
+import { fetchDesign, knownVersion, loadDesigns, markDeleted, syncDesigns } from './src/data/designs';
+import { watchChanges } from './src/data/changes';
 import { loadAccount, updateSettings, useAccount } from './src/data/account';
-import { asApiError, type ApiError } from './src/data/errors';
+import { ApiError, asApiError } from './src/data/errors';
 import { SignInScreen } from './src/ui/SignInScreen';
 import { OfflineScreen } from './src/ui/OfflineScreen';
 import { AccountSheet } from './src/ui/AccountSheet';
 import { ErrorNotice } from './src/ui/ErrorNotice';
 import { Onboarding } from './src/ui/Onboarding';
 import * as SplashScreen from 'expo-splash-screen';
-import { relinkSamples } from './src/ui/samples';
 import { EditorScreen } from './src/ui/EditorScreen';
 import { HomeScreen } from './src/ui/HomeScreen';
 import { useInsets } from './src/ui/insets';
@@ -48,31 +48,28 @@ export default function App() {
   const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold, PlayfairDisplay_700Bold_Italic, Caveat_700Bold, BebasNeue_400Regular });
   // The theme follows the system until the person picks one with the toggle; that choice is kept.
   const system = useColorScheme();
-  // Settings come from the server with the account (PRD 5.1, D-10). Only the recap design's id stays on the
-  // phone, next to designs.json, until designs move to the server in milestone 3.
+  // Settings come from the server with the account (PRD 5.1, D-10).
   const account = useAccount();
   useEffect(() => { void loadAccount(); }, []);
-  const [local, setLocal] = useState<LocalPrefs | null>(null);
-  useEffect(() => { loadLocalPrefs().then(setLocal); }, []);
   const [settingsError, setSettingsError] = useState<ApiError | null>(null);
   const settings = account.status === 'signedIn' ? account.settings : null;
-  const prefs: Prefs | null = settings && local ? {
+  const prefs: Prefs | null = settings ? {
     theme: settings.theme, onboarded: settings.onboarded, recap: settings.recapEnabled,
-    recapDone: settings.recapLastMonth ?? undefined, recapHidden: settings.recapHidden, recapId: local.recapId,
+    recapDone: settings.recapLastMonth ?? undefined, recapHidden: settings.recapHidden, recapId: settings.recapDesignId ?? undefined,
   } : null;
   const updatePrefs = (p: Partial<Prefs>) => {
-    if ('recapId' in p) setLocal((cur) => { const next = { ...cur, recapId: p.recapId }; void saveLocalPrefs(next); return next; });
     const patch = {
       ...(p.theme !== undefined && { theme: p.theme }),
       ...(p.onboarded !== undefined && { onboarded: p.onboarded }),
       ...(p.recap !== undefined && { recapEnabled: p.recap }),
       ...(p.recapDone !== undefined && { recapLastMonth: p.recapDone }),
       ...(p.recapHidden !== undefined && { recapHidden: p.recapHidden }),
+      ...('recapId' in p && { recapDesignId: p.recapId ?? null }),
     };
     if (Object.keys(patch).length) updateSettings(patch).catch((e) => setSettingsError(asApiError(e)));
   };
   const mode: ThemeMode = prefs?.theme ?? (system === 'dark' ? 'dark' : 'light');
-  const ready = fontsLoaded && !!local && account.status !== 'loading';
+  const ready = fontsLoaded && account.status !== 'loading';
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   // Local reminders (new trend packs, the monthly recap): planned on the phone once the intro is done.
   useEffect(() => { if (prefs?.onboarded) void syncReminders(prefs.recap); }, [prefs?.onboarded, prefs?.recap]);
@@ -111,13 +108,13 @@ function Gate({ account, variant, prefs, updatePrefs }: { account: ReturnType<ty
   return <Screens key={variant} variant={variant} prefs={prefs} updatePrefs={updatePrefs} user={account.user} />;
 }
 
-/** A setting the server didn't save: it has already gone back on screen; this says why. */
-function SettingsErrorCard({ error, onClose }: { error: ApiError; onClose: () => void }) {
+/** A change the server didn't save (a setting goes back on screen; a design changed elsewhere offers Reload). */
+function SettingsErrorCard({ error, onClose, onReload }: { error: ApiError; onClose: () => void; onReload?: () => void }) {
   const insets = useInsets();
   const t = themeFor('v3', 'dark');
   return (
     <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 96, borderRadius: 20, padding: 16, backgroundColor: t.card }}>
-      <ErrorNotice error={error} compact onDark />
+      <ErrorNotice error={error} compact onDark onRetry={onReload} />
       <Text onPress={onClose} accessibilityRole="button" style={{ color: '#FFFFFF', fontFamily: 'Manrope_700Bold', fontSize: 14, alignSelf: 'flex-end' }}>Close</Text>
     </View>
   );
@@ -151,20 +148,43 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
   const [designs, setDesigns] = useState<Project[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
 
-  // Load saved designs once; first launch starts with the samples.
-  useEffect(() => {
-    let live = true;
-    loadDesigns().then((saved) => { if (live) setDesigns(saved && saved.length ? saved.map(relinkSamples) : sampleDesigns()); });
-    return () => { live = false; };
-  }, []);
+  // The account's designs come from the server (PRD 7.2); nothing is read from or saved on the phone.
+  const [designsError, setDesignsError] = useState<ApiError | null>(null);
+  const [syncError, setSyncError] = useState<ApiError | null>(null);
+  const editorRef = useRef<Editor | null>(null);
+  const designsNow = useRef<Project[] | null>(null);
+  useEffect(() => { editorRef.current = editor; designsNow.current = designs; });
+  const fetchAll = () => loadDesigns().then((ds) => { setDesigns(ds); setDesignsError(null); }, (e) => setDesignsError(asApiError(e)));
+  const reload = () => {
+    setSyncError(null);
+    setEditor(null);
+    setDesigns(null);
+    void fetchAll();
+  };
+  useEffect(() => { void fetchAll(); }, []);
 
-  // Save shortly after any change, so nothing is lost if the app is closed.
+  // Every change is sent to the server shortly after it is made.
   useEffect(() => {
     if (!designs) return;
-    const id = setTimeout(() => saveDesigns(designs), 400);
+    const id = setTimeout(() => void syncDesigns(designs, setSyncError), 400);
     return () => clearTimeout(id);
   }, [designs]);
 
+  // Changes made on the account's other devices arrive here while the app is open.
+  useEffect(() => watchChanges((c) => {
+    const openId = editorRef.current?.project.id;
+    if (c.type === 'design.saved' && (c.version ?? 0) > knownVersion(c.id) && c.id !== openId) {
+      // A design open here is left alone: its next save finds the newer version and says so.
+      fetchDesign(c.id).then((p) => setDesigns((ds) => (ds ? [p, ...ds.filter((d) => d.id !== p.id)] : ds)), (e) => setSyncError(asApiError(e)));
+    } else if (c.type === 'design.deleted') {
+      markDeleted(c.id);
+      if (c.id === openId) { setEditor(null); setSyncError(ApiError.local('DESIGN_NOT_FOUND')); }
+      setDesigns((ds) => (ds ? ds.filter((d) => d.id !== c.id) : ds));
+    } else if (c.type === 'photo.ready') {
+      const waiting = (designsNow.current ?? []).filter((d) => d.frames.some((f) => f.photo?.id === c.id && !f.photo.uri));
+      for (const d of waiting) fetchDesign(d.id).then((p) => setDesigns((ds) => (ds ? ds.map((x) => (x.id === p.id ? p : x)) : ds)), () => undefined);
+    }
+  }), []);
   // While a design is open, every edit is written back to the list (and so saved).
   useEffect(() => {
     if (!editor) return;
@@ -275,6 +295,7 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
       onDismiss={() => updatePrefs({ recapHidden: true })} />
   ) : null;
 
+  if (designsError) return <OfflineScreen error={designsError} onRetry={reload} insets={insets} />;
   if (!designs) return <View style={{ flex: 1 }} />;
 
   return (
@@ -297,6 +318,7 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
         <UndoToast text={linkNote?.text ?? null} actionText="Open" Icon={ArrowUpRight} undoLabel="Open the link as a friend would"
           onUndo={() => { if (linkNote) openLayoutUrl(linkNote.url); setLinkNote(null); }} bottom={insets.bottom + 100} />
       )}
+      {syncError && <SettingsErrorCard error={syncError} onClose={() => setSyncError(null)} onReload={syncError.action === 'reload' ? reload : undefined} />}
       <AccountSheet open={accountOpen} user={user} onClose={() => setAccountOpen(false)} bottomInset={insets.bottom} />
       <LayoutInviteSheet layout={incoming} onClose={() => setIncoming(null)} bottomInset={insets.bottom}
         onUse={(p) => { setIncoming(null); setEditor(null); open({ ...p, name: `Shared layout ${designs.length + 1}` }); }} />

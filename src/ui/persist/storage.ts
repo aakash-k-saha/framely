@@ -12,9 +12,7 @@ const photos = new Directory(dir, 'photos');
 const prefsFile = new File(dir, 'prefs.json');
 
 /**
- * The settings screens use. They come from the server with the account (`src/data/account.ts`);
- * only `recapId` is kept on the phone, because it names a design and designs are still saved here
- * until milestone 3 moves them to the server.
+ * The settings screens use. They come from the server with the account (`src/data/account.ts`).
  */
 export interface Prefs {
   theme: 'light' | 'dark' | null;
@@ -28,27 +26,6 @@ export interface Prefs {
   recapHidden?: boolean;
 }
 
-/** What still lives on the phone: the recap design's id. */
-export interface LocalPrefs { recapId?: string }
-
-export async function loadLocalPrefs(): Promise<LocalPrefs> {
-  try {
-    if (!prefsFile.exists) return {};
-    const saved = JSON.parse(await prefsFile.text());
-    return typeof saved?.recapId === 'string' ? { recapId: saved.recapId } : {};
-  } catch {
-    return {};
-  }
-}
-
-export async function saveLocalPrefs(p: LocalPrefs): Promise<void> {
-  try {
-    if (!dir.exists) dir.create({ intermediates: true });
-    await prefsFile.write(JSON.stringify(p));
-  } catch {
-    // Not worth interrupting anyone over: the recap card just won't show again this month.
-  }
-}
 
 export async function loadDesigns(): Promise<Project[] | null> {
   try {
