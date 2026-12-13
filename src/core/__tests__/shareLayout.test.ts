@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { decodeLayout, encodeLayout, layoutCodeFrom, layoutLink, newCarousel, newProject, projectFromTemplate, TEMPLATES, type Project } from '..';
+import { decodeLayout, encodeLayout, layoutCodeFrom, layoutLink, newCarousel, newProject, projectFromTemplate, templatesFor, type Project } from '..';
 
 describe('share layout', () => {
   const design = (): Project => {
-    const p = projectFromTemplate(TEMPLATES.portrait[2]);
+    const p = projectFromTemplate(templatesFor('portrait')[2]);
     p.frames.push({ id: 't1', x: 540, y: 120, width: 800, height: 80, rotation: -3, photo: null, text: { content: 'Sunday ☕ in Pune — “ok”', font: 'hand', size: 64, color: '#1c1c1e', align: 'center' } });
     p.frames[0] = { ...p.frames[0], photo: { uri: 'file:///secret/me.jpg', width: 800, height: 1000, description: 'private' } };
     return p;

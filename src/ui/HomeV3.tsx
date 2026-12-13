@@ -1,8 +1,9 @@
 import { Aperture, ArrowRight, Ellipsis, Flame, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House, UserRound } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useContent } from '../data/content';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
-import { formatLabel, livePacks, pastPacks, projectFromTemplate, SIZE_PRESETS, TEMPLATE_FORMATS, TEMPLATES, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
+import { formatLabel, livePacks, pastPacks, projectFromTemplate, templateFormats, templatesFor, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
 import { CarouselSheet } from './CarouselSheet';
 import { DumpSheet } from './DumpSheet';
 import { CardThumb, PackRow } from './PackRow';
@@ -58,9 +59,14 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const [filter, setFilter] = useState<Filter>('all');
   const [tplFormat, setTplFormat] = useState<TemplateFormat>('portrait');
   const [templatesY, setTemplatesY] = useState(0);
-  // Trend packs ship in the app; the date decides which show. Read once per visit to Home.
-  const [trending] = useState(() => livePacks());
-  const [seasonal] = useState(() => pastPacks());
+  // Trend packs come with the content release; the date decides which show. Read again when a new release arrives.
+  const content = useContent();
+  const contentVersion = content.status === 'ready' ? content.release.version : 0;
+  const trending = useMemo(() => livePacks(), [contentVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seasonal = useMemo(() => pastPacks(), [contentVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const formats = templateFormats();
+  const sizeOf = (id: TemplateFormat) => formats.find((f) => f.id === id)!;
+  const tplList = templatesFor(tplFormat);
   const [actionsId, setActionsId] = useState<string | null>(null);
   const [magicOpen, setMagicOpen] = useState(false);
   const [carouselOpen, setCarouselOpen] = useState(false);
@@ -70,9 +76,9 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   const shown = designs.filter((d) => matches(d, filter));
   const tools = [
-    { label: 'Post', sub: '4:5', Icon: Smartphone, size: SIZE_PRESETS[0] },
-    { label: 'Square', sub: '1:1', Icon: Square, size: SIZE_PRESETS[1] },
-    { label: 'Story', sub: '9:16', Icon: Ratio, size: SIZE_PRESETS[2] },
+    { label: 'Post', sub: '4:5', Icon: Smartphone, size: sizeOf('portrait') },
+    { label: 'Square', sub: '1:1', Icon: Square, size: sizeOf('square') },
+    { label: 'Story', sub: '9:16', Icon: Ratio, size: sizeOf('story') },
   ];
 
   return (
@@ -228,10 +234,10 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
         <View onLayout={(e) => setTemplatesY(e.nativeEvent.layout.y)}>
           <Animated.View entering={enter(5)} style={styles.sectionRow}>
             <Text style={[type.section, { color: t.ink }]}>Templates</Text>
-            <Text style={[styles.link, { color: t.muted }]}>{TEMPLATES[tplFormat].length} layouts</Text>
+            <Text style={[styles.link, { color: t.muted }]}>{tplList.length} layouts</Text>
           </Animated.View>
           <View style={[styles.chips, { flexDirection: 'row' }]}>
-            {TEMPLATE_FORMATS.map((f) => {
+            {formats.map((f) => {
               const on = f.id === tplFormat;
               return (
                 <PressableScale accessibilityState={{ selected: on }} key={f.id} onPress={() => setTplFormat(f.id)} pressedScale={0.94} accessibilityRole="button" accessibilityLabel={`${f.label} templates`}
@@ -242,7 +248,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             })}
           </View>
           <ScrollView key={tplFormat} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tplRow}>
-            {TEMPLATES[tplFormat].map((tpl, i) => (
+            {tplList.map((tpl, i) => (
               <Animated.View key={tpl.id} entering={FadeInRight.delay(Math.min(i, 5) * 60).springify().damping(springs.soft.damping)}>
                 <PressableScale onPress={() => onCreateFrom(projectFromTemplate(tpl))} pressedScale={0.96} accessibilityRole="button" accessibilityLabel={`Use template ${tpl.name}`}
                   style={[styles.tplCard, { width: TPL_W, backgroundColor: t.card }, lift(t)]}>

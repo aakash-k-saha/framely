@@ -4,6 +4,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { FONT_IDS, TEXT_SIZE_RANGE, type Editor, type Frame, type TextAlign } from '../core';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
+import { release } from '../data/content';
 import { FONTS } from './text';
 import { font, radius, type, useTheme } from './theme';
 
@@ -36,7 +37,7 @@ export function TextSheet({ editor, frame, open, onClose, bottomInset }: { edito
     if (frame && tx && draft.trim() && draft !== tx.content) set({ content: draft });
     onClose();
   };
-  const colours = ['#FFFFFF', '#111113', t.accent, '#F4F1EC', '#E8D9C4', '#1F3A2E', '#C2412D', '#3B5BDB'];
+  const colours = release().textColours;
   const step = (d: number) => tx && set({ size: Math.max(TEXT_SIZE_RANGE[0], Math.min(TEXT_SIZE_RANGE[1], Math.round(tx.size + d))) });
 
   return (

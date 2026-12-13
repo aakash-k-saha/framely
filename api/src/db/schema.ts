@@ -151,3 +151,17 @@ export const photoVariants = pgTable(
   },
   (t) => [primaryKey({ columns: [t.photoId, t.size] })],
 );
+
+/**
+ * Content releases (PRD 7.4): each publish is a new version; the newest is the current one. The body is
+ * checked against `ContentBody` (@framely/shared) before it is written. `digest` lets a publish of
+ * unchanged content be skipped.
+ */
+export const contentReleases = pgTable('content_releases', {
+  version: integer('version').primaryKey().generatedAlwaysAsIdentity(),
+  minAppVersion: text('min_app_version').notNull(),
+  digest: text('digest').notNull(),
+  body: jsonb('body').notNull(),
+  notes: text('notes'),
+  publishedAt: ts('published_at').notNull().defaultNow(),
+});

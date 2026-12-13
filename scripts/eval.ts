@@ -18,12 +18,16 @@ import { CASES, HELD_OUT } from '../src/ai/eval/cases';
 import { reportMarkdown, runEval } from '../src/ai/eval/run';
 import { createMockAiService } from '../src/ai/providers/mock';
 import { createServerAiService } from '../src/ai/providers/server';
+import { contentBody } from '../api/src/content/source';
 
 const args = process.argv.slice(2);
 const server = args.includes('--server') ? args[args.indexOf('--server') + 1] : null;
 const root = join(__dirname, '..');
 const readImage = async (uri: string) => `data:image/jpeg;base64,${readFileSync(join(root, 'assets/samples', uri)).toString('base64')}`;
-const ai = server ? createServerAiService(MODEL_CONFIG, { url: server, readImage }) : createMockAiService();
+// The prompts and settings the next content release publishes for this model.
+const profile = contentBody().ai.find((p) => p.model === MODEL_CONFIG.name);
+if (server && !profile) throw new Error(`api/src/content/source has no AI profile for ${MODEL_CONFIG.name}`);
+const ai = server && profile ? createServerAiService(MODEL_CONFIG, profile, { url: server, readImage }) : createMockAiService();
 
 /** Sample photos and words a good description should contain (at least one of each group). */
 const PHOTOS: [string, string[][]][] = [

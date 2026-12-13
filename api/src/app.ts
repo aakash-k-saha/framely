@@ -8,9 +8,11 @@ import { HEADERS } from '@framely/shared';
 import type { AuthService } from './auth/service';
 import type { Check } from './checks';
 import type { Db } from './db/client';
+import type { ContentService } from './content/service';
 import type { DesignService } from './designs/service';
 import type { Events } from './events';
 import type { PhotoService } from './photos/service';
+import { contentRoutes } from './routes/content';
 import { designRoutes } from './routes/designs';
 import { exportRoutes } from './routes/exportData';
 import { photoRoutes } from './routes/photos';
@@ -31,6 +33,8 @@ export interface AppOptions {
   accounts?: { auth: AuthService; db: Db };
   /** Designs, photos and change events (milestone 3). */
   content?: { designs: DesignService; photos: PhotoService; events: Events; storage: Storage; eventsStreamMs?: number };
+  /** Content releases (milestone 5): templates, packs, sizes, flags and AI prompts. */
+  releases?: ContentService;
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
   webPreviewOrigins?: string[];
   /** Where log lines go; stdout unless a test passes its own stream. */
@@ -89,6 +93,7 @@ export async function buildApp(opts: AppOptions) {
   }
 
   await app.register(healthRoutes({ version: opts.version, startedAt: Date.now(), checks: opts.checks }));
+  if (opts.releases) await app.register(contentRoutes(opts.releases));
   if (opts.accounts) {
     await app.register(authRoutes(opts.accounts.auth));
     await app.register(meRoutes(opts.accounts.auth, opts.accounts.db));

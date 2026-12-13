@@ -1,4 +1,5 @@
-import { cols, rows, slot, TEMPLATE_FORMATS, TEMPLATES, type R, type Slot, type Template } from './templates';
+import { coreContent, templateFormats, templatesFor } from './content';
+import { cols, rows, slot, type R, type Slot, type Template } from './templates';
 import { carouselLayout, isCarousel } from './carousel';
 import type { Frame, Project } from './types';
 
@@ -28,18 +29,10 @@ export interface LayoutRequest {
   order?: string[];
 }
 
-const PREFERENCE: Record<LayoutStyle, string[]> = {
-  grid: ['single', 'duo-v', 'strips', 'grid4', 'mosaic5', 'grid6', 'trio-l'],
-  hero: ['single', 'duo-v', 'trio-l', 'trio-t', 'hero3', 'mosaic5', 'grid6'],
-  columns: ['single', 'duo-v', 'strips', 'grid4', 'mosaic5', 'grid6'],
-  rows: ['single', 'duo-h', 'strips', 'trio-t', 'hero3', 'grid4', 'mosaic5', 'grid6'],
-  collage: ['single', 'duo-v', 'scatter', 'grid4', 'mosaic5', 'grid6'],
-};
-
 /** The template family closest to the canvas's shape. */
 function formatFor(p: Pick<Project, 'width' | 'height'>) {
   const r = p.height / p.width;
-  return TEMPLATE_FORMATS.reduce((a, b) => (Math.abs(b.height / b.width - r) < Math.abs(a.height / a.width - r) ? b : a));
+  return templateFormats().reduce((a, b) => (Math.abs(b.height / b.width - r) < Math.abs(a.height / a.width - r) ? b : a));
 }
 
 /** Photos per row for the bigger layouts (7 to 10), which have no hand-made template. */
@@ -92,9 +85,9 @@ const fitCounts = (perRow: number[], count: number) => (perRow.reduce((a, b) => 
 export function pickLayout(p: Pick<Project, 'width' | 'height' | 'slides'>, count: number, style: LayoutStyle = 'grid'): Template | null {
   if (isCarousel(p)) return carouselLayout(p, count, style);
   if (count > 6 || (style === 'collage' && count > 3)) return generatedLayout(p, count, style);
-  const list = TEMPLATES[formatFor(p).id].filter((t) => t.slots.length === count && !t.texts.length);
+  const list = templatesFor(formatFor(p).id).filter((t) => t.slots.length === count && !t.texts.length);
   const want = (id: string) => list.find((t) => t.id.endsWith(`-${id}`));
-  for (const id of PREFERENCE[style]) {
+  for (const id of coreContent().layoutPreference[style] ?? []) {
     const t = want(id);
     if (t) return t;
   }

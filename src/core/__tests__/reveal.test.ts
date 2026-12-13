@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { projectFromTemplate, REVEAL_STYLES, revealPlayer, revealAt, revealCues, revealFrameCount, revealHero, TEMPLATES, REVEAL_SECONDS } from '..';
+import { projectFromTemplate, REVEAL_STYLES, revealPlayer, revealAt, revealCues, revealFrameCount, revealHero, templatesFor, REVEAL_SECONDS } from '..';
 
 const design = () => {
-  const p = projectFromTemplate(TEMPLATES.portrait.find((t) => t.texts.length && t.slots.length >= 2) ?? TEMPLATES.portrait[3]);
+  const p = projectFromTemplate(templatesFor('portrait').find((t) => t.texts.length && t.slots.length >= 2) ?? templatesFor('portrait')[3]);
   p.frames = p.frames.map((f, i) => (f.text ? f : { ...f, photo: { uri: `p${i}.jpg`, width: 800, height: 1000 } }));
   return p;
 };

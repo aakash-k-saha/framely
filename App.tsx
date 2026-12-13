@@ -40,6 +40,7 @@ import { scheduleRecapReminder, syncReminders } from './src/ui/persist/notify';
 import { photosForDump } from './src/ui/persist/recent';
 import { RecapCard } from './src/ui/RecapCard';
 import { removeOldFiles } from './src/data/oldFiles';
+import { aiProfile, loadContent, useContent, watchContent, type ContentState } from './src/data/content';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
 // Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
@@ -51,7 +52,9 @@ export default function App() {
   const system = useColorScheme();
   // Settings come from the server with the account (PRD 5.1, D-10).
   const account = useAccount();
-  useEffect(() => { removeOldFiles(); void loadAccount(); }, []);
+  // Templates, packs, sizes and AI prompts come from the server's content release (PRD 7.4).
+  const content = useContent();
+  useEffect(() => { removeOldFiles(); void loadAccount(); void loadContent(); watchContent(); }, []);
   const [settingsError, setSettingsError] = useState<ApiError | null>(null);
   const settings = account.status === 'signedIn' ? account.settings : null;
   const prefs: Prefs | null = settings ? {
@@ -70,7 +73,7 @@ export default function App() {
     if (Object.keys(patch).length) updateSettings(patch).catch((e) => setSettingsError(asApiError(e)));
   };
   const mode: ThemeMode = prefs?.theme ?? (system === 'dark' ? 'dark' : 'light');
-  const ready = fontsLoaded && account.status !== 'loading';
+  const ready = fontsLoaded && account.status !== 'loading' && content.status !== 'loading';
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   // Local reminders (new trend packs, the monthly recap): planned on the phone once the intro is done.
   useEffect(() => { if (prefs?.onboarded) void syncReminders(prefs.recap); }, [prefs?.onboarded, prefs?.recap]);
@@ -90,7 +93,7 @@ export default function App() {
       <ThemeContext.Provider value={theme}>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.t.bg }}>
           <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
-          {ready && <Gate account={account} variant={variant} prefs={prefs} updatePrefs={updatePrefs} />}
+          {ready && <Gate account={account} content={content} variant={variant} prefs={prefs} updatePrefs={updatePrefs} />}
           {settingsError && <SettingsErrorCard error={settingsError} onClose={() => setSettingsError(null)} />}
         </GestureHandlerRootView>
       </ThemeContext.Provider>
@@ -99,12 +102,16 @@ export default function App() {
   );
 }
 
-/** Nothing of the app shows until the account is loaded: sign-in (D-1), offline (D-2), then the intro and Home. */
-function Gate({ account, variant, prefs, updatePrefs }: { account: ReturnType<typeof useAccount>; variant: Variant; prefs: Prefs | null; updatePrefs: (p: Partial<Prefs>) => void }) {
+/**
+ * Nothing of the app shows until the account and the content release are loaded: sign-in (D-1),
+ * offline (D-2), the content error or "Update Framely" (PRD 7.4), then the intro and Home.
+ */
+function Gate({ account, content, variant, prefs, updatePrefs }: { account: ReturnType<typeof useAccount>; content: ContentState; variant: Variant; prefs: Prefs | null; updatePrefs: (p: Partial<Prefs>) => void }) {
   const insets = useInsets();
   if (account.status === 'signedOut') return <SignInScreen reason={account.reason} insets={insets} />;
   if (account.status === 'unreachable') return <OfflineScreen error={account.error} onRetry={() => void loadAccount()} insets={insets} />;
-  if (account.status !== 'signedIn' || !prefs) return null;
+  if (content.status === 'error') return <OfflineScreen error={content.error} onRetry={() => void loadContent()} insets={insets} />;
+  if (account.status !== 'signedIn' || !prefs || content.status !== 'ready') return null;
   if (variant === 'v3' && !prefs.onboarded) return <OnboardingGate onDone={() => updatePrefs({ onboarded: true })} />;
   return <Screens key={variant} variant={variant} prefs={prefs} updatePrefs={updatePrefs} user={account.user} />;
 }
@@ -137,7 +144,7 @@ function readVariant(): Variant {
 function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; prefs: Prefs; updatePrefs: (p: Partial<Prefs>) => void; user: User }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const insets = useInsets();
-  const ai = useMemo(() => createAiService(), []);
+  const ai = useMemo(() => createAiService(aiProfile), []);
   // Free the model's memory (about 2 GB) when the app goes to the background or iOS warns about memory.
   useEffect(() => {
     const subs = [

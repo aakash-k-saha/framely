@@ -17,6 +17,51 @@ Entry format:
 
 ---
 
+## 2026-12-13 14:28 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Milestone 5 (PRD 13), first part: content from the server. Templates, trend packs, size presets,
+colours, feature flags and the AI's prompts and settings come from a versioned content release; the app keeps no
+built-in copies.
+**Changes:**
+- `shared/src/content.ts` (new): `ContentBody`/`ContentRelease` schemas (sizes, template formats, templates, layout
+  preferences, packs, text colours, flags, AI profiles per model with prompts and settings), `compareVersions`.
+  `shared/src/errors.ts`: `CONTENT_UNAVAILABLE` (503) and `AI_SETTINGS_MISSING`.
+- `api/src/db/schema.ts`, `api/drizzle/0002_content_releases.sql`: `content_releases` (version, min app version,
+  digest, body, notes).
+- `api/src/content/service.ts` (new): `current(appVersion)` (503 when none, 426 `CONTENT_NEEDS_UPDATE` for an older
+  app), `publish` (checks the body, refuses duplicate template ids, skips content identical to the current release).
+- `api/src/routes/content.ts` (new): `GET /content`, public (nothing personal in it), `cache-control: no-cache`.
+  `api/src/app.ts`, `api/src/main.ts`: wired in.
+- `api/src/content/source/` (new): the content itself, moved out of the app: templates and trend packs (generated
+  geometry is byte-for-byte the same as before), sizes, layout preferences, text colours, the Qwen3-VL profile.
+  `api/src/content/publish.ts` (new) + `api/build.mjs` (`dist/publish.js`) + `content:publish` script.
+- `api/test/releases.test.ts` (new, 4 tests); `api/test/db.ts` clears `content_releases`.
+- `src/data/content.ts` (new): loads `GET /content` at start and on every return to the foreground, memory only;
+  a failed first load is an error screen with Try again, a failed refresh keeps this session's release, an app that
+  became too old gets "Update Framely". `aiProfile(model)`, `flag(name)`.
+- `src/core/content.ts` (new): the release's templates, packs, sizes and layout preferences for core.
+  `src/core/templates.ts`, `trends.ts`, `sizes.ts`, `layout.ts`: the built-in `TEMPLATES`, `TEMPLATE_FORMATS`,
+  `TREND_PACKS`, `SIZE_PRESETS` and layout preference table are gone; they read the release.
+- `src/ai/prompts.ts`: prompt text comes from the release's AI profile with `{placeholders}` (the output is
+  identical to before, checked for every prompt); the JSON schemas stay in the app. `src/ai/config.ts`: only the
+  model files, quantization, context and GPU layers remain; temperature, token limits, image size and timers come
+  from the profile. `src/ai/providers/llama.ts`, `server.ts`, `device.ts`, `index.ts`, `index.web.ts`,
+  `scripts/eval.ts`: use the profile; no profile for the model is `AI_SETTINGS_MISSING`, before the model loads.
+- `App.tsx`: waits for the release; its error (or "Update Framely") is shown with the offline screen.
+  `src/ui/HomeV3.tsx`, `HomeScreen.tsx`, `SizePicker.tsx`, `TextSheet.tsx`: read the release.
+- `vitest.config.mts`, `src/testSetup.ts` (new): app tests run on the content the server would publish.
+  `src/ai/__tests__/ai.test.ts`, `src/data/__tests__/client.test.ts`, core tests: updated, plus tests for
+  release loading, refresh, update and the AI profile.
+- `README.md` (Content releases), `docs/PRD.md` (milestone 5 status, error codes).
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** Checked: API 58 tests, app 96 tests, typecheck, `eslint api shared`, no new app lint errors. Docker: before
+publishing, `/content` says "Templates aren't ready"; `node dist/publish.js` published release 1, a second run said
+"No change"; app version 0.9.0 got `CONTENT_NEEDS_UPDATE`. Web preview: Home showed 14 templates and the live packs
+from the server, and a template opened in the editor. Still in milestone 5: wording, fonts and screen artwork;
+over-the-air updates need an EAS project (Aakash's Expo account).
+**For other agents:** builder: rebuild the API image and publish content once, or the app stops at "Templates
+aren't ready": `git pull && docker compose up -d --build && docker exec framely-api node dist/publish.js "first
+release"`. No native change in this commit, so the milestone 4 build still works (reload JS).
+
 ## 2026-12-13 14:15 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Milestone 4 (PRD 13): remove on-phone storage, sample photos and designs, the second model folder,
 and the mock AI fallback, so the app works only through the API and shows the AI error when the model can't run.

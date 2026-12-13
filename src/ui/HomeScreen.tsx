@@ -2,7 +2,7 @@ import { Aperture, ArrowRight, ArrowUpRight, Moon, Plus, Sun } from 'lucide-reac
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight } from 'react-native-reanimated';
-import { ratioLabel, SIZE_PRESETS, type Project } from '../core';
+import { ratioLabel, templateFormats, type Project } from '../core';
 import { IconButton } from './components/IconButton';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -31,9 +31,9 @@ export function HomeScreen({ designs, onOpen, onCreate, insets, photoHeader = fa
   const [hero, ...rest] = designs;
   const inner = width - PAD * 2;
   const starts = [
-    { ...SIZE_PRESETS[0], label: 'Post' },
-    { ...SIZE_PRESETS[1], label: 'Square' },
-    { ...SIZE_PRESETS[2], label: 'Story' },
+    { ...templateFormats().find((f) => f.id === 'portrait')!, label: 'Post' },
+    { ...templateFormats().find((f) => f.id === 'square')!, label: 'Square' },
+    { ...templateFormats().find((f) => f.id === 'story')!, label: 'Story' },
   ];
 
   return (
@@ -91,7 +91,7 @@ export function HomeScreen({ designs, onOpen, onCreate, insets, photoHeader = fa
                 <View style={[styles.startShape, { borderColor: t.ink, width: p.width >= p.height ? 22 : (22 * p.width) / p.height, height: p.height >= p.width ? 22 : (22 * p.height) / p.width }]} />
               </View>
               <Text style={[styles.startLabel, { color: t.ink }]}>{p.label}</Text>
-              <Text style={[styles.startMeta, { color: t.muted }]}>{p.ratio}</Text>
+              <Text style={[styles.startMeta, { color: t.muted }]}>{ratioLabel(p.width, p.height)}</Text>
             </PressableScale>
           ))}
           <PressableScale onPress={() => setNewOpen(true)} pressedScale={0.95} style={[styles.start, { backgroundColor: t.primary }, lift(t)]} accessibilityRole="button" accessibilityLabel="Custom size">

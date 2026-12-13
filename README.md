@@ -28,6 +28,7 @@ Needs Docker Desktop. From the repo root:
 ```bash
 docker compose up -d --build     # Postgres, SeaweedFS (S3), Mailpit, Loki, Alloy, Grafana and the API
 curl localhost:5480/ready        # {"status":"ready", ...} once the database and storage answer
+docker exec framely-api node dist/publish.js "what changed"   # publish the content release (once, and after content edits)
 docker compose down              # stop (data is kept in Docker volumes; add -v to wipe it)
 ```
 
@@ -48,6 +49,16 @@ tests need a Postgres with an empty `framely_test` database; set `TEST_DATABASE_
 `docker exec framely-postgres createdb -U framely framely_test`, then
 `TEST_DATABASE_URL=postgres://framely:framely-local@localhost:5481/framely_test npm run api:test`. Photo tests also
 need the Compose storage (`TEST_S3_ENDPOINT`, default `http://localhost:5482`, bucket `framely-test`, created by the tests).
+
+## Content releases
+
+Templates, trend packs, size presets, text colours, feature flags and the AI's prompts and settings are not in the
+app: they are a content release the API serves at `GET /content` (PRD 7.4). The source is
+`api/src/content/source/` (edit there). Publish it with `docker exec framely-api node dist/publish.js "notes"` (after
+rebuilding the API image) or `npm -w @framely/api run content:publish -- "notes"`: it checks the content and adds a new
+version only when something changed. Until one is published the app shows "Templates aren't ready". A release names
+the oldest app version it works with (`MIN_APP_VERSION`); an older app shows "Update Framely". The app loads the
+release at start and each time it comes back to the foreground, and keeps it in memory only.
 
 ## Signing in (app)
 

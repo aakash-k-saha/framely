@@ -2,7 +2,7 @@ import { ArrowLeftRight, Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { isValidSize, MAX_CANVAS, MIN_CANVAS, ratioLabel, SIZE_PRESETS } from '../core';
+import { isValidSize, MAX_CANVAS, MIN_CANVAS, ratioLabel, sizePresets } from '../core';
 import { PressableScale } from './components/PressableScale';
 import { font, radius, springs, useTheme } from './theme';
 
@@ -19,7 +19,7 @@ const PREVIEW_H = 168;
  */
 export function SizePicker({ value, onChange }: { value: Size; onChange: (s: Size) => void }) {
   const t = useTheme();
-  const preset = SIZE_PRESETS.find((p) => p.width === value.width && p.height === value.height);
+  const preset = sizePresets().find((p) => p.width === value.width && p.height === value.height);
   const [custom, setCustom] = useState(!preset);
   const [w, setW] = useState(String(value.width));
   const [h, setH] = useState(String(value.height));
@@ -62,7 +62,7 @@ export function SizePicker({ value, onChange }: { value: Size; onChange: (s: Siz
       </View>
 
       <View style={styles.chips}>
-        {SIZE_PRESETS.map((p) => {
+        {sizePresets().map((p) => {
           const on = !custom && p.id === preset?.id;
           const s = 18;
           return (

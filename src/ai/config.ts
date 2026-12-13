@@ -1,9 +1,10 @@
 /**
- * The one place that says which model the app runs (PRD section 7).
- * Changing the model, quantization or context size is an edit here only.
+ * Which model the app ships with (PRD section 7): the files, quantization and context size, which
+ * need a new build. The prompts and settings such as temperature, token limits and image size come
+ * from the content release, in the AI profile whose `model` matches `name` (shared/src/content.ts).
  */
 export interface ModelConfig {
-  /** Display name. */
+  /** Display name, and the key of this model's AI profile in the content release. */
   name: string;
   /** GGUF language model file, bundled with the app. */
   modelFile: string;
@@ -13,18 +14,6 @@ export interface ModelConfig {
   contextSize: number;
   /** Layers on the GPU (Metal). 99 means all. */
   gpuLayers: number;
-  /** Cap on image tokens: lower is faster and uses less memory. */
-  imageMaxTokens: number;
-  /** Longest side, in px, that photos are scaled to before analysis. */
-  imageMaxSide: number;
-  temperature: number;
-  maxReplyTokens: number;
-  /** A reply that takes longer than this is stopped. */
-  timeoutMs: number;
-  /** The vision projector is freed after this long without a photo request. */
-  visionIdleMs: number;
-  /** Most photos read for one caption (each costs up to imageMaxTokens). */
-  maxCaptionImages: number;
 }
 
 export const MODEL_CONFIG: ModelConfig = {
@@ -34,11 +23,4 @@ export const MODEL_CONFIG: ModelConfig = {
   quantization: 'Q4_K_M',
   contextSize: 4096,
   gpuLayers: 99,
-  imageMaxTokens: 384,
-  imageMaxSide: 768,
-  temperature: 0.2,
-  maxReplyTokens: 384,
-  timeoutMs: 30_000,
-  visionIdleMs: 20_000,
-  maxCaptionImages: 4,
 };

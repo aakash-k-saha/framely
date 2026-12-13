@@ -28,7 +28,7 @@ export interface Caption {
  */
 export class AiUnavailableError extends Error {
   constructor(
-    readonly code: 'AI_MODEL_MISSING' | 'AI_MODEL_LOAD_FAILED',
+    readonly code: 'AI_MODEL_MISSING' | 'AI_MODEL_LOAD_FAILED' | 'AI_SETTINGS_MISSING',
     /** The technical reason, for Details. */
     readonly reason: string,
   ) {

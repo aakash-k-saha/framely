@@ -226,3 +226,45 @@ describe('designs', () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+describe('content release', () => {
+  const release = async (version: number) => {
+    const { contentBody } = await import('../../../api/src/content/source');
+    return { ...contentBody(), version, minAppVersion: '1.0.0', publishedAt: '2026-12-13T09:00:00.000Z' };
+  };
+
+  it('loads the release without a sign-in, sends the app version, and gives core its templates', async () => {
+    await load();
+    const content = await import('../content');
+    const core = await import('../../core');
+    const r = await release(3);
+    handler = () => ({ status: 200, body: r });
+    await content.loadContent();
+    expect(content.getContent()).toMatchObject({ status: 'ready', release: { version: 3 } });
+    expect(calls[0]).toMatchObject({ method: 'GET', path: '/content' });
+    expect(calls[0]!.headers.authorization).toBeUndefined();
+    expect(calls[0]!.headers['x-app-version']).toBe('1.0.0');
+    expect(core.coreContent().version).toBe(3);
+    expect(content.aiProfile('Qwen3-VL 2B Instruct (Q4_K_M)')?.settings.temperature).toBe(0.2);
+    expect(content.aiProfile('Another model')).toBeNull();
+    expect(content.flag('newHome')).toBe(false);
+  });
+
+  it('shows the error when the first load fails, keeps the release when a refresh fails, and asks to update when too old', async () => {
+    await load();
+    const content = await import('../content');
+    handler = () => 'offline';
+    await content.loadContent();
+    expect(content.getContent()).toMatchObject({ status: 'error', error: { code: 'NETWORK_OFFLINE' } });
+    const r = await release(4);
+    handler = () => ({ status: 200, body: r });
+    await content.loadContent();
+    expect(content.getContent().status).toBe('ready');
+    handler = () => 'offline';
+    await content.loadContent();
+    expect(content.getContent()).toMatchObject({ status: 'ready', release: { version: 4 } });
+    handler = () => ({ status: 426, body: errorBody('CONTENT_NEEDS_UPDATE', 'update_app') });
+    await content.loadContent();
+    expect(content.getContent()).toMatchObject({ status: 'error', error: { code: 'CONTENT_NEEDS_UPDATE' } });
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsLabel, livePacks, packStatus, pastPacks, projectFromTemplate, TREND_PACKS, upcomingPacks } from '..';
+import { endsLabel, livePacks, packStatus, pastPacks, projectFromTemplate, coreContent, upcomingPacks } from '..';
 
 const at = (s: string) => new Date(s).getTime();
 
@@ -9,7 +9,7 @@ describe('trend packs', () => {
     expect(livePacks(now).map((p) => p.id)).toEqual(['christmas-2026', 'year-2026']);
     expect(pastPacks(now).map((p) => p.id)).toEqual(['diwali-2026']);
     expect(upcomingPacks(now).map((p) => p.id)).toContain('holi-2027');
-    const ny = TREND_PACKS.find((p) => p.id === 'newyear-2027')!;
+    const ny = coreContent().packs.find((p) => p.id === 'newyear-2027')!;
     expect(packStatus(ny, at('2026-12-25T23:00:00'))).toBe('upcoming');
     expect(packStatus(ny, at('2026-12-26T00:00:01'))).toBe('live');
     expect(packStatus(ny, at('2027-01-08T23:00:00'))).toBe('live');
@@ -18,7 +18,7 @@ describe('trend packs', () => {
   });
 
   it('every template fits its canvas and opens as a design', () => {
-    for (const pack of TREND_PACKS) for (const t of pack.templates) {
+    for (const pack of coreContent().packs) for (const t of pack.templates) {
       expect(t.slots.length).toBeGreaterThan(0);
       for (const s of t.slots) {
         expect(s.x - s.w / 2).toBeGreaterThanOrEqual(-1);

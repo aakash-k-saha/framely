@@ -8,6 +8,7 @@ export * from './ai';
 export * from './store';
 export { isDesignId, newDesignId, newId } from './ids';
 export * from './templates';
+export * from './content';
 export * from './analyzer';
 export * from './snap';
 export * from './caption';

@@ -43,6 +43,8 @@ export const ERRORS = {
   AI_MODEL_MISSING: { status: 0, title: "AI isn't available", message: "Framely's AI model is missing on this phone. Reinstall Framely to restore it.", action: 'none', retryable: false },
   AI_MODEL_LOAD_FAILED: { status: 0, title: "AI isn't available right now", message: "The AI model couldn't start on this phone.", action: 'retry', retryable: true },
   AI_TIMEOUT: { status: 0, title: 'AI took too long', message: 'The AI did not answer in time.', action: 'retry', retryable: true },
+  AI_SETTINGS_MISSING: { status: 0, title: "AI isn't available right now", message: "Framely couldn't find the AI settings for this phone's model. Try again later, or update Framely.", action: 'retry', retryable: true },
+  CONTENT_UNAVAILABLE: { status: 503, title: "Templates aren't ready", message: "Framely couldn't load its templates and settings. Try again in a moment.", action: 'retry', retryable: true },
   CONTENT_NEEDS_UPDATE: { status: 426, title: 'Update Framely', message: 'A newer version of Framely is needed for the latest templates.', action: 'update_app', retryable: false },
   RATE_LIMITED: { status: 429, title: 'Too many tries', message: 'Please wait a moment and try again.', action: 'retry', retryable: true },
   SERVICE_UNAVAILABLE: { status: 503, title: 'Framely is unavailable', message: "Framely's servers aren't ready right now.", action: 'retry', retryable: true },

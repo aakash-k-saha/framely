@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('llama.rn', () => ({ initLlama: vi.fn() }));
 
 import { AiUnavailableError, createEditor, isCaptionRequest, makeItForMe, newProject, startPhotoAnalysis, toSnapshot, validateCommands, type AiService } from '../../core';
+import { QWEN3_VL_2B } from '../../../api/src/content/source/ai';
 import { MODEL_CONFIG } from '../config';
 import { pickModelFiles } from '../modelFiles';
 import { extractJson, toCaption, toCommandResult, toPhotoDescription } from '../parse';
@@ -10,7 +11,9 @@ import { commandSchema } from '../prompts';
 import { createLlamaAiService } from '../providers/llama';
 import { createMockAiService } from '../providers/mock';
 
-const cfg = { ...MODEL_CONFIG, timeoutMs: 200, visionIdleMs: 10 };
+const cfg = MODEL_CONFIG;
+// The AI profile the content release publishes, with short timers so the tests run fast.
+const PROFILE = { ...QWEN3_VL_2B, settings: { ...QWEN3_VL_2B.settings, timeoutMs: 200, visionIdleMs: 10 } };
 const FILES = { model: '/m/model.gguf', visionProjector: '/m/mmproj.gguf' };
 
 /** A stand-in for a llama.rn context that answers with canned text. */
@@ -31,12 +34,12 @@ function fakeContext(answers: string[] | ((p: any) => string), opts: { visionOk?
   return ctx;
 }
 
-function service(ctx: ReturnType<typeof fakeContext> | Error, files: typeof FILES | null = FILES) {
+function service(ctx: ReturnType<typeof fakeContext> | Error, files: typeof FILES | null = FILES, profile: typeof PROFILE | null = PROFILE) {
   const init = vi.fn(async () => {
     if (ctx instanceof Error) throw ctx;
     return ctx as any;
   });
-  const ai = createLlamaAiService(cfg, { findFiles: async () => files, prepareImage: async (u) => `/small/${u}`, init });
+  const ai = createLlamaAiService(cfg, { findFiles: async () => files, prepareImage: async (u) => `/small/${u}`, profile: () => profile, init });
   return { ai, init };
 }
 
@@ -139,6 +142,21 @@ describe('on-device provider (llama.rn stubbed)', () => {
     expect(ai.status().state).toBe('idle');
   });
 
+  it('shows the AI error when the content release has no AI profile for this model, without loading it', async () => {
+    const { ai, init } = service(fakeContext([]), FILES, null);
+    await expect(ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'hi' })).rejects.toMatchObject({ code: 'AI_SETTINGS_MISSING' });
+    expect(init).not.toHaveBeenCalled();
+  });
+
+  it('uses the prompts and settings from the content release', async () => {
+    const ctx = fakeContext(['{"reply":"ok","commands":[]}']);
+    const custom = { ...PROFILE, settings: { ...PROFILE.settings, temperature: 0.9, maxReplyTokens: 99 }, prompts: { ...PROFILE.prompts, command: ['Be brief. Canvas: {canvas}'] } };
+    const { ai } = service(ctx, FILES, custom);
+    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'hi' });
+    expect(ctx.calls[0]).toMatchObject({ temperature: 0.9, n_predict: 99 });
+    expect(ctx.calls[0].messages[0].content).toMatch(/^Be brief\. Canvas: \{"canvas"/);
+  });
+
   it('Make it for me shows the AI error instead of a layout from built-in rules', async () => {
     const { ai } = service(fakeContext([]), null);
     const ed = twoPhotos();
@@ -185,7 +203,7 @@ describe('on-device provider (llama.rn stubbed)', () => {
     const { ai } = service(ctx);
     const d = await ai.describePhoto('beach.jpg');
     expect(d).toEqual({ description: 'Waves on a sandy beach', tags: ['beach', 'sea'] });
-    expect(ctx.initMultimodal).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/mmproj.gguf', image_max_tokens: cfg.imageMaxTokens }));
+    expect(ctx.initMultimodal).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/mmproj.gguf', image_max_tokens: PROFILE.settings.imageMaxTokens }));
     expect(ctx.calls[0].messages[0].content[1].image_url.url).toBe('/small/beach.jpg');
     await new Promise((r) => setTimeout(r, 40));
     expect(ctx.releaseMultimodal).toHaveBeenCalled();
@@ -259,7 +277,7 @@ describe('llama-server provider (for evals on a Mac)', () => {
     });
     await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
     const port = (srv.address() as { port: number }).port;
-    const ai = createServerAiService(MODEL_CONFIG, { url: `http://127.0.0.1:${port}`, readImage: async (u) => u });
+    const ai = createServerAiService(MODEL_CONFIG, PROFILE, { url: `http://127.0.0.1:${port}`, readImage: async (u) => u });
     const ed = twoPhotos();
     const reply = await ed.chat(ai, 'delete the city one');
     srv.close();

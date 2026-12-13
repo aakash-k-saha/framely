@@ -23,16 +23,16 @@ export async function findModelFiles(): Promise<ModelFiles | null> {
 }
 
 /**
- * Scales a photo so its longest side is at most imageMaxSide and saves it as a JPEG in the cache.
+ * Scales a photo so its longest side is at most maxSide (the AI profile's imageMaxSide) and saves it as a JPEG in the cache.
  * The model then reads a small file instead of a 12 MP photo, which is faster and uses less memory.
  */
-export async function prepareImage(uri: string): Promise<string> {
+export async function prepareImage(uri: string, maxSide: number): Promise<string> {
   const out = new File(Paths.cache, 'ai', `${hash(uri)}.jpg`);
   if (out.exists) return toPath(out.uri);
   const data = await Skia.Data.fromURI(uri);
   const img = Skia.Image.MakeImageFromEncoded(data);
   if (!img) return toPath(uri);
-  const k = Math.min(1, MODEL_CONFIG.imageMaxSide / Math.max(img.width(), img.height()));
+  const k = Math.min(1, maxSide / Math.max(img.width(), img.height()));
   const w = Math.max(1, Math.round(img.width() * k));
   const h = Math.max(1, Math.round(img.height() * k));
   const surface = Skia.Surface.Make(w, h);

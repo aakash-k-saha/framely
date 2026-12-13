@@ -1,15 +1,18 @@
 import { initLlama, type LlamaContext } from 'llama.rn';
 import { AiUnavailableError, type AiService, type AiStatus, type Caption, type DesignPlan, type PhotoDescription } from '../../core';
+import type { AiProfile } from '@framely/shared';
 import type { ModelConfig } from '../config';
 import type { ModelFiles } from '../modelFiles';
 import { toCaption, toCommandResult, toPhotoDescription, toPlan } from '../parse';
-import { captionPrompt, captionTextPrompt, commandPrompt, commandSchema, DESCRIBE_PROMPT, planPrompt, planSchema } from '../prompts';
+import { captionPrompt, captionTextPrompt, commandPrompt, commandSchema, describePrompt, planPrompt, planSchema } from '../prompts';
 
 export interface LlamaDeps {
   /** Finds the model files on the device; null when none are installed. */
   findFiles(): Promise<ModelFiles | null>;
-  /** Scales a photo down to cfg.imageMaxSide and returns a local file path the model can read. */
-  prepareImage(uri: string): Promise<string>;
+  /** Scales a photo so its longest side is at most maxSide and returns a local file path the model can read. */
+  prepareImage(uri: string, maxSide: number): Promise<string>;
+  /** The prompts and settings for this model from the current content release; null when it has none. */
+  profile(): AiProfile | null;
   /** For tests. */
   init?: typeof initLlama;
 }
@@ -72,13 +75,13 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
   }
 
   /** Runs fn with the vision projector loaded. Throws AiUnavailableError when it is missing or will not load. */
-  async function withVision<T>(c: LlamaContext, fn: () => Promise<T>): Promise<T> {
+  async function withVision<T>(c: LlamaContext, set: AiProfile['settings'], fn: () => Promise<T>): Promise<T> {
     if (!files?.visionProjector) throw new AiUnavailableError('AI_MODEL_MISSING', `${cfg.visionProjectorFile} is not in the app`);
     if (visionTimer) clearTimeout(visionTimer);
     if (!visionOn) {
       let reason = 'initMultimodal returned false';
       try {
-        visionOn = await c.initMultimodal({ path: files.visionProjector, use_gpu: true, image_max_tokens: cfg.imageMaxTokens });
+        visionOn = await c.initMultimodal({ path: files.visionProjector, use_gpu: true, image_max_tokens: set.imageMaxTokens });
       } catch (e) {
         visionOn = false;
         reason = String(e).slice(0, 200);
@@ -94,17 +97,24 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
           if (visionOn && ctx) await ctx.releaseMultimodal();
           visionOn = false;
         });
-      }, cfg.visionIdleMs);
+      }, set.visionIdleMs);
     }
   }
 
+  /** This model's prompts and settings from the content release, read at each request so a new release applies at once. */
+  function profile(): AiProfile {
+    const p = deps.profile();
+    if (!p) throw new AiUnavailableError('AI_SETTINGS_MISSING', `The content release has no AI profile for ${cfg.name}`);
+    return p;
+  }
+
   type Params = Parameters<LlamaContext['completion']>[0];
-  async function complete(c: LlamaContext, params: Params): Promise<string> {
+  async function complete(c: LlamaContext, timeoutMs: number, params: Params): Promise<string> {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       void c.stopCompletion();
-    }, cfg.timeoutMs);
+    }, timeoutMs);
     try {
       const res = await c.completion({ enable_thinking: false, reasoning_format: 'none', ...params });
       if (timedOut && !res.text) throw new Error('timed out');
@@ -124,29 +134,31 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
 
     parseCommands: (input) =>
       serial(async () => {
+        const { prompts, settings: st } = profile();
         const c = await context();
-        const text = await complete(c, {
+        const text = await complete(c, st.timeoutMs, {
           messages: [
-            { role: 'system', content: commandPrompt(input.snapshot) },
+            { role: 'system', content: commandPrompt(prompts, input.snapshot) },
             { role: 'user', content: input.message },
           ],
           response_format: { type: 'json_schema', json_schema: { strict: true, schema: commandSchema(input.snapshot) } },
-          temperature: cfg.temperature,
-          n_predict: cfg.maxReplyTokens,
+          temperature: st.temperature,
+          n_predict: st.maxReplyTokens,
         });
         return toCommandResult(text);
       }),
 
     describePhoto: (uri) =>
       serial(async (): Promise<PhotoDescription> => {
+        const { prompts, settings: st } = profile();
         const c = await context();
-        const path = await deps.prepareImage(uri);
-        const text = await withVision(c, () =>
-          complete(c, {
-            messages: [{ role: 'user', content: [{ type: 'text', text: DESCRIBE_PROMPT }, { type: 'image_url', image_url: { url: path } }] }],
+        const path = await deps.prepareImage(uri, st.imageMaxSide);
+        const text = await withVision(c, st, () =>
+          complete(c, st.timeoutMs, {
+            messages: [{ role: 'user', content: [{ type: 'text', text: describePrompt(prompts) }, { type: 'image_url', image_url: { url: path } }] }],
             response_format: { type: 'json_object' },
-            temperature: cfg.temperature,
-            n_predict: 128,
+            temperature: st.temperature,
+            n_predict: st.describeTokens,
           }),
         );
         return toPhotoDescription(text);
@@ -154,32 +166,34 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
 
     writeCaption: (input) =>
       serial(async (): Promise<Caption> => {
+        const { prompts, settings: st } = profile();
         const c = await context();
-        const params = { response_format: { type: 'json_object' as const }, temperature: 0.7, n_predict: 200 };
+        const params = { response_format: { type: 'json_object' as const }, temperature: st.captionTemperature, n_predict: st.captionTokens };
         // Read the photos themselves; with no photos, write from the stored notes.
-        const paths = await Promise.all(input.photoUris.slice(0, cfg.maxCaptionImages).map(deps.prepareImage));
+        const paths = await Promise.all(input.photoUris.slice(0, st.maxCaptionImages).map((u) => deps.prepareImage(u, st.imageMaxSide)));
         const text = paths.length
-          ? await withVision(c, () =>
-              complete(c, {
+          ? await withVision(c, st, () =>
+              complete(c, st.timeoutMs, {
                 ...params,
                 messages: [
-                  { role: 'user', content: [{ type: 'text', text: captionPrompt(input.prompt) }, ...paths.map((url) => ({ type: 'image_url' as const, image_url: { url } }))] },
+                  { role: 'user', content: [{ type: 'text', text: captionPrompt(prompts, input.prompt) }, ...paths.map((url) => ({ type: 'image_url' as const, image_url: { url } }))] },
                 ],
               }),
             )
-          : await complete(c, { ...params, messages: [{ role: 'user', content: captionTextPrompt(input.prompt, input.notes ?? []) }] });
+          : await complete(c, st.timeoutMs, { ...params, messages: [{ role: 'user', content: captionTextPrompt(prompts, input.prompt, input.notes ?? []) }] });
         return toCaption(text);
       }),
 
     planDesign: (input) =>
       serial(async () => {
+        const { prompts, settings: st } = profile();
         const c = await context();
         // Text only: the photos were described one by one beforehand, which keeps memory low.
-        const text = await complete(c, {
-          messages: [{ role: 'user', content: planPrompt(input) }],
+        const text = await complete(c, st.timeoutMs, {
+          messages: [{ role: 'user', content: planPrompt(prompts, input) }],
           response_format: { type: 'json_schema', json_schema: { strict: true, schema: planSchema(input.photos.length) } },
-          temperature: 0.5,
-          n_predict: 300,
+          temperature: st.planTemperature,
+          n_predict: st.planTokens,
         });
         return toPlan(text) as DesignPlan;
       }),

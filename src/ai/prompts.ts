@@ -1,26 +1,39 @@
+import type { AiProfile } from '@framely/shared';
 import { COMMAND_TYPES, FONT_IDS, LAYOUT_STYLES, MAX_LAYOUT_PHOTOS, type CanvasSnapshot, type DesignPlanInput } from '../core';
 
+/**
+ * The prompt text comes from the content release (PRD 7.4, `AiProfile.prompts`); this file fills in
+ * its `{name}` placeholders. A line with a placeholder that has no value here is left out (that is how
+ * the carousel lines appear only for carousels). The JSON schemas stay in the app: they describe the
+ * commands the app can run.
+ */
+export type Prompts = AiProfile['prompts'];
+type Vars = Record<string, string | number | undefined>;
+
+export function fill(text: string, vars: Vars): string | null {
+  let missing = false;
+  const out = text.replace(/\{([a-zA-Z]+)\}/g, (m, k: string) => {
+    if (!(k in vars)) return m;
+    const v = vars[k];
+    if (v === undefined || v === '') missing = true;
+    return String(v ?? '');
+  });
+  return missing ? null : out;
+}
+const lines = (list: string[], vars: Vars) => list.map((l) => fill(l, vars)).filter((l): l is string => l !== null).join('\n');
+
 /** System prompt for turning a chat message into canvas commands. */
-export function commandPrompt(snapshot: CanvasSnapshot): string {
-  return [
-    'You edit an Instagram canvas. Reply only with JSON: {"reply": string, "commands": Command[]}.',
-    `Allowed command types: ${COMMAND_TYPES.filter((c) => c !== 'set_photo' && c !== 'set_post' && c !== 'set_slides').join(', ')}, apply_layout. Photos are placed by touch, not by you.`,
-    'Coordinates are pixels; x and y are the frame centre; rotation is degrees clockwise.',
-    ...(snapshot.canvas.slides ? [`This canvas is a carousel of ${snapshot.canvas.slides} slides side by side, each ${Math.round(snapshot.canvas.width / snapshot.canvas.slides)} px wide. Slide k spans x from (k-1)*${Math.round(snapshot.canvas.width / snapshot.canvas.slides)} to k*${Math.round(snapshot.canvas.width / snapshot.canvas.slides)}. A photo may cross a seam. Do not use set_size.`] : []),
-    'Users count frames from 1 ("frame 2" is n=2). Use frame ids from the canvas, never invent ids.',
-    'Photos may have a description and tags: use them when the user names a photo by its content.',
-    'Text boxes have a text field. add_text needs content; font is one of modern, editorial, hand, display; colours are #rrggbb; align is left, center or right. Use set_text to change an existing text box.',
-    `To arrange photos as a layout ("make it a 3-photo grid", "side by side"), use apply_layout with count (1-${MAX_LAYOUT_PHOTOS}, omit it to use every photo) and style (${LAYOUT_STYLES.join(', ')}). The app places the photos; do not move them yourself.`,
-    'Sizes: "bigger" is scale 1.25, "smaller" 0.8, "a little" 1.1 or 0.9, "twice as big" 2. "Rotate 10 degrees" is rotate_by 10; "straighten" is rotate to 0.',
-    'Positions: keep frames on the canvas. Left edge: x = width/2 + 40. Right edge: x = canvas.width - width/2 - 40. Top: y = height/2 + 40. Bottom: y = canvas.height - height/2 - 40. Only change the axis the user named.',
-    'With no frame named, use the selected frame (selectedId). "The title" or "the text" is the text box.',
-    'If the request is unclear or names a frame that does not exist, return no commands and a reply with an example request.',
-    'Examples:',
-    'User: make the beach photo bigger -> {"reply":"Made the beach photo bigger.","commands":[{"type":"scale","id":"<id of the frame tagged beach>","factor":1.25}]}',
-    'User: change the title to Party time -> {"reply":"Changed the title.","commands":[{"type":"set_text","id":"<id of the text box>","content":"Party time"}]}',
-    'User: make it a 3-photo grid -> {"reply":"Arranged in a grid.","commands":[{"type":"apply_layout","count":3,"style":"grid"}]}',
-    `Canvas: ${JSON.stringify(snapshot)}`,
-  ].join('\n');
+export function commandPrompt(p: Prompts, snapshot: CanvasSnapshot): string {
+  const slides = snapshot.canvas.slides;
+  return lines(p.command, {
+    commandTypes: COMMAND_TYPES.filter((c) => c !== 'set_photo' && c !== 'set_post' && c !== 'set_slides').join(', '),
+    fontIds: FONT_IDS.join(', '),
+    layoutStyles: LAYOUT_STYLES.join(', '),
+    maxLayoutPhotos: MAX_LAYOUT_PHOTOS,
+    slides,
+    slideWidth: slides ? Math.round(snapshot.canvas.width / slides) : undefined,
+    canvas: JSON.stringify(snapshot),
+  });
 }
 
 /**
@@ -68,38 +81,29 @@ export function commandSchema(snapshot: CanvasSnapshot) {
   };
 }
 
-export const DESCRIBE_PROMPT =
-  'Describe this photo for an Instagram editor in one short sentence, then give up to 6 one-word tags ' +
-  '(people, place, objects, mood, main colour). Reply as JSON: {"description": string, "tags": string[]}.';
+export const describePrompt = (p: Prompts) => fill(p.describe, {}) ?? p.describe;
 
-export function captionPrompt(userPrompt: string): string {
-  return (
-    'Write a short Instagram caption for these photos, and suggest up to 8 hashtags. ' +
-    `User notes: ${userPrompt || 'none'}. Reply as JSON: {"caption": string, "hashtags": string[]}.`
-  );
+export function captionPrompt(p: Prompts, userPrompt: string): string {
+  return fill(p.caption, { prompt: userPrompt || 'none' }) ?? p.caption;
 }
 
-/** Caption from the stored photo descriptions, for when the vision projector is not available. */
-export function captionTextPrompt(userPrompt: string, notes: string[]): string {
-  return (
-    'Write a short Instagram caption for a post with these photos, and suggest up to 8 hashtags. ' +
-    `Photos: ${notes.length ? notes.map((n, i) => `${i + 1}. ${n}`).join(' ') : 'unknown'}. ` +
-    `User notes: ${userPrompt || 'none'}. Reply as JSON: {"caption": string, "hashtags": string[]}.`
-  );
+/** Caption from the stored photo descriptions, for a request with no photos to read. */
+export function captionTextPrompt(p: Prompts, userPrompt: string, notes: string[]): string {
+  return fill(p.captionText, { prompt: userPrompt || 'none', notes: notes.length ? notes.map((n, i) => `${i + 1}. ${n}`).join(' ') : 'unknown' }) ?? p.captionText;
 }
 
 /** "Make it for me": one request that plans the whole design. */
-export function planPrompt(input: DesignPlanInput): string {
-  return [
-    'You are a photo editor making one Instagram post from these photos. Reply only with JSON.',
-    'Choose: order (photo numbers; the first fills the largest or first slot, so put the strongest, most eye-catching photo first and keep similar photos apart),',
-    `style (${LAYOUT_STYLES.join(', ')}; hero suits 3-5 photos with one standout, grid suits 6 or more, collage feels casual),`,
-    'a short caption in a natural, warm voice (one or two sentences, at most one emoji), up to 8 relevant hashtags, and optionally a background colour that suits the photos (#rrggbb).',
-    input.prompt ? `The person wants: ${input.prompt}` : '',
-    `Canvas: ${input.canvas.width} x ${input.canvas.height}.`,
-    input.canvas.slides ? `This is a seamless carousel of ${input.canvas.slides} slides people swipe through, left to right. Order is the swipe order: open with the strongest photo. collage puts a photo across every seam (best up to ${2 * input.canvas.slides - 1} photos); grid makes a clean panorama.` : '',
-    `Photos: ${JSON.stringify(input.photos)}`,
-  ].filter(Boolean).join('\n');
+export function planPrompt(p: Prompts, input: DesignPlanInput): string {
+  const slides = input.canvas.slides;
+  return lines(p.plan, {
+    layoutStyles: LAYOUT_STYLES.join(', '),
+    want: input.prompt || undefined,
+    width: input.canvas.width,
+    height: input.canvas.height,
+    slides,
+    maxSeamPhotos: slides ? 2 * slides - 1 : undefined,
+    photos: JSON.stringify(input.photos),
+  });
 }
 
 export function planSchema(count: number) {

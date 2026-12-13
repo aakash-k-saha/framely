@@ -165,8 +165,8 @@ describe('text boxes', () => {
 
 describe('templates', () => {
   it('has 10 to 15 layouts per format, all inside the canvas', async () => {
-    const { TEMPLATES, projectFromTemplate } = await import('..');
-    for (const list of Object.values(TEMPLATES)) {
+    const { templatesFor, projectFromTemplate } = await import('..');
+    for (const list of [templatesFor('portrait'), templatesFor('square'), templatesFor('story')]) {
       expect(list.length).toBeGreaterThanOrEqual(10);
       expect(list.length).toBeLessThanOrEqual(15);
       for (const tpl of list) {
