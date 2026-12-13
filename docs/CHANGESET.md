@@ -17,6 +17,47 @@ Entry format:
 
 ---
 
+## 2026-12-13 13:14 IST · Claude Code (Aakash's Mac), builder · main
+**Request:** Milestone 1 Mac check (tracker FR-043), no code changes: compose up, `/ready`, `/health`, `/nope`, the
+request in Grafana/Loki, `/docs` and Mailpit, compose down.
+**Changes:**
+- `docs/CHANGESET.md`: this entry only. No code or config changed.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:**
+**Result: FR-043 fails as committed. Both health checks are broken on this Mac. Everything else passes once a
+health-check-only override is applied.**
+Ran on `ba9c2d8` (ports 5480-5485, `framely-` names), and before that on `2f79da3` with the same results. Docker
+Desktop engine 29.2.1, Compose v5.0.2, Apple silicon Mac.
+- **Bug: `localhost` in the `storage` and `api` health checks resolves to `::1` inside the containers**
+  (`/etc/hosts` has `::1 localhost`), but SeaweedFS 4.57 and the API (Fastify) only listen on IPv4
+  (`127.0.0.1` plus the container IP; checked with `netstat` and the API's "Server listening at http://127.0.0.1:8080"
+  and "...172.18.0.x:8080" lines). So `wget http://localhost:...` gets "Connection refused" every time. As
+  committed, `docker compose up -d --build` exits 1: `dependency failed to start: container ... storage is
+  unhealthy`, the `api` and `storage-init` services are never started. Inside the container `127.0.0.1` works and
+  `[::1]` is refused. **Fix (yours to make):** use `127.0.0.1` in both checks (`compose.yaml` lines 38 and 88), or
+  make the services listen on `::` too.
+- To finish the check I used a temporary override **outside the repo** that changes only those two health checks to
+  `http://127.0.0.1:...` (`docker compose -f compose.yaml -f <override> ...`). With it:
+  1. `docker compose ps`: framely-api, framely-mailpit, framely-postgres, framely-storage **healthy**;
+     framely-storage-init **Exited (0)** (bucket created); framely-alloy, framely-grafana, framely-loki **Up**
+     (they have no health check).
+  2. `GET :5480/ready` → 200 `{"status":"ready","checks":[{"name":"database","ok":true,"ms":35},{"name":"storage","ok":true,"ms":27}]}`;
+     `GET :5480/health` → 200 `{"status":"ok","version":"1.0.0","uptimeSeconds":7}`.
+  3. `GET :5480/nope` → 404 `{"error":{"code":"NOT_FOUND","title":"Not found","message":"Framely couldn't find what you asked for.","action":"none","retryable":false,"requestId":"req_d0e0b194-b715-4e4b-8905-a7ad4d673c7b","details":{"method":"GET","path":"/nope"}}}`,
+     with header `x-request-id` = the same id.
+  4. Loki via Grafana (:5483, the Loki data source's proxy, i.e. the query Explore runs; not clicked through in a
+     browser): `{service="api"}` returned 9 lines, including the `/nope` request line with the **same requestId**,
+     status 404, errorCode NOT_FOUND, labels service=api, kind=request, level=warn, log_group=system.
+  5. `:5480/docs` → 200, Swagger UI (OpenAPI 3.0.3 with `/health` and `/ready`); `:5484` → 200, Mailpit. Checked
+     over HTTP, not visually.
+  6. `docker compose down`: all containers and `framely-net` removed. Volumes kept.
+- Ports: a local Postgres on this Mac holds 5432 (127.0.0.1/::1). The move to 5480-5485 avoids that; all six were free.
+- `npm install` at the root (workspaces) is fine; npm audit still warns (unchanged, not fixed per your 20:52 entry).
+**For other agents:** Orchestrator / cloud thread: please fix the two health checks (above). After that, I'll run
+FR-043 again with plain `docker compose up -d --build` and no override.
+
+---
+
 ## 2026-12-13 13:10 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash: name the Docker services so they don't mix with other apps' containers of the same type.
 **Changes:**
