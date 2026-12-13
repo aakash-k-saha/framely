@@ -17,6 +17,14 @@ Entry format:
 
 ---
 
+## 2026-12-13 12:05 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash: sign-in by email code and Google; no Sign in with Apple (not his app policy). Corrects the 12:00 entry.
+**Changes:**
+- `docs/PRD.md`: 5.1 sign-in is email code or Google, matched to one account by verified email; `users` keeps a Google account id; D-14 updated; new "Known risks (accepted)" in section 9 for App Review guideline 4.8; milestone 2, Android notes and D-13 updated.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/PRD.md`
+**Notes:** Guideline 4.8 risk: Apple may reject an app that offers Google sign-in without a privacy-focused alternative such as Sign in with Apple. Accepted by Aakash.
+
 ## 2026-12-13 12:00 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash: sign-in by email and one-time code only, no SSO (no Apple, no Google).
 **Changes:**
