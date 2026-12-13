@@ -89,12 +89,12 @@ services:
       AUTH_SECRET: local-only-secret-change-me-0123456789abcdef
       SMTP_URL: smtp://mailpit:1025
       MAIL_FROM: Framely <no-reply@framely.local>
-      # "none" turns Google sign-in off until an OAuth client id exists (PRD 5.1).
-      GOOGLE_CLIENT_IDS: none
+      # Google sign-in: off ("none") unless FRAMELY_GOOGLE_CLIENT_IDS is in .env.local (start with `docker compose --env-file .env.local up -d`).
+      GOOGLE_CLIENT_IDS: ${FRAMELY_GOOGLE_CLIENT_IDS:-none}
       # The web design preview (`npx expo start --web`) runs in a browser on this machine.
       WEB_PREVIEW_ORIGINS: http://localhost:8081
-      # Crash reports go to Sentry only when hosted (a DSN is required in production).
-      SENTRY_DSN: none
+      # Optional: FRAMELY_SENTRY_DSN (the API project's DSN) in .env.local sends this stack's errors to Sentry.
+      SENTRY_DSN: ${FRAMELY_SENTRY_DSN:-none}
       OPERATOR_NAME: Framely
       PRIVACY_CONTACT_EMAIL: privacy@framely.app
       TRUST_PROXY_HOPS: "0"

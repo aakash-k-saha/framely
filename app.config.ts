@@ -8,8 +8,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  *   on the build's channel, for builds of the same app version. Off: updates disabled.
  * - EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: the Google OAuth iOS client id. On: "Continue with Google" on sign-in
  *   (its URL scheme is added to the build). Off: email code only.
- * - EXPO_PUBLIC_SENTRY_DSN (read by the app at run time), SENTRY_ORG and SENTRY_PROJECT (source maps, with
- *   SENTRY_AUTH_TOKEN at build time): crash and error reporting.
+ * - EXPO_PUBLIC_SENTRY_DSN (read by the app at run time): crash and error reporting. SENTRY_ORG and SENTRY_PROJECT,
+ *   with SENTRY_AUTH_TOKEN at build time: source maps uploaded, for readable traces (off in a free local build).
  */
 export default ({ config }: ConfigContext): ExpoConfig => {
   const env = process.env;
@@ -23,7 +23,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins.push(['@react-native-google-signin/google-signin', { iosUrlScheme: `com.googleusercontent.apps.${id}` }]);
   }
 
-  plugins.push(['@sentry/react-native/expo', { url: 'https://sentry.io/', organization: env.SENTRY_ORG ?? '', project: env.SENTRY_PROJECT ?? '' }]);
+  // Source-map upload runs in the Xcode build and fails it without an organisation, project and auth token, so the
+  // plugin is added only with them. Crash reports work without it (EXPO_PUBLIC_SENTRY_DSN), with minified traces.
+  const sentryOrg = env.SENTRY_ORG?.trim() || null;
+  const sentryProject = env.SENTRY_PROJECT?.trim() || null;
+  if (sentryOrg && sentryProject) {
+    plugins.push(['@sentry/react-native/expo', { url: 'https://sentry.io/', organization: sentryOrg, project: sentryProject }]);
+  }
 
   return {
     ...(config as ExpoConfig),

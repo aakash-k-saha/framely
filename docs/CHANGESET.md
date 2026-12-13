@@ -17,6 +17,25 @@ Entry format:
 
 ---
 
+## 2026-12-13 18:40 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: "For now, i want to go with all quick setup and free versions and not pay anything ... test
+this app throughout and then we'll see further setup". Decision D-19: test on the free setup first.
+**Changes:**
+- `app.config.ts`: the Sentry Expo plugin is added only when `SENTRY_ORG` and `SENTRY_PROJECT` are set. Before, it
+  was always added, and its source-map upload step fails an Xcode Release build that has no Sentry auth token, so a
+  free local build would not have built. Crash reports still work with only `EXPO_PUBLIC_SENTRY_DSN`.
+- `compose.yaml`: `GOOGLE_CLIENT_IDS` and `SENTRY_DSN` come from `FRAMELY_GOOGLE_CLIENT_IDS` and `FRAMELY_SENTRY_DSN`
+  (off, "none", when not set), so `docker compose --env-file .env.local up -d` turns Google and Sentry on locally.
+- `.env.example`: every optional value for the free setup, in one file.
+- `README.md`: "Free test setup (now)": what works for free, what doesn't, and the steps.
+- `docs/PRD.md`: D-19 and the current phase in section 13.
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** app typecheck; `npx expo config` lists the Google plugin with the client id set and no Sentry plugin
+without org and project; `docker compose config` resolves. A free Apple ID build gets its bundle id from
+`FRAMELY_BUNDLE_ID`; the Google iOS client must be created with that exact id.
+**For other agents:** the Mac builder runs the combined iPhone test (FR-053, 057, 060, 062, 064, plus Google sign-in
+and the privacy link) on this commit; it needs `.env.local` as in README "Free test setup" and a new native build.
+
 ## 2026-12-13 17:50 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Aakash: finish the remaining development, deciding by industry practice. This part: hosting for
 `staging` and `prod` (decision D-17, AWS Mumbai), built so that only account values need adding, and the PRD record

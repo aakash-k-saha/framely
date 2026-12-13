@@ -123,6 +123,30 @@ the next start. An update reaches only builds of the same app version (`runtimeV
 change with native code needs a new build. Create the Sentry organisation in its EU data region; the privacy policy
 names Sentry as a processor.
 
+## Free test setup (now)
+
+Until launch everything is tested at no cost (D-19): the local Docker stack on the Mac, a free Apple ID build on the
+iPhone, and Google and Sentry on their free plans. AWS, a domain, EAS and the paid Apple Developer Program wait.
+
+| Works for free | Not in this setup |
+| --- | --- |
+| Email code sign-in (codes in Mailpit), designs, photos, sync, Download my data, AI on the phone, content | Hosting (AWS), sign-in emails to real inboxes |
+| Google sign-in: Google Cloud OAuth is free; the consent screen stays in Testing with your Gmail as a test user | Over-the-air updates: a local build has no update channel. Changes come with a new build or Metro reload |
+| Sentry Developer plan (free, one person) for app and API crash reports | Readable app stack traces (source-map upload needs an auth token; traces are minified) |
+| | Push notifications and shared-layout app links (a free Apple ID can't sign them); installs expire after 7 days |
+
+Steps, once:
+
+1. `cp .env.example .env.local`, set `EXPO_PUBLIC_API_URL=http://<your-mac-name>.local:5480`, `FRAMELY_PUBLIC_HOST`
+   and a fixed `FRAMELY_BUNDLE_ID`.
+2. Google (optional): console.cloud.google.com > new project > OAuth consent screen (External, Testing, add your
+   Gmail as a test user) > Credentials > Create OAuth client ID > iOS, bundle id = `FRAMELY_BUNDLE_ID`. Put the id in
+   `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `FRAMELY_GOOGLE_CLIENT_IDS`.
+3. Sentry (optional): sentry.io free plan, EU region, a React Native project and a Node project; DSNs in
+   `EXPO_PUBLIC_SENTRY_DSN` and `FRAMELY_SENTRY_DSN`.
+4. `docker compose --env-file .env.local up -d --build`, then `docker exec framely-api node dist/publish.js "first"`.
+5. `npx expo prebuild --platform ios --clean && npx expo run:ios --device --configuration Release`.
+
 ## Hosting (AWS Mumbai)
 
 `deploy/aws` is Terraform for `staging` and `prod`, each a separate copy in `ap-south-1`: a private network over two
