@@ -42,9 +42,13 @@ import { scheduleRecapReminder, syncReminders } from './src/ui/persist/notify';
 import { photosForDump } from './src/ui/persist/recent';
 import { RecapCard } from './src/ui/RecapCard';
 import { removeOldFiles } from './src/data/oldFiles';
+import { startCrashReporting, withCrashReporting } from './src/data/crash';
 import { aiProfile, loadContent, onContentPrepare, useContent, watchContent, type ContentState } from './src/data/content';
 import { prepareTextFonts } from './src/ui/text';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
+
+// Crashes and uncaught errors go to Sentry when this build has a DSN (PRD 8).
+startCrashReporting();
 
 // A content release is used only once its text fonts are downloaded and registered.
 onContentPrepare(prepareTextFonts);
@@ -52,7 +56,9 @@ onContentPrepare(prepareTextFonts);
 // Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
-export default function App() {
+export default withCrashReporting(App);
+
+function App() {
   const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   // The theme follows the system until the person picks one with the toggle; that choice is kept.
   const system = useColorScheme();

@@ -17,6 +17,39 @@ Entry format:
 
 ---
 
+## 2026-12-13 17:30 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: "development wise finish all, take decision on those based on industry practices, and finish
+remaing". This part: crash reporting (decision D-15, Sentry) and the build and over-the-air update setup (D-16,
+EAS Update), both built so that only account values need adding.
+**Changes:**
+- `src/data/crash.ts` (new), `App.tsx`, `src/data/account.ts`: Sentry for the app. Starts only when
+  `EXPO_PUBLIC_SENTRY_DSN` is set. Sends the account id and nothing else about the person: no email, no IP, no
+  console lines, and query strings (signed photo links) are cut from every URL. Handled errors still go to our own
+  `/client/errors`; Sentry gets crashes and uncaught errors.
+- `api/src/crash.ts` (new), `api/src/main.ts`, `api/src/errors.ts`, `api/src/app.ts`, `api/src/jobs.ts`: Sentry for
+  the API. Every unexpected error (the ones the app shows as SERVER_ERROR) and every failed background job is
+  reported, tagged with the request id the app shows the user. Sentry 11 collects headers, cookies, bodies and
+  query values by default; every category is switched off, and the build fails if an SDK update adds a new one.
+- `api/src/config.ts`, `api/.env.example`, `compose.yaml`: new required values `SENTRY_DSN` (a URL, or `none`;
+  production refuses `none`), `OPERATOR_NAME` and `PRIVACY_CONTACT_EMAIL` (for the privacy page, next commit).
+- `app.config.ts` (new): extends `app.json`. `EAS_PROJECT_ID` switches on EAS Update (`runtimeVersion` follows the
+  app version, so an update only reaches builds it fits); `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` adds the Google
+  sign-in plugin; the Sentry plugin uploads source maps when `SENTRY_ORG`, `SENTRY_PROJECT` and
+  `SENTRY_AUTH_TOKEN` are set.
+- `eas.json` (new): build profiles `development`, `preview` (channel staging) and `production`.
+- `metro.config.js` (new): Sentry's Metro config, for readable stack traces.
+- `package.json`, `api/package.json`, `package-lock.json`: `@sentry/react-native` ~8.28.1, `expo-updates`
+  ~58.0.23, `@react-native-google-signin/google-signin` ^17 (versions from Expo SDK 58's list), `@sentry/node` ^11.
+- Tests: `src/data/__tests__/crash.test.ts`, `api/test/errors.test.ts`, `api/test/config.test.ts`,
+  `api/test/helpers.ts`, `src/data/__tests__/client.test.ts`.
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** API 69 tests, app 109 tests, typecheck both, eslint 0 errors. The PRD records D-15 and D-16 in the
+wrap-up commit of this work.
+**For other agents:** an existing `api/.env` needs the three new lines from `api/.env.example`
+(`SENTRY_DSN=none`, `OPERATOR_NAME`, `PRIVACY_CONTACT_EMAIL`), or the API stops at start with a message naming
+them. The iOS app needs a new development build after this commit (new native modules: Sentry, expo-updates,
+Google sign-in).
+
 ## 2026-12-13 16:58 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Finish the remaining development: the app's old lint errors (FR-045), so CI lints the app too.
 **Changes:**

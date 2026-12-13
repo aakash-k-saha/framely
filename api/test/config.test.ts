@@ -18,6 +18,9 @@ const full = {
   MAIL_FROM: 'Framely <no-reply@framely.local>',
   GOOGLE_CLIENT_IDS: 'a.apps.googleusercontent.com, b.apps.googleusercontent.com',
   WEB_PREVIEW_ORIGINS: 'http://localhost:8081',
+  SENTRY_DSN: 'none',
+  OPERATOR_NAME: 'Framely',
+  PRIVACY_CONTACT_EMAIL: 'privacy@framely.app',
 };
 
 describe('config', () => {
@@ -42,6 +45,12 @@ describe('config', () => {
   it('lets the web preview in only outside production', () => {
     expect(loadConfig(full, '1').webPreviewOrigins).toEqual(['http://localhost:8081']);
     expect(() => loadConfig({ ...full, NODE_ENV: 'production' }, '1')).toThrow(/WEB_PREVIEW_ORIGINS/);
-    expect(loadConfig({ ...full, NODE_ENV: 'production', WEB_PREVIEW_ORIGINS: 'none' }, '1').webPreviewOrigins).toEqual([]);
+    expect(loadConfig({ ...full, NODE_ENV: 'production', WEB_PREVIEW_ORIGINS: 'none', SENTRY_DSN: 'https://k@o1.ingest.sentry.io/2' }, '1').webPreviewOrigins).toEqual([]);
+  });
+
+  it('requires crash reporting in production, and can switch it off elsewhere', () => {
+    expect(() => loadConfig({ ...full, NODE_ENV: 'production', WEB_PREVIEW_ORIGINS: 'none' }, '1')).toThrow(/SENTRY_DSN/);
+    expect(loadConfig(full, '1').sentryDsn).toBeNull();
+    expect(loadConfig({ ...full, SENTRY_DSN: 'https://k@o1.ingest.sentry.io/2' }, '1').sentryDsn).toBe('https://k@o1.ingest.sentry.io/2');
   });
 });

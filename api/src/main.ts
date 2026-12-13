@@ -13,6 +13,7 @@ import { createEvents } from './events';
 import { createJobs } from './jobs';
 import { createPhotoService } from './photos/service';
 import { createStorage } from './storage';
+import { startCrashReporting } from './crash';
 
 declare const API_VERSION: string | undefined;
 
@@ -27,6 +28,7 @@ async function main() {
     }
     throw e;
   }
+  const report = startCrashReporting(config.sentryDsn, config.version, config.env);
   await runMigrations(config.databaseUrl);
   const deps = createDependencies(config);
   // Owner pool: sign-in, jobs across accounts, the change stream. App pool: account data, under row-level security.
@@ -39,7 +41,7 @@ async function main() {
     secret: config.authSecret,
   });
   const log = pino({ level: config.logLevel, base: { service: 'api', version: config.version } });
-  const jobs = await createJobs(config.databaseUrl, log);
+  const jobs = await createJobs(config.databaseUrl, log, report);
   const events = await createEvents(sql);
   const storage = createStorage(config.s3);
   const designs = createDesignService({ db: appDb, systemDb: db, events });
@@ -48,6 +50,7 @@ async function main() {
   const app = await buildApp({
     version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks,
     accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns, appDb }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins,
+    onUnexpectedError: report ? (err, requestId, userId) => report(err, { requestId, userId }) : undefined,
   });
   await jobs.work({ auth, designs, photos, aiRuns });
 
@@ -66,7 +69,7 @@ async function main() {
   process.on('SIGINT', () => void stop('SIGINT'));
 
   await app.listen({ port: config.port, host: config.host });
-  app.log.info({ kind: 'lifecycle', port: config.port, env: config.env, googleSignIn: config.googleClientIds.length > 0 }, 'listening');
+  app.log.info({ kind: 'lifecycle', port: config.port, env: config.env, googleSignIn: config.googleClientIds.length > 0, crashReporting: report !== null }, 'listening');
 }
 
 main().catch((e) => {

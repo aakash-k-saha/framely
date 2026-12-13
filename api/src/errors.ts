@@ -30,7 +30,8 @@ function send(reply: FastifyReply, req: FastifyRequest, code: ErrorCode, details
  * in its Details section. Unexpected errors are logged with their stack; the app gets
  * SERVER_ERROR and never the internal message.
  */
-export function registerErrorHandling(app: FastifyInstance) {
+/** onUnexpected: told about every error that isn't one of ours (crash reporting, D-15). */
+export function registerErrorHandling(app: FastifyInstance, onUnexpected?: (err: unknown, requestId: string, userId: string | null) => void) {
   app.setNotFoundHandler((req, reply) => send(reply, req, 'NOT_FOUND', { method: req.method, path: req.url.split('?')[0] }));
 
   app.setErrorHandler((err: FastifyError | AppError, req, reply) => {
@@ -50,6 +51,7 @@ export function registerErrorHandling(app: FastifyInstance) {
       return send(reply, req, 'RATE_LIMITED', retryAfterSeconds ? { retryAfterSeconds } : undefined);
     }
     req.log.error({ kind: 'error', requestId: req.id, err }, 'unexpected error');
+    onUnexpected?.(err, req.id, req.userId);
     return send(reply, req, 'SERVER_ERROR');
   });
 }

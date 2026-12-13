@@ -9,6 +9,8 @@
   "dependencies": {
     "@expo-google-fonts/manrope": "^0.4.3",
     "@expo/metro-runtime": "~58.0.19",
+    "@react-native-google-signin/google-signin": "^17.0.0",
+    "@sentry/react-native": "~8.28.1",
     "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.1.2",
     "expo-asset": "~58.0.21",
@@ -25,6 +27,7 @@
     "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.6",
+    "expo-updates": "~58.0.23",
     "llama.rn": "^0.13.0",
     "lucide-react-native": "^1.90.0",
     "mp4-muxer": "^5.2.2",

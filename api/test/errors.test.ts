@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ApiErrorBody, ERRORS } from '@framely/shared';
 import { AppError } from '../src/errors';
+import { scrubEvent, startCrashReporting } from '../src/crash';
 import { testApp } from './helpers';
 
 let close: (() => Promise<unknown>) | null = null;
@@ -51,5 +52,27 @@ describe('error responses', () => {
     const logged = lines.find((l) => l.kind === 'error') as { err: { message: string; stack: string } };
     expect(logged.err.message).toBe('secret internal detail');
     expect(logged.err.stack).toContain('Error');
+  });
+
+  it('tells crash reporting about unexpected errors, with the request id, and not about our own errors', async () => {
+    const seen: { message: string; requestId: string }[] = [];
+    const { app } = await testApp([], { onUnexpectedError: (err, requestId) => seen.push({ message: (err as Error).message, requestId }) });
+    close = () => app.close();
+    app.get('/boom', { config: { logGroup: 'read' } }, async () => { throw new Error('kaput'); });
+    app.get('/gone', { config: { logGroup: 'read' } }, async () => { throw new AppError('DESIGN_NOT_FOUND', { designId: 'd1' }); });
+    const res = await app.inject({ method: 'GET', url: '/boom' });
+    await app.inject({ method: 'GET', url: '/gone' });
+    expect(seen).toEqual([{ message: 'kaput', requestId: res.headers['x-request-id'] }]);
+  });
+});
+
+describe('crash reporting', () => {
+  it('is off when SENTRY_DSN is none', () => {
+    expect(startCrashReporting(null, '1', 'test')).toBeNull();
+  });
+
+  it('sends only the account id: no email, IP, request or server name', () => {
+    const event = scrubEvent({ user: { id: 'u1', email: 'a@b.c', ip_address: '1.2.3.4' } as { id: string }, request: { url: 'https://x/?token=1', headers: { authorization: 'Bearer t' } }, server_name: 'ip-10-0-0-1' });
+    expect(event).toEqual({ user: { id: 'u1' } });
   });
 });

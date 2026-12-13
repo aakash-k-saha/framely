@@ -40,6 +40,8 @@ export interface AppOptions {
   releases?: { service: ContentService; storage: Storage };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
   webPreviewOrigins?: string[];
+  /** Told about every unexpected error (crash reporting, D-15). */
+  onUnexpectedError?: (err: unknown, requestId: string, userId: string | null) => void;
   /** Where log lines go; stdout unless a test passes its own stream. */
   logStream?: NodeJS.WritableStream;
 }
@@ -87,7 +89,7 @@ export async function buildApp(opts: AppOptions) {
     else req.log.info(line, 'request');
   });
 
-  registerErrorHandling(app);
+  registerErrorHandling(app, opts.onUnexpectedError);
 
   if (opts.webPreviewOrigins?.length) {
     await app.register(cors, {

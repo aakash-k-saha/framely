@@ -2,6 +2,7 @@ import { DeletionResponse, EmailStartResponse, MeResponse, SessionsResponse, Set
 import { useSyncExternalStore } from 'react';
 import { api, clearTokens, deviceInfo, hasRefreshToken, refreshSession, saveTokens, setSignedOutHandler } from './client';
 import { flushAiRuns, forgetAiRuns } from './aiRuns';
+import { setCrashUser } from './crash';
 import { forgetDesigns } from './designs';
 import { flushErrors, forgetErrors } from './report';
 import { ApiError, asApiError } from './errors';
@@ -22,6 +23,8 @@ const listeners = new Set<() => void>();
 
 function set(next: AccountState) {
   state = next;
+  if (next.status === 'signedIn') setCrashUser(next.user.id);
+  if (next.status === 'signedOut') setCrashUser(null);
   listeners.forEach((l) => l());
 }
 

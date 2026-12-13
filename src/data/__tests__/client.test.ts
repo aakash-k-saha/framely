@@ -5,6 +5,7 @@ const keychain = new Map<string, string>();
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('expo-device', () => ({ modelName: 'iPhone 14 Plus', deviceName: null }));
 vi.mock('expo/fetch', () => ({ fetch: (...a: Parameters<typeof fetch>) => fetch(...a) }));
+vi.mock('../crash', () => ({ setCrashUser: () => {} }));
 const files = new Map<string, Uint8Array>();
 const cache = new Map<string, string>();
 vi.mock('../photoFiles', () => ({

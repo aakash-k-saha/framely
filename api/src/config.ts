@@ -32,9 +32,17 @@ const Env = z.object({
    * preview on a developer's machine (D-8); refused in production.
    */
   WEB_PREVIEW_ORIGINS: z.string().min(1),
+  /** Sentry project DSN for server crashes and errors (D-15), or "none" to switch it off; required in production. */
+  SENTRY_DSN: z.union([z.literal('none'), z.url()]),
+  /** Who runs Framely and how to reach them, shown on the privacy policy page (GET /privacy). */
+  OPERATOR_NAME: z.string().min(2),
+  PRIVACY_CONTACT_EMAIL: z.email(),
 }).refine((e) => e.NODE_ENV !== 'production' || e.WEB_PREVIEW_ORIGINS.trim() === 'none', {
   path: ['WEB_PREVIEW_ORIGINS'],
   message: 'must be "none" in production (the web preview is for development only)',
+}).refine((e) => e.NODE_ENV !== 'production' || e.SENTRY_DSN !== 'none', {
+  path: ['SENTRY_DSN'],
+  message: 'must be set in production (crash reporting is required when hosted)',
 });
 
 export type Config = {
@@ -50,6 +58,8 @@ export type Config = {
   mailFrom: string;
   googleClientIds: string[];
   webPreviewOrigins: string[];
+  sentryDsn: string | null;
+  operator: { name: string; contactEmail: string };
 };
 
 export class ConfigError extends Error {
@@ -86,6 +96,8 @@ export function loadConfig(env: Record<string, string | undefined>, version: str
     mailFrom: e.MAIL_FROM,
     googleClientIds: list(e.GOOGLE_CLIENT_IDS),
     webPreviewOrigins: list(e.WEB_PREVIEW_ORIGINS),
+    sentryDsn: e.SENTRY_DSN === 'none' ? null : e.SENTRY_DSN,
+    operator: { name: e.OPERATOR_NAME, contactEmail: e.PRIVACY_CONTACT_EMAIL },
   };
 }
 

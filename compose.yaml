@@ -92,6 +92,10 @@ services:
       GOOGLE_CLIENT_IDS: none
       # The web design preview (`npx expo start --web`) runs in a browser on this machine.
       WEB_PREVIEW_ORIGINS: http://localhost:8081
+      # Crash reports go to Sentry only when hosted (a DSN is required in production).
+      SENTRY_DSN: none
+      OPERATOR_NAME: Framely
+      PRIVACY_CONTACT_EMAIL: privacy@framely.app
     ports: ["5480:8080"]
     labels:
       framely.logs: "api"

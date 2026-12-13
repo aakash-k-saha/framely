@@ -1,0 +1,27 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "channel": "development",
+      "environment": "development",
+      "ios": { "resourceClass": "large" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "staging",
+      "environment": "preview",
+      "ios": { "resourceClass": "large" }
+    },
+    "production": {
+      "channel": "production",
+      "environment": "production",
+      "autoIncrement": true,
+      "ios": { "resourceClass": "large" }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
