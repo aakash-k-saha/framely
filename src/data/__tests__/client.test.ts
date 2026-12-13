@@ -230,7 +230,8 @@ describe('designs', () => {
 describe('content release', () => {
   const release = async (version: number) => {
     const { contentBody } = await import('../../../api/src/content/source');
-    return { ...contentBody(), version, minAppVersion: '1.0.0', publishedAt: '2026-12-13T09:00:00.000Z' };
+    const { resolveFiles } = await import('../../../api/src/content/files');
+    return { ...resolveFiles(contentBody()).body, version, minAppVersion: '1.0.0', publishedAt: '2026-12-13T09:00:00.000Z' };
   };
 
   it('loads the release without a sign-in, sends the app version, and gives core its templates', async () => {

@@ -36,6 +36,12 @@ export function release(): ContentRelease {
 
 let inFlight: Promise<void> | null = null;
 
+/** Work a release needs before screens can use it (the UI registers font loading here). */
+let prepare: (r: ContentRelease) => Promise<void> = async () => {};
+export function onContentPrepare(fn: (r: ContentRelease) => Promise<void>): void {
+  prepare = fn;
+}
+
 /**
  * Loads the current release. A failed first load is an error screen with Try again. A failed refresh
  * keeps the release already in memory (it is the server's, from this session) and tries again at the
@@ -49,6 +55,7 @@ export function loadContent(): Promise<void> {
     try {
       const r = await api('GET', '/content', { schema: ContentRelease, auth: false });
       if (state.status === 'ready' && state.release.version === r.version) return;
+      await prepare(r);
       setCoreContent({ version: r.version, sizes: r.sizes, formats: r.formats, templates: r.templates, layoutPreference: r.layoutPreference, packs: r.packs });
       set({ status: 'ready', release: r });
     } catch (e) {

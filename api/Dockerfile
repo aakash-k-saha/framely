@@ -20,11 +20,14 @@ FROM node:24-alpine
 ENV NODE_ENV=production
 # SQL migrations run at start-up (api/src/db/client.ts).
 ENV MIGRATIONS_DIR=/srv/drizzle
+# Pictures and fonts a content release publishes (node dist/publish.js).
+ENV CONTENT_ASSETS_DIR=/srv/content/assets
 WORKDIR /srv
 COPY --from=deps /repo/node_modules ./node_modules
 COPY --from=build /repo/api/dist ./dist
 COPY api/package.json ./package.json
 COPY api/drizzle ./drizzle
+COPY api/content ./content
 USER node
 EXPOSE 8080
 CMD ["node", "--enable-source-maps", "dist/main.js"]

@@ -9,7 +9,7 @@ import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { DesignThumb } from './DesignThumb';
 import { SizePicker, type Size } from './SizePicker';
-import { samplePhoto } from './samples';
+import { artUri } from './samples';
 import { font, glass, lift, photoGlass, radius, springs, type, useTheme, useThemeToggle } from './theme';
 
 const PAD = 20;
@@ -179,7 +179,7 @@ function PhotoHeader({ designs, topInset, onToggle }: { designs: Project[]; topI
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   return (
     <Animated.View entering={FadeIn.duration(500)} style={[ph.wrap, { paddingTop: topInset + 8 }]}>
-      <Image source={{ uri: samplePhoto('blossom').uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image source={{ uri: artUri('blossom') }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,12,14,0.32)' }]} />
       <View style={ph.top}>
         <View style={[ph.brand, photoGlass()]}>

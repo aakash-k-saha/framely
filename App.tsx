@@ -5,9 +5,6 @@ import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
 import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { useFonts } from '@expo-google-fonts/manrope/useFonts';
-import { PlayfairDisplay_700Bold_Italic } from '@expo-google-fonts/playfair-display/700Bold_Italic';
-import { Caveat_700Bold } from '@expo-google-fonts/caveat/700Bold';
-import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue/400Regular';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, Text, useColorScheme, View } from 'react-native';
@@ -40,14 +37,18 @@ import { scheduleRecapReminder, syncReminders } from './src/ui/persist/notify';
 import { photosForDump } from './src/ui/persist/recent';
 import { RecapCard } from './src/ui/RecapCard';
 import { removeOldFiles } from './src/data/oldFiles';
-import { aiProfile, loadContent, useContent, watchContent, type ContentState } from './src/data/content';
+import { aiProfile, loadContent, onContentPrepare, useContent, watchContent, type ContentState } from './src/data/content';
+import { prepareTextFonts } from './src/ui/text';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
+
+// A content release is used only once its text fonts are downloaded and registered.
+onContentPrepare(prepareTextFonts);
 
 // Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function App() {
-  const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold, PlayfairDisplay_700Bold_Italic, Caveat_700Bold, BebasNeue_400Regular });
+  const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   // The theme follows the system until the person picks one with the toggle; that choice is kept.
   const system = useColorScheme();
   // Settings come from the server with the account (PRD 5.1, D-10).
@@ -103,14 +104,14 @@ export default function App() {
 }
 
 /**
- * Nothing of the app shows until the account and the content release are loaded: sign-in (D-1),
- * offline (D-2), the content error or "Update Framely" (PRD 7.4), then the intro and Home.
+ * Nothing of the app shows until the content release and the account are loaded: the content error or
+ * "Update Framely" (PRD 7.4), sign-in (D-1), offline (D-2), then the intro and Home.
  */
 function Gate({ account, content, variant, prefs, updatePrefs }: { account: ReturnType<typeof useAccount>; content: ContentState; variant: Variant; prefs: Prefs | null; updatePrefs: (p: Partial<Prefs>) => void }) {
   const insets = useInsets();
+  if (content.status === 'error') return <OfflineScreen error={content.error} onRetry={() => void loadContent()} insets={insets} />;
   if (account.status === 'signedOut') return <SignInScreen reason={account.reason} insets={insets} />;
   if (account.status === 'unreachable') return <OfflineScreen error={account.error} onRetry={() => void loadAccount()} insets={insets} />;
-  if (content.status === 'error') return <OfflineScreen error={content.error} onRetry={() => void loadContent()} insets={insets} />;
   if (account.status !== 'signedIn' || !prefs || content.status !== 'ready') return null;
   if (variant === 'v3' && !prefs.onboarded) return <OnboardingGate onDone={() => updatePrefs({ onboarded: true })} />;
   return <Screens key={variant} variant={variant} prefs={prefs} updatePrefs={updatePrefs} user={account.user} />;

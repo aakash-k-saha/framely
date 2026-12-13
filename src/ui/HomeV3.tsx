@@ -1,6 +1,6 @@
 import { Aperture, ArrowRight, Ellipsis, Flame, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House, UserRound } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
-import { useContent } from '../data/content';
+import { release, useContent } from '../data/content';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
 import { formatLabel, livePacks, pastPacks, projectFromTemplate, templateFormats, templatesFor, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
@@ -14,7 +14,7 @@ import { DesignActionsSheet } from './DesignActions';
 import { MagicPicker } from './MagicPicker';
 import { DesignThumb } from './DesignThumb';
 import { greeting } from './HomeScreen';
-import { samplePhoto } from './samples';
+import { artUri } from './samples';
 import { SizePicker, type Size } from './SizePicker';
 import { font, glass, lift, photoGlass, radius, springs, type, useTheme, useThemeToggle } from './theme';
 
@@ -67,6 +67,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const formats = templateFormats();
   const sizeOf = (id: TemplateFormat) => formats.find((f) => f.id === id)!;
   const tplList = templatesFor(tplFormat);
+  const hero = release().wording.homeHero;
   const [actionsId, setActionsId] = useState<string | null>(null);
   const [magicOpen, setMagicOpen] = useState(false);
   const [carouselOpen, setCarouselOpen] = useState(false);
@@ -85,7 +86,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
     <View style={[styles.root, { backgroundColor: t.bg }]}>
       <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: insets.bottom + 130 }} showsVerticalScrollIndicator={false}>
         <Animated.View entering={FadeIn.duration(600)} style={[styles.hero, { paddingTop: insets.top + 8 }]}>
-          <Image source={{ uri: samplePhoto('leafeye').uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <Image source={{ uri: artUri(hero.art) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,12,0.42)' }]} />
           <View style={styles.heroTop}>
             <View style={[styles.brand, photoGlass()]}>
@@ -107,10 +108,10 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             </View>
           </View>
           <Animated.View entering={enter(1)}>
-            <Text style={[styles.kicker, { color: t.accent }]}>YOUR PHOTO STUDIO</Text>
-            <Text style={styles.display}>Turn moments</Text>
-            <Text style={styles.display}>into <Text style={{ color: t.accent }}>frames.</Text></Text>
-            <Text style={styles.heroSub}>Collages for posts and stories, laid out by hand or by asking. Your designs follow you to every phone.</Text>
+            <Text style={[styles.kicker, { color: t.accent }]}>{hero.kicker}</Text>
+            <Text style={styles.display}>{hero.line1}</Text>
+            <Text style={styles.display}>{hero.line2} <Text style={{ color: t.accent }}>{hero.accent}</Text></Text>
+            <Text style={styles.heroSub}>{hero.subtitle}</Text>
             <View style={styles.heroActions}>
               <PressableScale onPress={() => setNewOpen(true)} haptic="medium" pressedScale={0.96} style={[styles.cta, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="Start creating">
                 <Text style={[styles.ctaText, { color: t.onAccent }]}>Start creating</Text>
@@ -145,7 +146,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             style={[styles.magic, { backgroundColor: t.mode === 'light' ? '#141416' : '#1E1E22' }, lift(t, 2)]}>
             <View style={styles.magicPics}>
               {(['reddress', 'blossom', 'waterfall'] as const).map((k, i) => (
-                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.magicPic, { transform: [{ rotate: `${(i - 1) * 8}deg` }], left: i * 22, zIndex: i === 1 ? 2 : 1 }]} />
+                <Image key={k} source={{ uri: artUri(k) }} style={[styles.magicPic, { transform: [{ rotate: `${(i - 1) * 8}deg` }], left: i * 22, zIndex: i === 1 ? 2 : 1 }]} />
               ))}
             </View>
             <View style={{ flex: 1 }}>
@@ -168,7 +169,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             <View style={styles.art}>
               {[0, 1, 2].map((i) => <View key={i} style={[styles.stripSlide, { left: i * 34, borderColor: t.line, backgroundColor: t.well }]} />)}
               {(['blossom', 'waterfall'] as const).map((k, j) => (
-                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.stripPic, { left: (j + 1) * 34 - 15, top: j ? 20 : 4, transform: [{ rotate: j ? '5deg' : '-5deg' }] }]} />
+                <Image key={k} source={{ uri: artUri(k) }} style={[styles.stripPic, { left: (j + 1) * 34 - 15, top: j ? 20 : 4, transform: [{ rotate: j ? '5deg' : '-5deg' }] }]} />
               ))}
             </View>
             <Text style={[styles.featureKicker, { color: t.accent }]}>SWIPE-WORTHY</Text>
@@ -179,7 +180,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
             style={[styles.feature, { backgroundColor: t.card }, lift(t)]}>
             <View style={styles.art}>
               {(['tulips', 'reddress', 'fern', 'portrait'] as const).map((k, i) => (
-                <Image key={k} source={{ uri: samplePhoto(k).uri }} style={[styles.dumpPic, { left: 4 + i * 22, top: i % 2 ? 10 : 2, transform: [{ rotate: `${[-7, 5, -3, 8][i]}deg` }] }]} />
+                <Image key={k} source={{ uri: artUri(k) }} style={[styles.dumpPic, { left: 4 + i * 22, top: i % 2 ? 10 : 2, transform: [{ rotate: `${[-7, 5, -3, 8][i]}deg` }] }]} />
               ))}
             </View>
             <Text style={[styles.featureKicker, { color: t.accent }]}>ONE TAP</Text>

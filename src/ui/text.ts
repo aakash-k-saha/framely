@@ -1,41 +1,59 @@
 import { FontSlant, FontWeight, Skia, TextAlign as SkAlign, type SkParagraph, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
-import { Asset } from 'expo-asset';
+import type { ContentRelease, TextFont } from '@framely/shared';
+import * as Font from 'expo-font';
 import { useEffect, useState } from 'react';
 import type { FontId, Frame, TextContent } from '../core';
+import { contentFile } from '../data/contentFiles';
 
-/** The four text styles, each a bundled font (all under the SIL Open Font License). */
-export const FONTS: Record<FontId, { family: string; label: string; mod: number; spacing: number; lineHeight: number; slant?: boolean }> = {
-  modern: { family: 'Manrope', label: 'Modern', mod: require('@expo-google-fonts/manrope/800ExtraBold/Manrope_800ExtraBold.ttf'), spacing: -0.035, lineHeight: 1.08 },
-  editorial: { family: 'Playfair Display', label: 'Editorial', mod: require('@expo-google-fonts/playfair-display/700Bold_Italic/PlayfairDisplay_700Bold_Italic.ttf'), spacing: -0.01, lineHeight: 1.1, slant: true },
-  hand: { family: 'Caveat', label: 'Handwritten', mod: require('@expo-google-fonts/caveat/700Bold/Caveat_700Bold.ttf'), spacing: 0, lineHeight: 1.0 },
-  display: { family: 'Bebas Neue', label: 'Display', mod: require('@expo-google-fonts/bebas-neue/400Regular/BebasNeue_400Regular.ttf'), spacing: 0.02, lineHeight: 0.98 },
-};
+/**
+ * The four text styles come from the content release (PRD 7.4): each is a font file, downloaded once
+ * and cached by its name (the hash of its bytes). Before a release is used, its fonts are registered
+ * with Skia (canvas, thumbnails, export) and with React Native (the font picker's previews).
+ */
+let fonts: Record<FontId, TextFont> | null = null;
+let provider: SkTypefaceFontProvider | null = null;
+const waiting = new Set<(p: SkTypefaceFontProvider) => void>();
 
-let loading: Promise<SkTypefaceFontProvider> | null = null;
+/** The React Native family name a text style is registered under. */
+export const rnFontFamily = (id: FontId) => `framely-text-${id}`;
 
-/** Loads the fonts into Skia once; the canvas, thumbnails and export all share them. */
+/** A text style's font and spacing, from the current release. */
+export function textFont(id: FontId): TextFont {
+  if (!fonts) throw new Error('Fonts are not loaded yet');
+  return fonts[id];
+}
+
+/** Downloads and registers a release's fonts; the release is used only once this has finished. */
+export async function prepareTextFonts(release: ContentRelease): Promise<void> {
+  const next = Skia.TypefaceFontProvider.Make();
+  const byId = {} as Record<FontId, TextFont>;
+  await Promise.all(
+    release.fonts.map(async (f) => {
+      const uri = await contentFile(f.file);
+      const face = Skia.Typeface.MakeFreeTypeFaceFromData(await Skia.Data.fromURI(uri));
+      if (!face) throw new Error(`${f.family} could not be read`);
+      next.registerFont(face, f.family);
+      await Font.loadAsync({ [rnFontFamily(f.id)]: uri });
+      byId[f.id] = f;
+    }),
+  );
+  fonts = byId;
+  provider = next;
+  cache.clear();
+  waiting.forEach((w) => w(next));
+  waiting.clear();
+}
+
+/** The Skia fonts of the current release; waits for the first release if it is still loading. */
 export function loadFontProvider(): Promise<SkTypefaceFontProvider> {
-  loading ??= (async () => {
-    const provider = Skia.TypefaceFontProvider.Make();
-    await Promise.all(
-      Object.values(FONTS).map(async (f) => {
-        const asset = Asset.fromModule(f.mod);
-        if (!asset.localUri) await asset.downloadAsync().catch(() => undefined);
-        const data = await Skia.Data.fromURI(asset.localUri ?? asset.uri);
-        const face = Skia.Typeface.MakeFreeTypeFaceFromData(data);
-        if (face) provider.registerFont(face, f.family);
-      }),
-    );
-    return provider;
-  })();
-  return loading;
+  return provider ? Promise.resolve(provider) : new Promise((r) => waiting.add(r));
 }
 
 export function useFontProvider(): SkTypefaceFontProvider | null {
-  const [p, setP] = useState<SkTypefaceFontProvider | null>(null);
+  const [p, setP] = useState<SkTypefaceFontProvider | null>(provider);
   useEffect(() => {
     let live = true;
-    loadFontProvider().then((x) => live && setP(x)).catch(() => undefined);
+    void loadFontProvider().then((x) => live && setP(x));
     return () => { live = false; };
   }, []);
   return p;
@@ -49,7 +67,7 @@ export function layoutText(t: TextContent, width: number, provider: SkTypefaceFo
   const key = `${t.content}|${t.font}|${t.size}|${t.color}|${t.align}|${Math.round(width)}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const f = FONTS[t.font];
+  const f = textFont(t.font);
   const para = Skia.ParagraphBuilder.Make({ textAlign: ALIGN[t.align] }, provider)
     .pushStyle({
       color: Skia.Color(t.color),

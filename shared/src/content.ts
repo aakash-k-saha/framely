@@ -102,6 +102,38 @@ export const AiProfile = z.object({
 });
 export type AiProfile = z.infer<typeof AiProfile>;
 
+/**
+ * A file published with a release (a picture or a font), named by the SHA-256 of its bytes, so a name
+ * never changes meaning and the app can cache it forever. Served at `GET /content/files/<file>`.
+ */
+export const CONTENT_FILE_NAME = /^[0-9a-f]{64}\.(jpg|png|ttf|otf)$/;
+export const ContentFileName = z.string().regex(CONTENT_FILE_NAME);
+
+export const Artwork = z.object({ file: ContentFileName, width: z.number().int().positive(), height: z.number().int().positive() });
+export type Artwork = z.infer<typeof Artwork>;
+
+/** The four text styles; each is a font file the app downloads and caches by its file name. */
+export const TextFont = z.object({
+  id: z.enum(TEXT_FONT_IDS),
+  family: z.string().min(1).max(60),
+  label: z.string().min(1).max(30),
+  file: ContentFileName,
+  /** Letter spacing as a share of the size, and line height as a multiple of it. */
+  spacing: num.min(-0.2).max(0.5),
+  lineHeight: num.min(0.6).max(2),
+  slant: z.boolean().optional(),
+});
+export type TextFont = z.infer<typeof TextFont>;
+
+/** Wording that changes with campaigns: Home's hero, the first-run intro and the reminder notifications. */
+export const Wording = z.object({
+  homeHero: z.object({ art: z.string(), kicker: z.string().max(40), line1: z.string().max(40), line2: z.string().max(40), accent: z.string().max(40), subtitle: z.string().max(200) }),
+  onboarding: z.array(z.object({ art: z.string(), kicker: z.string().max(40), title: z.string().max(80), body: z.string().max(300) })).min(1).max(6),
+  /** `{name}` and `{blurb}` are the pack's. */
+  notifications: z.object({ trendTitle: z.string().max(80), trendBody: z.string().max(200), recapTitle: z.string().max(80), recapBody: z.string().max(200) }),
+});
+export type Wording = z.infer<typeof Wording>;
+
 export const ContentBody = z.object({
   sizes: z.array(SizePreset).min(1).max(30),
   formats: z.array(TemplateFormatInfo).length(TEMPLATE_FORMAT_IDS.length),
@@ -114,6 +146,10 @@ export const ContentBody = z.object({
   /** Features switched on or off for everyone. A flag the app does not know is ignored. */
   flags: z.record(z.string().max(60), z.boolean()),
   ai: z.array(AiProfile).min(1).max(10),
+  fonts: z.array(TextFont).length(TEXT_FONT_IDS.length),
+  /** Pictures used on screens (sign-in, intro, Home cards, template thumbnails), by name. */
+  artwork: z.record(z.string().max(40), Artwork),
+  wording: Wording,
 });
 export type ContentBody = z.infer<typeof ContentBody>;
 

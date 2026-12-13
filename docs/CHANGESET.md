@@ -17,6 +17,43 @@ Entry format:
 
 ---
 
+## 2026-12-13 14:39 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Milestone 5, second part: fonts, screen pictures and wording from the content release.
+**Changes:**
+- `shared/src/content.ts`: `fonts` (the four text styles, each a file), `artwork` (screen pictures by name) and
+  `wording` (Home hero, intro pages, reminder notifications) in `ContentBody`; files are named by the SHA-256 of
+  their bytes (`ContentFileName`).
+- `api/content/assets/` (new): `samples/` moved here from the app's `assets/samples`; `fonts/` holds the four
+  OFL fonts (licence notes in `fonts/LICENSE.md`). `api/src/content/source/artwork.ts` (new), `index.ts`: fonts,
+  artwork and wording in the source.
+- `api/src/content/files.ts` (new): renames source files to their hash. `api/src/content/service.ts`:
+  `publishSource` uploads files to storage (`content/<hash>`) before publishing; a stored release that no longer
+  matches the schema answers `CONTENT_UNAVAILABLE` (publish again) instead of a server error.
+  `api/src/content/publish.ts`: uses the API settings and storage. `api/src/routes/content.ts`:
+  `GET /content/files/:name` (public, `immutable` cache). `api/Dockerfile`: copies `api/content`, sets
+  `CONTENT_ASSETS_DIR`. `api/test/releases.test.ts`: file serving and the old-release case (6 tests).
+- `src/data/contentFiles.ts` / `.web.ts` (new): downloads a content file once into `Paths.cache/framely-content`.
+  `src/data/content.ts`: `onContentPrepare` hook, so a release is used only after its fonts are ready.
+- `src/ui/text.ts`: fonts come from the release, registered with Skia and expo-font (`framely-text-<id>`);
+  `TextSheet.tsx`, `TemplateThumb.tsx` use them. `App.tsx`: registers `prepareTextFonts`; the content error now
+  comes before sign-in. Playfair Display, Caveat and Bebas Neue packages removed (`package.json`, lock file);
+  Manrope stays for the UI.
+- `src/ui/samples.ts`: `artUri(name)` from the release (none before it loads). `HomeV3.tsx`, `HomeScreen.tsx`,
+  `Onboarding.tsx`, `SignInScreen.tsx`, `OfflineScreen.tsx`, `CarouselSheet.tsx`: pictures and wording from the
+  release. `src/ui/persist/notify.ts`: reminder wording from the release. `scripts/eval.ts`: new sample path.
+- `docs/PRD.md` (7.4 wording and fonts, milestone 5 status), `README.md`.
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** Checked: API 60 tests, app 96 tests, typecheck, `eslint api shared`, no new app lint errors. Docker: the
+release published by part 1 answered "Templates aren't ready" until `node dist/publish.js` published release 2
+(14 pictures, 4 fonts). Web preview: sign-in, intro and Home showed the server's pictures and wording, and the
+Editorial cover template drew its title in Playfair Display from the server (22 files fetched). Decision recorded in
+the PRD: button labels, screen titles and error messages stay in the app (the offline and sign-in screens must work
+before any release loads). Left in milestone 5: over-the-air updates (FR-061, needs the EAS project).
+**For other agents:** builder: this needs a new development build (the font packages left the app) and a publish:
+`git pull && npm install && docker compose up -d --build && docker exec framely-api node dist/publish.js "fonts and
+artwork"`, then `npx expo prebuild --platform ios --clean` and run on the iPhone. Check: sign-in and Home pictures
+appear, a template with a title shows its font, and the Text sheet shows the four fonts. Record it in a new entry.
+
 ## 2026-12-13 14:28 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Milestone 5 (PRD 13), first part: content from the server. Templates, trend packs, size presets,
 colours, feature flags and the AI's prompts and settings come from a versioned content release; the app keeps no

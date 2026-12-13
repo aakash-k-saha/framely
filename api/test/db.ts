@@ -67,7 +67,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
   });
   const lines: Record<string, unknown>[] = [];
   const logStream = new Writable({ write(c, _e, cb) { for (const l of String(c).split('\n')) if (l.trim()) lines.push(JSON.parse(l)); cb(); } });
-  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, content: { designs, photos, events, storage, eventsStreamMs: opts.eventsStreamMs }, releases, logStream });
+  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, content: { designs, photos, events, storage, eventsStreamMs: opts.eventsStreamMs }, releases: { service: releases, storage }, logStream });
 
   /** A Google ID token signed by the test key, as Google would sign one. */
   const googleToken = (claims: { sub: string; email: string; email_verified?: boolean; aud?: string }) =>

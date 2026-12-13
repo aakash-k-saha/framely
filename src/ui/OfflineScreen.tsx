@@ -1,7 +1,7 @@
 import { Image, StyleSheet, View } from 'react-native';
 import type { ApiError } from '../data/errors';
 import { ErrorNotice } from './ErrorNotice';
-import { samplePhoto } from './samples';
+import { artUri } from './samples';
 import { photoGlass, radius } from './theme';
 
 /**
@@ -11,7 +11,7 @@ import { photoGlass, radius } from './theme';
 export function OfflineScreen({ error, onRetry, insets }: { error: ApiError; onRetry: () => void; insets: { top: number; bottom: number } }) {
   return (
     <View style={styles.root}>
-      <Image source={{ uri: samplePhoto('reddress').uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image source={{ uri: artUri('reddress') }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       <View style={[StyleSheet.absoluteFill, styles.shade]} />
       <View style={[styles.card, photoGlass(), { marginBottom: insets.bottom + 24 }]}>
         <ErrorNotice error={error} onRetry={onRetry} onDark />

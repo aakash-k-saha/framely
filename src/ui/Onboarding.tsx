@@ -3,33 +3,16 @@ import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { PressableScale } from './components/PressableScale';
-import { samplePhoto, type SampleKey } from './samples';
+import { release } from '../data/content';
+import { artUri } from './samples';
 import { font, photoGlass, radius, springs, useTheme } from './theme';
 
-const PAGES: { photo: SampleKey; kicker: string; title: string; body: string }[] = [
-  {
-    photo: 'greenhouse',
-    kicker: 'FRAMELY',
-    title: 'Turn moments into frames.',
-    body: 'Posts, squares and stories at any size. Start from a template or a blank canvas, then add text in four type styles.',
-  },
-  {
-    photo: 'blossom',
-    kicker: 'THE ASSISTANT',
-    title: 'Just say what you want.',
-    body: '“Make it a 3-photo grid.” “Move the dog photo left.” “Write a caption.” Every change can be undone.',
-  },
-  {
-    photo: 'reddress',
-    kicker: 'PRIVATE BY DESIGN',
-    title: 'Private by design.',
-    body: 'Only you can see what you make. The assistant runs right on this iPhone, so your photos are never sent to an AI service.',
-  },
-];
 
 /** First-run intro: three photo-led pages, swipe or tap Next. Shown once. */
 export function Onboarding({ onDone, insets }: { onDone: () => void; insets: { top: number; bottom: number } }) {
   const t = useTheme();
+  // The pages' pictures and words come from the content release (PRD 7.4).
+  const PAGES = release().wording.onboarding;
   // Page size comes from the screen's own layout (on the web preview that is the phone frame, not the window).
   const win = useWindowDimensions();
   const [size, setSize] = useState({ width: win.width, height: win.height });
@@ -52,8 +35,8 @@ export function Onboarding({ onDone, insets }: { onDone: () => void; insets: { t
     <View style={[styles.root, { backgroundColor: '#0E0E10' }]} onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={32} style={StyleSheet.absoluteFill}>
         {PAGES.map((p, i) => (
-          <View key={p.photo} style={{ width, height: size.height }} accessible accessibilityLabel={`${p.title} ${p.body}`} accessibilityHint={`Page ${i + 1} of ${PAGES.length}`}>
-            <Image source={{ uri: samplePhoto(p.photo).uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <View key={`${i}`} style={{ width, height: size.height }} accessible accessibilityLabel={`${p.title} ${p.body}`} accessibilityHint={`Page ${i + 1} of ${PAGES.length}`}>
+            <Image source={{ uri: artUri(p.art) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
             <View style={[StyleSheet.absoluteFill, styles.shade]} />
           </View>
         ))}
@@ -80,7 +63,7 @@ export function Onboarding({ onDone, insets }: { onDone: () => void; insets: { t
         <View style={styles.row}>
           <View style={styles.dots} accessibilityLabel={`Page ${page + 1} of ${PAGES.length}`}>
             {PAGES.map((p, i) => (
-              <Animated.View key={p.photo} entering={FadeIn} style={[styles.dot, i === page ? { width: 22, backgroundColor: t.accent } : { backgroundColor: 'rgba(255,255,255,0.4)' }]} />
+              <Animated.View key={`${i}`} entering={FadeIn} style={[styles.dot, i === page ? { width: 22, backgroundColor: t.accent } : { backgroundColor: 'rgba(255,255,255,0.4)' }]} />
             ))}
           </View>
           <PressableScale onPress={next} haptic="medium" pressedScale={0.95} accessibilityRole="button" accessibilityLabel={last ? 'Start creating' : 'Next'}

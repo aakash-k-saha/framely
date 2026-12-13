@@ -43,7 +43,7 @@ async function main() {
   const photos = createPhotoService({ db, storage, events, enqueue: jobs.enqueuePhoto });
   const app = await buildApp({
     version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks,
-    accounts: { auth, db }, content: { designs, photos, events, storage }, releases: createContentService({ db }), webPreviewOrigins: config.webPreviewOrigins,
+    accounts: { auth, db }, content: { designs, photos, events, storage }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins,
   });
   await jobs.work({ auth, designs, photos });
 

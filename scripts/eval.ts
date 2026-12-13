@@ -23,7 +23,7 @@ import { contentBody } from '../api/src/content/source';
 const args = process.argv.slice(2);
 const server = args.includes('--server') ? args[args.indexOf('--server') + 1] : null;
 const root = join(__dirname, '..');
-const readImage = async (uri: string) => `data:image/jpeg;base64,${readFileSync(join(root, 'assets/samples', uri)).toString('base64')}`;
+const readImage = async (uri: string) => `data:image/jpeg;base64,${readFileSync(join(root, 'api/content/assets/samples', uri)).toString('base64')}`;
 // The prompts and settings the next content release publishes for this model.
 const profile = contentBody().ai.find((p) => p.model === MODEL_CONFIG.name);
 if (server && !profile) throw new Error(`api/src/content/source has no AI profile for ${MODEL_CONFIG.name}`);

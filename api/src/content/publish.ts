@@ -1,26 +1,33 @@
 /**
- * Publishes the content in src/content/source as a new release (PRD 7.4), only if it changed.
+ * Publishes the content in src/content/source as a new release (PRD 7.4), only if it changed. Uploads
+ * the pictures and fonts first.
  *   npm -w @framely/api run content:publish -- "what changed"
- *   docker compose exec api node dist/publish.js "what changed"
- * Needs DATABASE_URL. Runs the migrations first, so it works on a fresh database.
+ *   docker exec framely-api node dist/publish.js "what changed"
+ * Uses the API's own settings (api/.env or the container's environment). Runs the migrations first.
  */
+import { ConfigError, loadConfig } from '../config';
 import { createDb, runMigrations } from '../db/client';
+import { createStorage } from '../storage';
 import { contentBody, MIN_APP_VERSION } from './source';
-import { createContentService } from './service';
+import { createContentService, publishSource } from './service';
 
-const url = process.env.DATABASE_URL;
-if (!url) {
-  console.error('DATABASE_URL is not set.');
+let config;
+try {
+  config = loadConfig(process.env, 'publish');
+} catch (e) {
+  console.error(e instanceof ConfigError ? e.message : e);
   process.exit(1);
 }
-await runMigrations(url);
-const { db, sql } = createDb(url);
+await runMigrations(config.databaseUrl);
+const { db, sql } = createDb(config.databaseUrl);
+const storage = createStorage(config.s3);
 try {
-  const r = await createContentService({ db }).publish(contentBody(), MIN_APP_VERSION, process.argv[2]);
+  const r = await publishSource({ releases: createContentService({ db }), storage }, contentBody(), MIN_APP_VERSION, process.argv[2]);
   console.log(r.published ? `Published content release ${r.version}.` : `No change: content release ${r.version} is already current.`);
 } catch (e) {
   console.error(`Content was not published: ${e instanceof Error ? e.message : String(e)}`);
   process.exitCode = 1;
 } finally {
   await sql.end({ timeout: 5 });
+  storage.destroy();
 }

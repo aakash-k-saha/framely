@@ -6,7 +6,7 @@ import { startEmailSignIn, verifyEmailCode } from '../data/account';
 import { ApiError, asApiError } from '../data/errors';
 import { ErrorNotice } from './ErrorNotice';
 import { PressableScale } from './components/PressableScale';
-import { samplePhoto } from './samples';
+import { artUri } from './samples';
 import { font, photoGlass, radius, springs, useTheme } from './theme';
 
 /**
@@ -44,7 +44,7 @@ export function SignInScreen({ reason, insets }: { reason: ApiError | null; inse
 
   return (
     <View style={styles.root}>
-      <Image source={{ uri: samplePhoto('greenhouse').uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image source={{ uri: artUri('greenhouse') }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       <View style={[StyleSheet.absoluteFill, styles.shade]} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">

@@ -5,17 +5,11 @@ import { FONT_IDS, TEXT_SIZE_RANGE, type Editor, type Frame, type TextAlign } fr
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { release } from '../data/content';
-import { FONTS } from './text';
+import { rnFontFamily, textFont } from './text';
 import { font, radius, type, useTheme } from './theme';
 
 /** RN font family names for previews in the sheet (loaded with expo-font in App). */
-export const RN_FONT: Record<string, string> = {
-  modern: 'Manrope_800ExtraBold',
-  editorial: 'PlayfairDisplay_700Bold_Italic',
-  hand: 'Caveat_700Bold',
-  display: 'BebasNeue_400Regular',
-};
-
+export 
 const ALIGNS: { id: TextAlign; Icon: typeof AlignLeft; label: string }[] = [
   { id: 'left', Icon: AlignLeft, label: 'Align left' },
   { id: 'center', Icon: AlignCenter, label: 'Align centre' },
@@ -52,7 +46,7 @@ export function TextSheet({ editor, frame, open, onClose, bottomInset }: { edito
       {tx && (
         <>
           <TextInput value={draft} onChangeText={setDraft} multiline autoFocus={open} placeholder="Type something" placeholderTextColor={t.muted}
-            style={[styles.input, { backgroundColor: t.well, color: t.ink, fontFamily: RN_FONT[tx.font], textAlign: tx.align, fontSize: tx.font === 'hand' ? 30 : 24 }]}
+            style={[styles.input, { backgroundColor: t.well, color: t.ink, fontFamily: rnFontFamily(tx.font), textAlign: tx.align, fontSize: tx.font === 'hand' ? 30 : 24 }]}
             accessibilityLabel="Text" />
 
           <Text style={[styles.label, { color: t.muted }]}>Font</Text>
@@ -60,10 +54,10 @@ export function TextSheet({ editor, frame, open, onClose, bottomInset }: { edito
             {FONT_IDS.map((id) => {
               const on = id === tx.font;
               return (
-                <PressableScale accessibilityState={{ selected: on }} key={id} onPress={() => set({ font: id })} pressedScale={0.95} accessibilityRole="button" accessibilityLabel={`${FONTS[id].label} font`}
+                <PressableScale accessibilityState={{ selected: on }} key={id} onPress={() => set({ font: id })} pressedScale={0.95} accessibilityRole="button" accessibilityLabel={`${textFont(id).label} font`}
                   style={[styles.fontCard, { backgroundColor: on ? t.primary : t.well }]}>
-                  <Text style={[styles.aa, { fontFamily: RN_FONT[id], color: on ? t.onPrimary : t.ink }]}>Aa</Text>
-                  <Text style={[styles.fontName, { color: on ? t.onPrimary : t.muted }]} numberOfLines={1}>{FONTS[id].label}</Text>
+                  <Text style={[styles.aa, { fontFamily: rnFontFamily(id), color: on ? t.onPrimary : t.ink }]}>Aa</Text>
+                  <Text style={[styles.fontName, { color: on ? t.onPrimary : t.muted }]} numberOfLines={1}>{textFont(id).label}</Text>
                 </PressableScale>
               );
             })}

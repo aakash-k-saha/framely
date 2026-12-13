@@ -52,9 +52,11 @@ need the Compose storage (`TEST_S3_ENDPOINT`, default `http://localhost:5482`, b
 
 ## Content releases
 
-Templates, trend packs, size presets, text colours, feature flags and the AI's prompts and settings are not in the
-app: they are a content release the API serves at `GET /content` (PRD 7.4). The source is
-`api/src/content/source/` (edit there). Publish it with `docker exec framely-api node dist/publish.js "notes"` (after
+Templates, trend packs, size presets, text colours, feature flags, the AI's prompts and settings, the four text
+fonts, the pictures used on screens, and the Home hero, intro and reminder wording are not in the app: they are a
+content release the API serves at `GET /content` (PRD 7.4); fonts and pictures are served at
+`GET /content/files/<hash>` and cached on the phone. The source is `api/src/content/source/`, with the files in
+`api/content/assets/` (edit there). Publish it with `docker exec framely-api node dist/publish.js "notes"` (after
 rebuilding the API image) or `npm -w @framely/api run content:publish -- "notes"`: it checks the content and adds a new
 version only when something changed. Until one is published the app shows "Templates aren't ready". A release names
 the oldest app version it works with (`MIN_APP_VERSION`); an older app shows "Update Framely". The app loads the

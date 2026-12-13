@@ -5,7 +5,7 @@ import { CAROUSEL_MAX, CAROUSEL_MIN, type SlideShape } from '../core';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
-import { samplePhoto } from './samples';
+import { artUri } from './samples';
 import { font, radius, type, useTheme } from './theme';
 
 const PICS = ['blossom', 'reddress', 'waterfall', 'tulips', 'leafeye'] as const;
@@ -35,7 +35,7 @@ export function CarouselSheet({ open, onClose, bottomInset, initial, action, onA
             <View key={i} style={[styles.slide, { left: i * sw, width: sw, height: sh, backgroundColor: t.card, borderColor: t.line }]} />
           ))}
           {Array.from({ length: slides - 1 }, (_, j) => (
-            <Image key={`b${j}`} source={{ uri: samplePhoto(PICS[j % PICS.length]).uri }}
+            <Image key={`b${j}`} source={{ uri: artUri(PICS[j % PICS.length]) }}
               style={[styles.pic, { left: (j + 1) * sw - sw * 0.33, top: j % 2 ? sh * 0.46 : sh * 0.1, width: sw * 0.66, height: sh * 0.44, transform: [{ rotate: j % 2 ? '4deg' : '-4deg' }] }]} />
           ))}
         </View>

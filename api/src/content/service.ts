@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import { desc } from 'drizzle-orm';
-import { compareVersions, ContentBody, ContentRelease, type ContentRelease as Release } from '@framely/shared';
+import { compareVersions, ContentBody, ContentRelease, type ContentBody as Body, type ContentRelease as Release } from '@framely/shared';
 import type { Db } from '../db/client';
 import { contentReleases } from '../db/schema';
 import { AppError } from '../errors';
+import type { Storage } from '../storage';
+import { resolveFiles } from './files';
 
 /** Stable JSON (sorted keys), so the same content always has the same digest. */
 function canonical(v: unknown): string {
@@ -16,7 +18,10 @@ export function createContentService({ db }: { db: Db }) {
   async function latest(): Promise<Release | null> {
     const [row] = await db.select().from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
     if (!row) return null;
-    return ContentRelease.parse({ ...(row.body as object), version: row.version, minAppVersion: row.minAppVersion, publishedAt: row.publishedAt.toISOString() });
+    const r = ContentRelease.safeParse({ ...(row.body as object), version: row.version, minAppVersion: row.minAppVersion, publishedAt: row.publishedAt.toISOString() });
+    // A release published before the API learned new fields: the next publish replaces it.
+    if (!r.success) throw new AppError('CONTENT_UNAVAILABLE', { reason: `Content release ${row.version} is older than this API; publish the content again.` }, r.error);
+    return r.data;
   }
 
   return {
@@ -54,3 +59,17 @@ export function createContentService({ db }: { db: Db }) {
 }
 
 export type ContentService = ReturnType<typeof createContentService>;
+
+/** Storage key of a published content file. */
+export const contentFileKey = (name: string) => `content/${name}`;
+
+/**
+ * Publishes source content (files named by path under api/content/assets): uploads each picture and
+ * font under the hash of its bytes, then publishes the release. Files go up first, so a release never
+ * names a file storage doesn't have.
+ */
+export async function publishSource(deps: { releases: ContentService; storage: Pick<Storage, 'put'> }, source: Body, minAppVersion: string, notes?: string) {
+  const { body, files } = resolveFiles(source);
+  for (const f of files) await deps.storage.put(contentFileKey(f.name), f.bytes, f.contentType);
+  return deps.releases.publish(body, minAppVersion, notes);
+}

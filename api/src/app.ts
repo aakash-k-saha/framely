@@ -34,7 +34,7 @@ export interface AppOptions {
   /** Designs, photos and change events (milestone 3). */
   content?: { designs: DesignService; photos: PhotoService; events: Events; storage: Storage; eventsStreamMs?: number };
   /** Content releases (milestone 5): templates, packs, sizes, flags and AI prompts. */
-  releases?: ContentService;
+  releases?: { service: ContentService; storage: Storage };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
   webPreviewOrigins?: string[];
   /** Where log lines go; stdout unless a test passes its own stream. */
@@ -93,7 +93,7 @@ export async function buildApp(opts: AppOptions) {
   }
 
   await app.register(healthRoutes({ version: opts.version, startedAt: Date.now(), checks: opts.checks }));
-  if (opts.releases) await app.register(contentRoutes(opts.releases));
+  if (opts.releases) await app.register(contentRoutes(opts.releases.service, opts.releases.storage));
   if (opts.accounts) {
     await app.register(authRoutes(opts.accounts.auth));
     await app.register(meRoutes(opts.accounts.auth, opts.accounts.db));
