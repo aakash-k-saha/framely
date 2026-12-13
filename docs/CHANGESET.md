@@ -17,6 +17,14 @@ Entry format:
 
 ---
 
+## 2026-12-13 12:00 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash: sign-in by email and one-time code only, no SSO (no Apple, no Google).
+**Changes:**
+- `docs/PRD.md`: 5.1 sign-in is email code only; linked sign-in methods removed; `users` table holds a verified email instead of an Apple id; new settled decision D-14; deferred D-13 (Android account linking) no longer needed; milestone 2 and the Android notes updated.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/PRD.md`
+**Notes:** App Store guideline 4.8 requires Sign in with Apple only for apps that offer third-party sign-in; an app using only its own sign-in is exempt.
+
 ## 2026-12-13 11:40 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash: hold Android; finish this version on iOS first.
 **Changes:**

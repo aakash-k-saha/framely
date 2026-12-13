@@ -41,8 +41,7 @@ These rules apply to every feature and every change.
 ## 5. Features
 
 ### 5.1 Accounts
-- Sign-in is required before using the app. Sign in with Apple, Sign in with Google, and email sign-in by one-time code, on iPhone. No passwords stored by Framely.
-- One account can have several sign-in methods linked in Settings, so a person can sign in with any of them on any device.
+- Sign-in is required before using the app. Sign-in is by email and a one-time code only: no passwords, and no Apple, Google or other third-party sign-in (D-14).
 - Signing in on another device shows the same designs, photos and settings.
 - Settings lists signed-in devices; any device can be signed out remotely.
 - Delete account in Settings removes all designs, photos, settings and AI records after a 7-day grace period, with the date shown.
@@ -155,7 +154,7 @@ Every table that holds user data has `owner_id`. Ids are UUIDs made by the serve
 
 | Table | Holds |
 | --- | --- |
-| `users` | Account, Apple id, email, status |
+| `users` | Account, verified email, status |
 | `sessions` | One row per signed-in device: device name, app version, hashed refresh token, last seen |
 | `user_settings` | Theme, onboarding done, recap on or off, last recap month |
 | `designs` | Name, size, background, slides, caption and hashtags, frames (JSON), version number, thumbnail |
@@ -244,7 +243,7 @@ Android is on hold until the iOS version is finished. When it starts, it gets th
 | Memory | Android has no equivalent of the iPhone's increased-memory entitlement; the system closes apps that use too much memory. The idle-only AI and unload rules (5.7) apply, and limits are measured per device class. |
 | Reveal video | The current video encoder is iOS-only Swift code (`modules/framely-video`). Android needs its own encoder in the same module. |
 | Photos and permissions | The Android photo picker, media permissions, and the notification permission on Android 13 and newer. |
-| Sign-in | Google sign-in is native on Android; Sign in with Apple on Android uses Apple's web sign-in. |
+| Sign-in | Same email and one-time code sign-in as iOS. |
 | Testing | Install builds directly from an EAS link or with Android Studio, no store needed. Then Google Play internal testing before release. |
 | Store | Google Play, with the same content from the API and over-the-air JavaScript updates. |
 
@@ -308,6 +307,7 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | D-5 | Every API call is logged with the fields and retention in section 7.6, shipped in batches to a separate log store. |
 | D-7 | Photo metadata, including location, is kept as uploaded. |
 | D-8 | Mobile only in v1, iPhone first. A web version is not part of v1; the web preview stays for development only. |
+| D-14 | Sign-in by email and one-time code only, no third-party sign-in. Apple's App Review rule 4.8 asks for Sign in with Apple only when an app offers third-party sign-in, so an email-only app does not need it. |
 | D-10 | Everything comes through the API, templates included. Designs on the current test phones are not kept: the new build does not read the old on-phone files, and test phones reinstall the app. |
 
 
@@ -316,11 +316,11 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | --- | --- | --- |
 | D-11 | Android AI model file | Start with the same Q4_K_M file on the CPU and measure speed on the reference Android phone. Only if it is too slow, add a Q4_0 file for Android so Adreno GPUs can run it. |
 | D-12 | Android minimum | Android 10 or newer, arm64, 8 GB RAM, with lower-RAM phones excluded in the Play Console so nobody installs an app whose AI cannot run. |
-| D-13 | Same person, different sign-in on each phone | Let people link Apple, Google and email to one account in Settings, and match a new sign-in to an existing account only by a verified email. Apple's Hide My Email addresses will not match a Google email, so linking is done by the person. |
+| D-13 | Same person on iPhone and Android | Not needed: sign-in is by email only (D-14), so the same email reaches the same account on any phone. |
 
 ## 13. Milestones
 1. Foundations: local setup with Docker Compose (API, Postgres, S3-compatible store, log store), API skeleton, CI with lint, typecheck, tests and secret scan.
-2. Accounts: required sign-in (Apple, Google, email code), linked sign-in methods, sessions, secure token storage, devices list, sign-out, account deletion, data export.
+2. Accounts: required sign-in by email and one-time code, sessions, secure token storage, devices list, sign-out, account deletion, data export.
 3. Designs and photos on the server: API, original upload with resume, photo sizes, image cache, sync across devices, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
 4. Remove on-phone storage: `designs.json`, `prefs.json`, the `photos/` folder, sample photos and designs, the second model folder, and the mock AI fallback.
 5. Content from the server: content releases for templates, packs, themes, sizes, fonts, wording, AI prompts and feature flags; remove the hard-coded versions; over-the-air app updates.
