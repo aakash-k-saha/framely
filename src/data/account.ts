@@ -73,7 +73,8 @@ export async function verifyEmailCode(email: string, code: string): Promise<void
   await finishSignIn(res);
 }
 
-async function finishSignIn(res: SignInResponse) {
+/** Saves the tokens of a sign-in (email code or Google) and loads the account. */
+export async function finishSignIn(res: SignInResponse) {
   await saveTokens(res.tokens);
   const me = await api('GET', '/me', { schema: MeResponse });
   set({ status: 'signedIn', ...me });

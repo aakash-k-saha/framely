@@ -22,6 +22,7 @@ import type { Storage } from './storage';
 import { registerErrorHandling } from './errors';
 import { REDACT_PATHS, requestIdFrom, requestLogLine } from './logging';
 import { authRoutes } from './routes/auth';
+import { privacyRoutes, type Operator } from './routes/privacy';
 import { healthRoutes } from './routes/health';
 import { meRoutes } from './routes/me';
 import { runWithTimings } from './timing';
@@ -40,6 +41,8 @@ export interface AppOptions {
   releases?: { service: ContentService; storage: Storage };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
   webPreviewOrigins?: string[];
+  /** Who runs the service, named on the privacy page (GET /privacy). */
+  operator?: Operator;
   /** Told about every unexpected error (crash reporting, D-15). */
   onUnexpectedError?: (err: unknown, requestId: string, userId: string | null) => void;
   /** Where log lines go; stdout unless a test passes its own stream. */
@@ -105,6 +108,7 @@ export async function buildApp(opts: AppOptions) {
     await app.register(swaggerUi, { routePrefix: '/docs' });
   }
 
+  if (opts.operator) await app.register(privacyRoutes(opts.operator));
   await app.register(healthRoutes({ version: opts.version, startedAt: Date.now(), checks: opts.checks }));
   if (opts.releases) await app.register(contentRoutes(opts.releases.service, opts.releases.storage));
   if (opts.accounts) {

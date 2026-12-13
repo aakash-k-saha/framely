@@ -1,6 +1,6 @@
 /**
  * The icons the app uses, each imported from its own file (PRD 7.5, milestone 7), so the bundle carries
- * these 60 instead of every Lucide icon. Add an icon here before using it.
+ * these 61 instead of every Lucide icon. Add an icon here before using it.
  */
 export type { LucideIcon } from 'lucide-react-native';
 export { default as AlignCenter } from 'lucide-react-native/icons/align-center';
@@ -51,6 +51,7 @@ export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as RotateCw } from 'lucide-react-native/icons/rotate-cw';
 export { default as SendToBack } from 'lucide-react-native/icons/send-to-back';
 export { default as Share } from 'lucide-react-native/icons/share';
+export { default as Shield } from 'lucide-react-native/icons/shield';
 export { default as Smartphone } from 'lucide-react-native/icons/smartphone';
 export { default as Sparkles } from 'lucide-react-native/icons/sparkles';
 export { default as Square } from 'lucide-react-native/icons/square';

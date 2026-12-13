@@ -29,6 +29,7 @@ export const ERRORS = {
   EMAIL_SEND_FAILED: { status: 502, title: "Couldn't send the email", message: 'Framely could not send your sign-in code. Try again in a moment.', action: 'retry', retryable: true },
   GOOGLE_SIGNIN_UNAVAILABLE: { status: 503, title: 'Google sign-in is not set up', message: 'Google sign-in is not available on this server yet. Use your email instead.', action: 'none', retryable: false },
   GOOGLE_TOKEN_INVALID: { status: 401, title: "Google sign-in didn't work", message: 'Google could not confirm who you are. Try again.', action: 'retry', retryable: true },
+  GOOGLE_SIGNIN_FAILED: { status: 502, title: "Google sign-in didn't finish", message: "Google couldn't finish signing you in on this phone. Try again, or sign in with your email.", action: 'retry', retryable: true },
   GOOGLE_EMAIL_NOT_VERIFIED: { status: 401, title: 'Email not verified with Google', message: 'Verify your email address with Google first, or sign in with an email code.', action: 'none', retryable: false },
   SESSION_NOT_FOUND: { status: 404, title: 'Device not found', message: 'This device is already signed out.', action: 'reload', retryable: false },
   FORBIDDEN: { status: 403, title: 'Not allowed', message: "You don't have access to this.", action: 'none', retryable: false },

@@ -56,3 +56,17 @@ describe('web preview origins', () => {
     await app.close();
   });
 });
+
+describe('privacy policy', () => {
+  it('serves the policy at /privacy with the operator and contact, escaped, and a strict content policy', async () => {
+    const { app } = await testApp([], { operator: { name: 'Framely <Labs>', contactEmail: 'privacy@framely.app' } });
+    close = () => app.close();
+    const res = await app.inject({ method: 'GET', url: '/privacy' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(res.body).toContain('Framely &#60;Labs&#62;');
+    expect(res.body).toContain('mailto:privacy@framely.app');
+    expect(res.body).toContain('Mumbai');
+  });
+});

@@ -17,6 +17,32 @@ Entry format:
 
 ---
 
+## 2026-12-13 17:55 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: finish the remaining development. This part: Google sign-in in the app (FR-054) and the
+privacy policy (milestone 7).
+**Changes:**
+- `src/data/google.ts` (new), `src/ui/GoogleMark.tsx` (new), `src/ui/SignInScreen.tsx`: "Continue with Google"
+  under the email button, on iPhone only, and only in a build made with `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`.
+  Google's ID token goes to the existing `POST /auth/google`; Google's own sign-in on the phone is ended at once,
+  so ours is the only one. Closing Google's sheet shows nothing; any other Google failure shows the new
+  `GOOGLE_SIGNIN_FAILED` with its reason in Details, and Retry runs Google again.
+- `src/data/account.ts`: `finishSignIn` exported for Google.
+- `shared/src/errors.ts`: `GOOGLE_SIGNIN_FAILED`.
+- `api/src/routes/privacy.ts` (new), `api/src/app.ts`, `api/src/main.ts`: the privacy policy at `GET /privacy`, open
+  to anyone, naming `OPERATOR_NAME` and `PRIVACY_CONTACT_EMAIL`. It states only what the code does: what is kept
+  and why, location kept in originals, who handles data (AWS Mumbai, Sentry, Google if chosen, Expo for updates),
+  protection, each retention period, download and deletion, DPDP and GDPR rights, children under 13. Strict
+  content security policy.
+- `src/data/privacy.ts` (new), `src/ui/AccountSheet.tsx`, `src/ui/icons.ts`: "Privacy policy" in Account and a link
+  on the sign-in screen open that page.
+- Tests: `src/data/__tests__/google.test.ts`, `api/test/health.test.ts`.
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** API 70 tests, app 112 tests, typecheck, eslint 0 errors, API build. Docker stack rebuilt: `/privacy`
+answers 200; web preview sign-in, photo upload and error reports work (flow8); the Google button stays hidden on
+web, as intended. The API checks the Google token's audience against `GOOGLE_CLIENT_IDS`, so that list must
+include the iOS client id.
+**For other agents:** none.
+
 ## 2026-12-13 17:30 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Aakash: "development wise finish all, take decision on those based on industry practices, and finish
 remaing". This part: crash reporting (decision D-15, Sentry) and the build and over-the-air update setup (D-16,

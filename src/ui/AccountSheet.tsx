@@ -1,10 +1,11 @@
 import type { Session, User } from '@framely/shared';
-import { Download, LogOut, Smartphone, Trash2 } from './icons';
+import { Download, LogOut, Shield, Smartphone, Trash2 } from './icons';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { cancelDeletion, listSessions, requestDeletion, signOut, signOutDevice } from '../data/account';
 import { asApiError, type ApiError } from '../data/errors';
 import { downloadMyData } from '../data/exportData';
+import { openPrivacyPolicy } from '../data/privacy';
 import { ErrorNotice } from './ErrorNotice';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
@@ -84,6 +85,9 @@ function AccountBody({ user }: { user: User }) {
         <Pill label="Download my data" icon={Download} variant="soft" style={{ marginTop: 22 }} disabled={busy !== null}
           onPress={() => run('export', downloadMyData)} />
         <Text style={[styles.hint, { color: t.muted }]}>A zip of your designs and every photo as you uploaded it.</Text>
+
+        <Pill label="Privacy policy" icon={Shield} variant="soft" style={{ marginTop: 14 }} disabled={busy !== null}
+          onPress={() => run('privacy', openPrivacyPolicy)} />
 
         <Pill label="Sign out of this phone" icon={LogOut} variant="soft" style={{ marginTop: 14 }} disabled={busy !== null}
           onPress={() => run('signout', signOut)} />

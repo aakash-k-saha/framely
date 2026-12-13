@@ -4,14 +4,17 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, S
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { startEmailSignIn, verifyEmailCode } from '../data/account';
 import { ApiError, asApiError } from '../data/errors';
+import { googleSignInAvailable, signInWithGoogle } from '../data/google';
+import { openPrivacyPolicy } from '../data/privacy';
 import { ErrorNotice } from './ErrorNotice';
+import { GoogleMark } from './GoogleMark';
 import { PressableScale } from './components/PressableScale';
 import { artUri } from './samples';
 import { font, photoGlass, radius, springs, useTheme } from './theme';
 
 /**
- * Sign-in is required (D-1). Email, then the 6-digit code from the email. Google sign-in joins
- * this screen once the app has its Google client id (PRD 5.1, D-14).
+ * Sign-in is required (D-1). Email, then the 6-digit code from the email; or Google, shown on iPhone
+ * once the app is built with its Google client id (PRD 5.1, D-14).
  */
 export function SignInScreen({ reason, insets }: { reason: ApiError | null; insets: { top: number; bottom: number } }) {
   const t = useTheme();
@@ -34,6 +37,7 @@ export function SignInScreen({ reason, insets }: { reason: ApiError | null; inse
     setCode('');
     setSentNote(`It works until ${until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
   });
+  const google = () => run(async () => { await signInWithGoogle(); });
   const verify = (value = code) => run(() => verifyEmailCode(email.trim(), value));
   const onCode = (v: string) => {
     const digits = v.replace(/\D/g, '').slice(0, 6);
@@ -73,7 +77,7 @@ export function SignInScreen({ reason, insets }: { reason: ApiError | null; inse
                 accessibilityLabel="Sign-in code" style={[styles.input, styles.codeInput, photoGlass()]} />
             )}
 
-            {error && <View style={[styles.error, photoGlass()]}><ErrorNotice error={error} onDark compact onRetry={step === 'email' ? send : () => verify()} /></View>}
+            {error && <View style={[styles.error, photoGlass()]}><ErrorNotice error={error} onDark compact onRetry={step === 'code' ? () => verify() : error.code.startsWith('GOOGLE_') ? google : send} /></View>}
 
             <PressableScale onPress={step === 'email' ? send : () => verify()} disabled={busy || (step === 'email' ? !emailOk : code.length !== 6)}
               haptic="medium" pressedScale={0.96} accessibilityRole="button" accessibilityLabel={step === 'email' ? 'Email me a code' : 'Sign in'}
@@ -83,6 +87,27 @@ export function SignInScreen({ reason, insets }: { reason: ApiError | null; inse
                 {busy ? <ActivityIndicator color="#141416" /> : <ArrowRight size={18} color="#141416" strokeWidth={2.6} />}
               </View>
             </PressableScale>
+
+            {step === 'email' && googleSignInAvailable && (
+              <>
+                <View style={styles.or}>
+                  <View style={styles.orLine} />
+                  <Text style={styles.orText}>or</Text>
+                  <View style={styles.orLine} />
+                </View>
+                <PressableScale onPress={google} disabled={busy} haptic="light" pressedScale={0.96} accessibilityRole="button"
+                  accessibilityLabel="Continue with Google" style={[styles.google, { opacity: busy ? 0.6 : 1 }]}>
+                  <GoogleMark />
+                  <Text style={styles.googleText}>Continue with Google</Text>
+                </PressableScale>
+              </>
+            )}
+
+            {step === 'email' && (
+              <PressableScale onPress={() => run(openPrivacyPolicy)} accessibilityRole="link" accessibilityLabel="Privacy policy" style={styles.privacy}>
+                <Text style={styles.privacyText}>How Framely keeps your data private</Text>
+              </PressableScale>
+            )}
 
             {step === 'code' && (
               <View style={styles.links}>
@@ -118,6 +143,13 @@ const styles = StyleSheet.create({
   cta: { height: 56, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 22, paddingRight: 6, marginTop: 16 },
   ctaText: { ...font.bold, fontSize: 16 },
   ctaArrow: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.35)' },
+  orText: { ...font.semibold, fontSize: 13, color: 'rgba(255,255,255,0.7)' },
+  google: { height: 56, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 18, backgroundColor: '#FFFFFF' },
+  googleText: { ...font.bold, fontSize: 16, color: '#1F1F1F' },
+  privacy: { alignSelf: 'center', paddingVertical: 14, marginTop: 6 },
+  privacyText: { ...font.semibold, fontSize: 13, color: 'rgba(255,255,255,0.75)', textDecorationLine: 'underline' },
   links: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
   link: { paddingVertical: 12 },
   linkText: { ...font.bold, fontSize: 14, color: 'rgba(255,255,255,0.85)' },
