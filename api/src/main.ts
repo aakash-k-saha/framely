@@ -29,7 +29,9 @@ async function main() {
   }
   await runMigrations(config.databaseUrl);
   const deps = createDependencies(config);
+  // Owner pool: sign-in, jobs across accounts, the change stream. App pool: account data, under row-level security.
   const { db, sql } = createDb(config.databaseUrl);
+  const { db: appDb, sql: appSql } = createDb(config.databaseUrl, { as: 'app' });
   const auth = createAuthService({
     db,
     mailer: createSmtpMailer(config.smtpUrl, config.mailFrom),
@@ -40,12 +42,12 @@ async function main() {
   const jobs = await createJobs(config.databaseUrl, log);
   const events = await createEvents(sql);
   const storage = createStorage(config.s3);
-  const designs = createDesignService({ db, events });
-  const aiRuns = createAiRunService({ db });
-  const photos = createPhotoService({ db, storage, events, enqueue: jobs.enqueuePhoto });
+  const designs = createDesignService({ db: appDb, systemDb: db, events });
+  const aiRuns = createAiRunService({ db: appDb, systemDb: db });
+  const photos = createPhotoService({ db: appDb, systemDb: db, storage, events, enqueue: jobs.enqueuePhoto });
   const app = await buildApp({
     version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks,
-    accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins,
+    accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns, appDb }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins,
   });
   await jobs.work({ auth, designs, photos, aiRuns });
 
@@ -56,6 +58,7 @@ async function main() {
     await events.close();
     storage.destroy();
     await sql.end({ timeout: 5 });
+    await appSql.end({ timeout: 5 });
     await deps.close();
     process.exit(0);
   };

@@ -17,6 +17,37 @@ Entry format:
 
 ---
 
+## 2026-12-13 16:17 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: finish all the remaining development in the cloud first, test on the iPhone afterwards. This
+part: the photo cache limit, cleanup of unused photos, and row-level security (FR-058, FR-059).
+**Changes:**
+- `api/drizzle/0004_row_level_security.sql` (new): role `framely_app` (no login), its table rights, and row-level
+  security on `designs`, `photos`, `photo_variants`, `photo_annotations`, `ai_runs`: the role sees and writes only the
+  account named by `app.user_id`.
+- `api/src/db/client.ts`: `createDb(url, { as: 'app' })` connects as `framely_app`; `asUser` runs work in one
+  transaction for one account, `asSystem` across accounts on the owner pool, `scoped` sends queries to the current
+  transaction, `afterCommit` holds change events until the data is committed.
+- `api/src/designs/service.ts`, `api/src/photos/service.ts`, `api/src/ai/service.ts`, `api/src/routes/exportData.ts`:
+  every account query runs through `asUser` on the app pool; jobs (photo processing, cleanups) use the owner pool.
+  `api/src/main.ts`, `api/src/app.ts`, `api/test/db.ts`: the two pools.
+- `api/src/photos/service.ts`: `remove`, `purgeUnused` (photos no design uses, a day after upload; the photos of
+  designs removed for good go the night after) and `removeAllOf`. `api/src/jobs.ts`: nightly `purge-unused-photos`.
+  `api/src/auth/service.ts`: deleting an account now removes its photo files in storage first. Before this, the
+  files of a deleted account stayed in the bucket (only the database rows were deleted).
+- `src/data/photoFiles.ts`: the phone's photo cache stays under 500 MB, oldest first, never a file shown since the
+  app started. `src/data/photoFiles.web.ts`: the web preview stops reusing a signed link after 4 minutes (links
+  last 5). `src/data/__tests__/photoCache.test.ts` (new).
+- `api/test/content.test.ts`: row-level security (another account and no account see nothing, and can't write for
+  another account) and photo cleanup.
+- `docs/PRD.md` (milestone 3 status, 7.3 cache, 9 security), `README.md` (database role note).
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** Checked: API 65 and app 107 tests (the API tests now run as `framely_app`, so row-level security is
+exercised on every request), typecheck, `eslint api shared` clean. Migration 0004 ran on a fresh database twice
+(second run changes nothing). Docker: rebuilt API; the web preview signed in, made a design and uploaded a photo
+under row-level security. The database user must be allowed to create roles when 0004 first runs (Compose and CI
+are); see README. Hosted databases: run it with the admin user.
+**For other agents:** none. Aakash asked that Mac and iPhone checks wait until development is finished.
+
 ## 2026-12-13 14:57 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Milestone 6 (PRD 13): no hidden errors, AI run records, AI results saved to the server, AI only when idle.
 Crash reporting waits for Aakash's choice of Sentry.

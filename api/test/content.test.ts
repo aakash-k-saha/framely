@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiErrorBody, Design, DesignsResponse, Photo, PhotoUploadResponse } from '@framely/shared';
 import { accountsApp } from './db';
+import { asUser, scoped } from '../src/db/client';
+import { aiRuns, designs as designsTable, photoAnnotations, photos as photosTable, photoVariants } from '../src/db/schema';
 
 type Ctx = Awaited<ReturnType<typeof accountsApp>>;
 let ctx: Ctx | null = null;
@@ -183,6 +185,70 @@ describe('photos', () => {
     const { id } = await upload(c, a.h, await jpeg(500, 500));
     expect(code(await c.app.inject({ method: 'GET', url: `/photos/${id}`, headers: b.h }))).toBe('NOT_FOUND');
     expect(code(await c.app.inject({ method: 'POST', url: `/photos/${id}/parts`, headers: b.h, payload: { partNumbers: [1] } }))).toBe('NOT_FOUND');
+  });
+});
+
+describe('row-level security', () => {
+  it("lets the API's database role see only the signed-in account's rows, whatever the query asks for", async () => {
+    const c = await open();
+    const a = await user(c, 'a@example.com', 'dev-a');
+    const b = await user(c, 'b@example.com', 'dev-b');
+    const { id } = await upload(c, a.h, await jpeg(300, 200));
+    await c.photos.process(id);
+    await c.app.inject({ method: 'PUT', url: `/photos/${id}/annotation`, headers: a.h, payload: { description: 'A beach', tags: [], model: 'm' } });
+    await c.app.inject({ method: 'POST', url: '/designs', headers: a.h, payload: designInput({ frames: [{ id: 'f1', x: 0, y: 0, width: 500, height: 400, rotation: 0, photo: { photoId: id, width: 300, height: 200 } }] }) });
+    await c.app.inject({ method: 'POST', url: '/ai/runs', headers: a.h, payload: { runs: [{ task: 'describe_photo', model: 'm', contentVersion: 1, ms: 5, promptTokens: null, replyTokens: null, outcome: 'ok', errorCode: null, ranAt: new Date().toISOString() }] } });
+    const db = scoped(c.appDb);
+    // No owner filter in these queries: the database alone decides.
+    const everything = async () => [
+      (await db.select().from(designsTable)).length, (await db.select().from(photosTable)).length,
+      (await db.select().from(photoVariants)).length > 0 ? 1 : 0, (await db.select().from(photoAnnotations)).length, (await db.select().from(aiRuns)).length,
+    ];
+    expect(await asUser(c.appDb, a.user.id, everything)).toEqual([1, 1, 1, 1, 1]);
+    expect(await asUser(c.appDb, b.user.id, everything)).toEqual([0, 0, 0, 0, 0]);
+    expect(await everything()).toEqual([0, 0, 0, 0, 0]); // outside an account's transaction: nothing
+    // Nor can it write a row for another account.
+    await expect(asUser(c.appDb, b.user.id, () => db.insert(designsTable).values({ ownerId: a.user.id, name: 'x', width: 1, height: 1, background: '#fff', frames: [] }))).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/row-level security/) }) });
+  });
+});
+
+describe('photo cleanup', () => {
+  it('removes photos no design uses after a day, those of designs removed for good, and every file of a deleted account', async () => {
+    let t = new Date();
+    const c = await open({ now: () => t });
+    const a = await user(c);
+    const ids: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const { id } = await upload(c, a.h, await jpeg(300 + n, 200));
+      await c.photos.process(id);
+      ids.push(id);
+    }
+    const [used, inDeleted, unused] = ids as [string, string, string];
+    const started = PhotoUploadResponse.parse((await c.app.inject({ method: 'POST', url: '/photos', headers: a.h, payload: { contentType: 'image/jpeg', bytes: 1000 } })).json()).photo.id;
+    const frame = (photoId: string) => ({ id: 'f1', x: 0, y: 0, width: 500, height: 400, rotation: 0, photo: { photoId, width: 300, height: 200 } });
+    await c.app.inject({ method: 'POST', url: '/designs', headers: a.h, payload: designInput({ frames: [frame(used)] }) });
+    const gone = Design.parse((await c.app.inject({ method: 'POST', url: '/designs', headers: a.h, payload: designInput({ frames: [frame(inDeleted)] }) })).json());
+    await c.app.inject({ method: 'DELETE', url: `/designs/${gone.id}`, headers: a.h });
+    const keysOf = async (id: string) => (await c.sql`select storage_key from photo_variants where photo_id = ${id}`).map((r) => r.storage_key as string);
+    const unusedKeys = await keysOf(unused);
+    expect(unusedKeys.length).toBeGreaterThan(1);
+
+    expect(await c.photos.purgeUnused()).toBe(0); // under a day old: the design may not be saved yet
+    t = new Date(Date.now() + 2 * 86_400_000);
+    expect(await c.photos.purgeUnused()).toBe(2); // the unused one and the upload never finished
+    expect((await c.sql`select id from photos order by id`).map((r) => r.id).sort()).toEqual([used, inDeleted].sort());
+    for (const k of unusedKeys) await expect(c.storage.get(k)).rejects.toThrow();
+    expect(started).toBeTruthy();
+
+    t = new Date(Date.now() + 40 * 86_400_000);
+    await c.designs.purgeDeleted();
+    expect(await c.photos.purgeUnused()).toBe(1);
+
+    const usedKeys = await keysOf(used);
+    await c.sql`update users set status = 'deletion_scheduled', delete_after = ${new Date(t.getTime() - 1000).toISOString()} where id = ${a.user.id}`;
+    expect(await c.auth.purgeDeletedAccounts((u) => c.photos.removeAllOf(u))).toEqual([a.user.id]);
+    for (const k of usedKeys) await expect(c.storage.get(k)).rejects.toThrow();
+    expect((await c.sql`select count(*)::int as n from photos`)[0]!.n).toBe(0);
   });
 });
 

@@ -50,6 +50,12 @@ tests need a Postgres with an empty `framely_test` database; set `TEST_DATABASE_
 `TEST_DATABASE_URL=postgres://framely:framely-local@localhost:5481/framely_test npm run api:test`. Photo tests also
 need the Compose storage (`TEST_S3_ENDPOINT`, default `http://localhost:5482`, bucket `framely-test`, created by the tests).
 
+Row-level security: migration 0004 creates the role `framely_app` (no login) and the API serves requests as that
+role, which Postgres limits to the signed-in account's rows. The database user in `DATABASE_URL` must be the tables'
+owner and allowed to create roles the first time the migration runs (the Compose and CI users are; on a hosted
+database use its admin user, or run `CREATE ROLE framely_app NOLOGIN; GRANT framely_app TO <user>;` first). A test
+database needs the same.
+
 ## Content releases
 
 Templates, trend packs, size presets, text colours, feature flags, the AI's prompts and settings, the four text

@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { DeviceInfo, SignInResponse, User } from '@framely/shared';
 import type { Db } from '../db/client';
 import { auditEvents, emailCodes, sessions, userSettings, users } from '../db/schema';
@@ -241,10 +241,16 @@ export function createAuthService(deps: AuthDeps) {
       return u!;
     },
 
-    /** Removes accounts whose grace period has passed, with everything they own. Run by a scheduled job. */
-    async purgeDeletedAccounts() {
+    /**
+     * Removes accounts whose grace period has passed, with everything they own. Run by a scheduled job.
+     * removeFiles deletes their files in storage first (the database rows go with the account).
+     */
+    async purgeDeletedAccounts(removeFiles: (userIds: string[]) => Promise<unknown> = async () => {}) {
       const t = now();
-      const gone = await q(() => db.delete(users).where(and(eq(users.status, 'deletion_scheduled'), lt(users.deleteAfter, t))).returning({ id: users.id }));
+      const due = await q(() => db.select({ id: users.id }).from(users).where(and(eq(users.status, 'deletion_scheduled'), lt(users.deleteAfter, t))));
+      if (!due.length) return [];
+      await removeFiles(due.map((u) => u.id));
+      const gone = await q(() => db.delete(users).where(and(inArray(users.id, due.map((u) => u.id)), eq(users.status, 'deletion_scheduled'))).returning({ id: users.id }));
       if (gone.length) await q(() => db.insert(auditEvents).values(gone.map((g) => ({ type: 'account_deleted', userId: g.id }))));
       return gone.map((g) => g.id);
     },

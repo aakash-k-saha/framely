@@ -4,7 +4,9 @@
  */
 const blobs = new Map<string, Blob>();
 const sizes = new Map<string, number>();
-const links = new Map<string, string>();
+/** Signed links last 5 minutes on the server; one is used for at most 4, then fetched again. */
+const links = new Map<string, { url: string; at: number }>();
+const LINK_MS = 4 * 60_000;
 
 async function blob(uri: string) {
   let b = blobs.get(uri);
@@ -27,9 +29,12 @@ export async function prepareFile(uri: string) {
 export async function readPart(uri: string, offset: number, length: number): Promise<Uint8Array> {
   return new Uint8Array(await (await blob(uri)).slice(offset, offset + length).arrayBuffer());
 }
-export const cachedUri = (key: string) => links.get(key) ?? null;
+export function cachedUri(key: string): string | null {
+  const l = links.get(key);
+  return l && Date.now() - l.at < LINK_MS ? l.url : null;
+}
 export async function download(url: string, key: string): Promise<string> {
-  links.set(key, url);
+  links.set(key, { url, at: Date.now() });
   return url;
 }
 export function clearCache() {

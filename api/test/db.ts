@@ -41,6 +41,8 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
     migrated = true;
   }
   const { db, sql } = createDb(TEST_DB_URL);
+  // Requests run as framely_app under row-level security, as in production; `sql` (the owner) checks results.
+  const { db: appDb, sql: appSql } = createDb(TEST_DB_URL, { as: 'app', max: 4 });
   await sql`truncate users, sessions, email_codes, user_settings, audit_events, designs, photos, photo_variants, photo_annotations, ai_runs, content_releases restart identity cascade`;
   if (!bucketReady) {
     const s3 = new S3Client({ endpoint: TEST_S3.endpoint, region: TEST_S3.region, forcePathStyle: true, credentials: { accessKeyId: TEST_S3.accessKeyId, secretAccessKey: TEST_S3.secretAccessKey } });
@@ -53,10 +55,10 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
   const events = await createEvents(sql);
   const storage = createStorage(TEST_S3);
   const queued: string[] = [];
-  const designs = createDesignService({ db, events, now: opts.now });
-  const photos = createPhotoService({ db, storage, events, enqueue: async (id) => void queued.push(id), now: opts.now });
+  const designs = createDesignService({ db: appDb, systemDb: db, events, now: opts.now });
+  const photos = createPhotoService({ db: appDb, systemDb: db, storage, events, enqueue: async (id) => void queued.push(id), now: opts.now });
   const releases = createContentService({ db });
-  const aiRuns = createAiRunService({ db, now: opts.now });
+  const aiRuns = createAiRunService({ db: appDb, systemDb: db, now: opts.now });
   const mails: Mail[] = [];
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
@@ -69,7 +71,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
   });
   const lines: Record<string, unknown>[] = [];
   const logStream = new Writable({ write(c, _e, cb) { for (const l of String(c).split('\n')) if (l.trim()) lines.push(JSON.parse(l)); cb(); } });
-  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns, eventsStreamMs: opts.eventsStreamMs }, releases: { service: releases, storage }, logStream });
+  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns, appDb, eventsStreamMs: opts.eventsStreamMs }, releases: { service: releases, storage }, logStream });
 
   /** A Google ID token signed by the test key, as Google would sign one. */
   const googleToken = (claims: { sub: string; email: string; email_verified?: boolean; aud?: string }) =>
@@ -96,6 +98,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
     app,
     db,
     sql,
+    appDb,
     auth,
     designs,
     releases,
@@ -115,6 +118,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
       await events.close();
       storage.destroy();
       await sql.end({ timeout: 5 });
+      await appSql.end({ timeout: 5 });
     },
   };
 }

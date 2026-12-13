@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, isNotNull, lt, sql } from 'drizzle-orm';
 import { DESIGN_RESTORE_DAYS, type Design, type DesignInput } from '@framely/shared';
-import type { Db } from '../db/client';
+import { afterCommit, asSystem, asUser, scoped, type Db } from '../db/client';
 import { designs, photoAnnotations, photos } from '../db/schema';
 import { AppError } from '../errors';
 import { timed } from '../timing';
@@ -27,7 +27,11 @@ export const toDesign = (r: Row): Design => ({
  * Designs, always read and written for one owner (PRD 9). A save must name the version it
  * started from; if another device saved first, nothing is overwritten.
  */
-export function createDesignService({ db, events, now = () => new Date() }: { db: Db; events: Events; now?: () => Date }) {
+export function createDesignService({ db: appDb, systemDb, events, now = () => new Date() }: { db: Db; systemDb: Db; events: Events; now?: () => Date }) {
+  // Every query runs in the account's own transaction (asUser), where row-level security applies.
+  const db = scoped(appDb);
+  const as = <T>(ownerId: string, fn: () => Promise<T>) => asUser(appDb, ownerId, fn);
+  const publish = (...a: Parameters<Events['publish']>) => afterCommit(() => events.publish(...a));
   /** Every photo a design points at must be the owner's own and not deleted. */
   async function checkPhotos(ownerId: string, input: DesignInput) {
     const ids = [...new Set(input.frames.flatMap((f) => (f.photo ? [f.photo.photoId] : [])))];
@@ -50,18 +54,18 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
     frames: input.frames.map((f) => (f.photo ? { ...f, photo: { photoId: f.photo.photoId, width: f.photo.width, height: f.photo.height } } : f)),
   });
 
-  async function get(ownerId: string, id: string, { includeDeleted = false } = {}): Promise<Row> {
+  const get = (ownerId: string, id: string, { includeDeleted = false } = {}): Promise<Row> => as(ownerId, async () => {
     const [row] = await timed('db', () => db.select().from(designs).where(and(eq(designs.id, id), eq(designs.ownerId, ownerId))));
     if (!row || (row.deletedAt && !includeDeleted)) throw new AppError('DESIGN_NOT_FOUND', { id });
     return row;
-  }
+  });
 
   /** Designs as the app sees them: each photo with the description and tags the AI saved for it. */
   async function view(rows: Row[]): Promise<Design[]> {
     const list = rows.map(toDesign);
     const ids = [...new Set(list.flatMap((d) => d.frames.flatMap((f) => (f.photo ? [f.photo.photoId] : []))))];
     if (!ids.length) return list;
-    const notes = new Map((await timed('db', () => db.select().from(photoAnnotations).where(inArray(photoAnnotations.photoId, ids)))).map((a) => [a.photoId, a]));
+    const notes = new Map((await as(rows[0]!.ownerId, () => timed('db', () => db.select().from(photoAnnotations).where(inArray(photoAnnotations.photoId, ids))))).map((a) => [a.photoId, a]));
     return list.map((d) => ({
       ...d,
       frames: d.frames.map((f) => {
@@ -75,23 +79,22 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
     view,
     viewOne: async (row: Row) => (await view([row]))[0]!,
 
-    async list(ownerId: string, { deleted = false } = {}) {
-      return timed('db', () =>
+    list: (ownerId: string, { deleted = false } = {}) => as(ownerId, () =>
+      timed('db', () =>
         db.select().from(designs).where(and(eq(designs.ownerId, ownerId), deleted ? isNotNull(designs.deletedAt) : isNull(designs.deletedAt))).orderBy(desc(designs.updatedAt)),
-      );
-    },
+      )),
 
     get,
 
-    async create(ownerId: string, input: DesignInput, deviceId: string | null) {
+    create: (ownerId: string, input: DesignInput, deviceId: string | null) => as(ownerId, async () => {
       await checkPhotos(ownerId, input);
       const t = now();
       const [row] = await timed('db', () => db.insert(designs).values({ ownerId, ...values(input), createdAt: t, updatedAt: t }).returning());
-      await events.publish(ownerId, { type: 'design.saved', id: row!.id, version: row!.version, deviceId });
+      await publish(ownerId, { type: 'design.saved', id: row!.id, version: row!.version, deviceId });
       return row!;
-    },
+    }),
 
-    async save(ownerId: string, id: string, baseVersion: number, input: DesignInput, deviceId: string | null) {
+    save: (ownerId: string, id: string, baseVersion: number, input: DesignInput, deviceId: string | null) => as(ownerId, async () => {
       await checkPhotos(ownerId, input);
       if (baseVersion === 0) {
         // A new design, with the id the app gave it. If the id is taken, it was already created (another save won).
@@ -101,7 +104,7 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
           const current = await get(ownerId, id, { includeDeleted: true });
           throw new AppError('DESIGN_CHANGED_ELSEWHERE', { id, baseVersion, currentVersion: current.version });
         }
-        await events.publish(ownerId, { type: 'design.saved', id, version: created.version, deviceId });
+        await publish(ownerId, { type: 'design.saved', id, version: created.version, deviceId });
         return created;
       }
       const [row] = await timed('db', () =>
@@ -115,35 +118,35 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
         const current = await get(ownerId, id);
         throw new AppError('DESIGN_CHANGED_ELSEWHERE', { id, baseVersion, currentVersion: current.version });
       }
-      await events.publish(ownerId, { type: 'design.saved', id, version: row.version, deviceId });
+      await publish(ownerId, { type: 'design.saved', id, version: row.version, deviceId });
       return row;
-    },
+    }),
 
-    async remove(ownerId: string, id: string, deviceId: string | null) {
+    remove: (ownerId: string, id: string, deviceId: string | null) => as(ownerId, async () => {
       await get(ownerId, id);
       const [row] = await timed('db', () =>
         db.update(designs).set({ deletedAt: now(), version: sql`${designs.version} + 1`, updatedAt: now() }).where(and(eq(designs.id, id), eq(designs.ownerId, ownerId))).returning(),
       );
-      await events.publish(ownerId, { type: 'design.deleted', id, version: row!.version, deviceId });
+      await publish(ownerId, { type: 'design.deleted', id, version: row!.version, deviceId });
       return row!;
-    },
+    }),
 
-    async restore(ownerId: string, id: string, deviceId: string | null) {
+    restore: (ownerId: string, id: string, deviceId: string | null) => as(ownerId, async () => {
       const current = await get(ownerId, id, { includeDeleted: true });
       if (!current.deletedAt) return current;
       const [row] = await timed('db', () =>
         db.update(designs).set({ deletedAt: null, version: sql`${designs.version} + 1`, updatedAt: now() }).where(and(eq(designs.id, id), eq(designs.ownerId, ownerId))).returning(),
       );
-      await events.publish(ownerId, { type: 'design.saved', id, version: row!.version, deviceId });
+      await publish(ownerId, { type: 'design.saved', id, version: row!.version, deviceId });
       return row!;
-    },
+    }),
 
     /** Removes designs deleted more than 30 days ago. Returns how many. */
-    async purgeDeleted() {
+    purgeDeleted: () => asSystem(systemDb, async () => {
       const before = new Date(now().getTime() - DESIGN_RESTORE_DAYS * 86_400_000);
       const rows = await db.delete(designs).where(and(isNotNull(designs.deletedAt), lt(designs.deletedAt, before))).returning({ id: designs.id });
       return rows.length;
-    },
+    }),
   };
 }
 

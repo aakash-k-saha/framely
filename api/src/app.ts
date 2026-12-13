@@ -34,7 +34,8 @@ export interface AppOptions {
   /** Accounts and sign-in. Left out only by tests that exercise the framework alone. */
   accounts?: { auth: AuthService; db: Db };
   /** Designs, photos and change events (milestone 3). */
-  content?: { designs: DesignService; photos: PhotoService; events: Events; storage: Storage; aiRuns: AiRunService; eventsStreamMs?: number };
+  /** appDb: the pool that runs as framely_app, where row-level security applies (Download my data reads through it). */
+  content?: { designs: DesignService; photos: PhotoService; events: Events; storage: Storage; aiRuns: AiRunService; appDb: Db; eventsStreamMs?: number };
   /** Content releases (milestone 5): templates, packs, sizes, flags and AI prompts. */
   releases?: { service: ContentService; storage: Storage };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
@@ -102,7 +103,7 @@ export async function buildApp(opts: AppOptions) {
     if (opts.content) {
       await app.register(designRoutes(opts.accounts.auth, opts.content.designs, opts.content.events, { streamMs: opts.content.eventsStreamMs }));
       await app.register(photoRoutes(opts.accounts.auth, opts.content.photos));
-      await app.register(exportRoutes(opts.accounts.auth, opts.accounts.db, opts.content.storage));
+      await app.register(exportRoutes(opts.accounts.auth, opts.accounts.db, opts.content.appDb, opts.content.storage));
       await app.register(aiRoutes(opts.accounts.auth, opts.content.aiRuns));
       await app.register(clientErrorRoutes(opts.accounts.auth));
     }
