@@ -186,6 +186,54 @@ describe('photos', () => {
   });
 });
 
+describe('AI results and runs', () => {
+  it('saves what the AI read in a photo once, and every design that shows the photo carries it', async () => {
+    const c = await open();
+    const a = await user(c);
+    const { id } = await upload(c, a.h, await jpeg(800, 600));
+    const note = { description: 'Waves on a sandy beach', tags: ['beach', 'sea'], model: 'Qwen3-VL 2B Instruct (Q4_K_M)' };
+    const started = PhotoUploadResponse.parse((await c.app.inject({ method: 'POST', url: '/photos', headers: a.h, payload: { contentType: 'image/jpeg', bytes: 1000 } })).json());
+    expect(code(await c.app.inject({ method: 'PUT', url: `/photos/${started.photo.id}/annotation`, headers: a.h, payload: note }))).toBe('VALIDATION_FAILED');
+    // Read while the server is still making its sizes: saved, and still there once it is ready.
+    expect((await c.app.inject({ method: 'PUT', url: `/photos/${id}/annotation`, headers: a.h, payload: note })).statusCode).toBe(200);
+    await c.photos.process(id);
+    const put = await c.app.inject({ method: 'PUT', url: `/photos/${id}/annotation`, headers: a.h, payload: note });
+    expect(Photo.parse(put.json()).annotation).toEqual(note);
+    // The design keeps only the photo id and size; reading it back adds what the AI saved.
+    const frame = { id: 'f1', x: 0, y: 0, width: 540, height: 675, rotation: 0, photo: { photoId: id, width: 800, height: 600, description: 'stale copy', tags: ['old'] } };
+    const d = Design.parse((await c.app.inject({ method: 'POST', url: '/designs', headers: a.h, payload: designInput({ frames: [frame] }) })).json());
+    expect(d.frames[0]!.photo).toEqual({ photoId: id, width: 800, height: 600, description: note.description, tags: note.tags });
+    const [row] = await c.sql`select frames from designs where id = ${d.id}`;
+    expect((row!.frames as { photo: Record<string, unknown> }[])[0]!.photo).toEqual({ photoId: id, width: 800, height: 600 });
+    const b = await user(c, 'b@example.com', 'dev-b');
+    expect((await c.app.inject({ method: 'PUT', url: `/photos/${id}/annotation`, headers: b.h, payload: note })).statusCode).toBe(404);
+  });
+
+  it('records AI runs without prompts or replies, and removes them after 90 days', async () => {
+    let t = new Date('2026-12-13T09:00:00Z');
+    const c = await open({ now: () => t });
+    const a = await user(c);
+    const run = { task: 'describe_photo', model: 'Qwen3-VL 2B Instruct (Q4_K_M)', contentVersion: 2, ms: 840, promptTokens: 410, replyTokens: 32, outcome: 'ok', errorCode: null, ranAt: t.toISOString() };
+    const res = await c.app.inject({ method: 'POST', url: '/ai/runs', headers: a.h, payload: { runs: [run, { ...run, outcome: 'error', errorCode: 'AI_TIMEOUT' }] } });
+    expect(res.statusCode).toBe(204);
+    const rows = await c.sql`select task, outcome, error_code, device_id, prompt_tokens from ai_runs order by outcome desc`;
+    expect(rows.map((r) => [r.task, r.outcome, r.error_code, r.device_id, r.prompt_tokens])).toEqual([['describe_photo', 'ok', null, 'dev-a', 410], ['describe_photo', 'error', 'AI_TIMEOUT', 'dev-a', 410]]);
+    expect(code(await c.app.inject({ method: 'POST', url: '/ai/runs', headers: a.h, payload: { runs: [{ ...run, prompt: 'secret' , task: 'nope' }] } }))).toBe('VALIDATION_FAILED');
+    expect((await c.app.inject({ method: 'POST', url: '/ai/runs', payload: { runs: [run] } })).statusCode).toBe(401);
+    t = new Date('2027-03-14T09:00:00Z');
+    expect(await c.aiRuns.purgeOld()).toBe(2);
+  });
+
+  it('takes error reports from the app only when signed in, and only in the report shape', async () => {
+    const c = await open();
+    const a = await user(c);
+    const report = { code: 'TypeError', requestId: null, where: 'photo-reading', message: 'x is undefined', stack: null, at: '2026-12-13T09:00:00.000Z' };
+    expect((await c.app.inject({ method: 'POST', url: '/client/errors', headers: a.h, payload: { errors: [report] } })).statusCode).toBe(204);
+    expect((await c.app.inject({ method: 'POST', url: '/client/errors', payload: { errors: [report] } })).statusCode).toBe(401);
+    expect(code(await c.app.inject({ method: 'POST', url: '/client/errors', headers: a.h, payload: { errors: [{ ...report, where: '' }] } }))).toBe('VALIDATION_FAILED');
+  });
+});
+
 describe('download my data', () => {
   it('zips the account, every design and each original exactly as uploaded', async () => {
     const c = await open();
@@ -201,8 +249,10 @@ describe('download my data', () => {
     const dir = mkdtempSync(join(tmpdir(), 'export-'));
     writeFileSync(join(dir, 'x.zip'), Buffer.from(await res.arrayBuffer()));
     execFileSync('unzip', ['-q', join(dir, 'x.zip'), '-d', join(dir, 'out')]);
-    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['README.txt', 'account.json', 'designs.json', 'photos']);
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['README.txt', 'account.json', 'designs.json', 'photos', 'photos.json']);
     expect(readFileSync(join(dir, 'out', 'photos', `${id}.heic`)).equals(heic)).toBe(true);
+    const photosJson = JSON.parse(readFileSync(join(dir, 'out', 'photos.json'), 'utf8'));
+    expect(JSON.stringify(photosJson)).toContain(id);
     const exported = JSON.parse(readFileSync(join(dir, 'out', 'designs.json'), 'utf8'));
     expect(exported.designs[0].frames[0].photo.photoId).toBe(id);
     expect(JSON.parse(readFileSync(join(dir, 'out', 'account.json'), 'utf8')).user.email).toBe('a@example.com');

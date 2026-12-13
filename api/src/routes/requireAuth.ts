@@ -1,3 +1,4 @@
+import { HEADERS } from '@framely/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AuthService } from '../auth/service';
 
@@ -15,3 +16,6 @@ export function requireAuth(app: FastifyInstance, auth: AuthService) {
     req.session = session;
   });
 }
+
+/** The device id the app sends, so a device can skip its own change events. */
+export const deviceOf = (headers: Record<string, unknown>) => (typeof headers[HEADERS.deviceId] === 'string' ? (headers[HEADERS.deviceId] as string) : null);

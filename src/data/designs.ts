@@ -25,17 +25,25 @@ function toInput(p: Project): DesignInput {
     post: p.post ?? null,
     frames: p.frames.map((f) => ({
       id: f.id, x: f.x, y: f.y, width: f.width, height: f.height, rotation: f.rotation,
-      photo: f.photo ? { photoId: f.photo.id ?? uploadedIds.get(f.photo.uri) ?? '', width: Math.round(f.photo.width), height: Math.round(f.photo.height), ...(f.photo.description ? { description: f.photo.description } : {}), ...(f.photo.tags ? { tags: f.photo.tags } : {}) } : null,
+      // What the AI read in a photo is saved with the photo (saveAnnotation), not with each design.
+      photo: f.photo ? { photoId: f.photo.id ?? uploadedIds.get(f.photo.uri) ?? '', width: Math.round(f.photo.width), height: Math.round(f.photo.height) } : null,
       ...(f.text ? { text: f.text } : {}),
     })),
   };
 }
 
-async function toProject(d: Design): Promise<Project> {
+/**
+ * A photo whose preview can't be downloaded (its sizes failed, or the connection dropped) shows as an
+ * empty spot; the error goes to onPhotoError so the screen can say so.
+ */
+async function toProject(d: Design, onPhotoError: (e: ApiError) => void): Promise<Project> {
   const frames = await Promise.all(d.frames.map(async (f) => {
     let photo: Photo | null = null;
     if (f.photo) {
-      const uri = await photoUri(f.photo.photoId, 'preview').catch(() => null);
+      const uri = await photoUri(f.photo.photoId, 'preview').catch((e: unknown) => {
+        onPhotoError(asApiError(e));
+        return null;
+      });
       photo = { id: f.photo.photoId, uri: uri ?? '', width: f.photo.width, height: f.photo.height, ...(f.photo.description ? { description: f.photo.description } : {}), ...(f.photo.tags ? { tags: f.photo.tags } : {}) };
     }
     return { id: f.id, x: f.x, y: f.y, width: f.width, height: f.height, rotation: f.rotation, photo, ...(f.text ? { text: f.text } : {}) };
@@ -48,11 +56,11 @@ function remember(d: Design) {
 }
 
 /** The account's designs, newest first, with each photo's preview downloaded to the cache. */
-export async function loadDesigns(): Promise<Project[]> {
+export async function loadDesigns(onPhotoError: (e: ApiError) => void): Promise<Project[]> {
   const { designs } = await api('GET', '/designs', { schema: DesignsResponse });
   synced.clear();
   const projects = await Promise.all(designs.map(async (d) => {
-    const p = await toProject(d);
+    const p = await toProject(d, onPhotoError);
     remember(d);
     synced.get(d.id)!.json = JSON.stringify(toInput(p));
     return p;
@@ -61,9 +69,9 @@ export async function loadDesigns(): Promise<Project[]> {
 }
 
 /** One design as the server has it now (after a change on another device). */
-export async function fetchDesign(id: string): Promise<Project> {
+export async function fetchDesign(id: string, onPhotoError: (e: ApiError) => void): Promise<Project> {
   const d = await api('GET', `/designs/${id}`, { schema: Design });
-  const p = await toProject(d);
+  const p = await toProject(d, onPhotoError);
   remember(d);
   synced.get(d.id)!.json = JSON.stringify(toInput(p));
   return p;

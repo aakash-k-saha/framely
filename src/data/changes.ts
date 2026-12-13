@@ -4,7 +4,7 @@ import { API_URL, authorizedHeaders, dropAccessToken, myDeviceId } from './clien
 
 /** A change made on another device (PRD 7.1, sync): the server's `change` event. */
 const ChangeSchema = z.object({
-  type: z.enum(['design.saved', 'design.deleted', 'photo.ready', 'photo.failed']),
+  type: z.enum(['design.saved', 'design.deleted', 'photo.ready', 'photo.failed', 'photo.annotated']),
   id: z.string(),
   version: z.number().optional(),
   deviceId: z.string().nullable(),

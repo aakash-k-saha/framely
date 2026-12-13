@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('llama.rn', () => ({ initLlama: vi.fn() }));
 
-import { AiUnavailableError, createEditor, isCaptionRequest, makeItForMe, newProject, startPhotoAnalysis, toSnapshot, validateCommands, type AiService } from '../../core';
+import { AiRequestError, AiUnavailableError, alwaysIdle, createEditor, type Activity, type AiRunReport, isCaptionRequest, makeItForMe, newProject, startPhotoAnalysis, toSnapshot, validateCommands, type AiService } from '../../core';
 import { QWEN3_VL_2B } from '../../../api/src/content/source/ai';
 import { MODEL_CONFIG } from '../config';
 import { pickModelFiles } from '../modelFiles';
@@ -34,14 +34,21 @@ function fakeContext(answers: string[] | ((p: any) => string), opts: { visionOk?
   return ctx;
 }
 
-function service(ctx: ReturnType<typeof fakeContext> | Error, files: typeof FILES | null = FILES, profile: typeof PROFILE | null = PROFILE) {
+function service(ctx: ReturnType<typeof fakeContext> | Error, files: typeof FILES | null = FILES, profile: typeof PROFILE | null = PROFILE, unloadAfterMs = 60_000) {
   const init = vi.fn(async () => {
     if (ctx instanceof Error) throw ctx;
     return ctx as any;
   });
-  const ai = createLlamaAiService(cfg, { findFiles: async () => files, prepareImage: async (u) => `/small/${u}`, profile: () => profile, init });
-  return { ai, init };
+  const runs: AiRunReport[] = [];
+  const ai = createLlamaAiService({ ...cfg, unloadAfterMs }, { findFiles: async () => files, prepareImage: async (u) => `/small/${u}`, profile: () => profile, init, onRun: (r) => runs.push(r) });
+  return { ai, init, runs };
 }
+
+/** Background reading options that keep the readings in a list. */
+const reading = (over: { activity?: Activity; onError?: (e: unknown) => void } = {}) => {
+  const saved: { uri: string; description: string }[] = [];
+  return { saved, opts: { save: async (p: { uri: string }, info: { description: string }) => { saved.push({ uri: p.uri, description: info.description }); }, activity: alwaysIdle, onError: () => {}, ...over } };
+};
 
 const twoPhotos = () => {
   const ed = createEditor(newProject());
@@ -168,7 +175,7 @@ describe('on-device provider (llama.rn stubbed)', () => {
   it('stops background photo reading when the model is missing', async () => {
     const { ai } = service(fakeContext([]), null);
     const errors: unknown[] = [];
-    const stop = startPhotoAnalysis(twoPhotos(), ai, (e) => errors.push(e));
+    const stop = startPhotoAnalysis(twoPhotos(), ai, reading({ onError: (e) => errors.push(e) }).opts);
     await new Promise((r) => setTimeout(r, 10));
     expect(errors).toHaveLength(1);
     stop();
@@ -194,8 +201,48 @@ describe('on-device provider (llama.rn stubbed)', () => {
     const ctx = fakeContext([]);
     ctx.completion.mockImplementation(() => new Promise((r) => ctx.stopCompletion.mockImplementation(async () => r({ text: '', content: '' }))));
     const { ai } = service(ctx);
-    await expect(ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'x' })).rejects.toThrow(/timed out/);
+    await expect(ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'x' })).rejects.toMatchObject({ code: 'AI_TIMEOUT' });
     expect(ctx.stopCompletion).toHaveBeenCalled();
+  });
+
+  it('reports every request with its time, tokens and outcome, never the prompt or reply', async () => {
+    const ctx = fakeContext([]);
+    ctx.completion.mockImplementationOnce(async () => ({ text: '{"reply":"ok","commands":[]}', content: '{"reply":"ok","commands":[]}', tokens_evaluated: 410, tokens_predicted: 12 } as any));
+    const { ai, runs } = service(ctx);
+    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'make it pink' });
+    ctx.completion.mockImplementationOnce(() => new Promise((r) => ctx.stopCompletion.mockImplementation(async () => r({ text: '', content: '' }))));
+    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'x' }).catch(() => {});
+    expect(runs).toEqual([
+      { task: 'parse_commands', ms: expect.any(Number), promptTokens: 410, replyTokens: 12, outcome: 'ok', errorCode: null, ranAt: expect.any(String) },
+      expect.objectContaining({ task: 'parse_commands', outcome: 'error', errorCode: 'AI_TIMEOUT' }),
+    ]);
+    expect(JSON.stringify(runs)).not.toContain('pink');
+    const missing = service(fakeContext([]), null);
+    await missing.ai.describePhoto('a.jpg').catch(() => {});
+    expect(missing.runs[0]).toMatchObject({ task: 'describe_photo', outcome: 'error', errorCode: 'AI_MODEL_MISSING', promptTokens: null });
+  });
+
+  it('unloads the model after a while without requests, and loads it again when asked', async () => {
+    const ctx = fakeContext(() => '{"reply":"ok","commands":[]}');
+    const { ai, init } = service(ctx, FILES, PROFILE, 20);
+    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'x' });
+    expect(ai.status().state).toBe('ready');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(ctx.release).toHaveBeenCalledTimes(1);
+    expect(ai.status().state).toBe('idle');
+    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'x' });
+    expect(init).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops reading a photo when asked to (the screen was touched)', async () => {
+    const ctx = fakeContext([]);
+    ctx.completion.mockImplementation(() => new Promise((r) => ctx.stopCompletion.mockImplementation(async () => r({ text: '', content: '' }))));
+    const { ai } = service(ctx);
+    const touch = new AbortController();
+    const read = ai.describePhoto('a.jpg', { signal: touch.signal });
+    await new Promise((r) => setTimeout(r, 5));
+    touch.abort();
+    await expect(read).rejects.toMatchObject({ code: 'AI_INTERRUPTED' });
   });
 
   it('reads photos with the vision projector, scaled down, and frees it when idle', async () => {
@@ -230,7 +277,8 @@ describe('photo analysis and captions in the editor', () => {
     const describe = vi.fn(async (uri: string) => ({ description: `About ${uri}`, tags: ['t'] }));
     const ai = { ...createMockAiService(), describePhoto: describe } as AiService;
     const ed = createEditor(newProject());
-    const stop = startPhotoAnalysis(ed, ai);
+    const { saved, opts } = reading();
+    const stop = startPhotoAnalysis(ed, ai, opts);
     ed.run([{ type: 'add_frame', id: 'a', x: 300, y: 400, width: 400, height: 500, photo: { uri: 'x.jpg', width: 10, height: 10 } }]);
     ed.run([{ type: 'duplicate', id: 'a', newId: 'b' }]);
     await new Promise((r) => setTimeout(r, 10));
@@ -239,6 +287,65 @@ describe('photo analysis and captions in the editor', () => {
     ed.undo();
     expect(ed.project.frames[0].photo?.description).toBe('About x.jpg');
     expect(ed.getState().history.past).toHaveLength(1);
+    expect(saved).toEqual([{ uri: 'x.jpg', description: 'About x.jpg' }]);
+    stop();
+  });
+
+  it('tells the canvas which photos are still to be read, and none once reading stops', async () => {
+    const ai = { ...createMockAiService(), describePhoto: async (uri: string) => ({ description: `About ${uri}`, tags: [] }) } as AiService;
+    const ed = twoPhotos();
+    const seen: string[][] = [];
+    const stop = startPhotoAnalysis(ed, ai, { ...reading().opts, onPending: (u) => seen.push(u) });
+    expect(seen[0]).toEqual(['beach.jpg', 'city.jpg']);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(seen.at(-1)).toEqual([]);
+    stop();
+    const missing = service(fakeContext([]), null);
+    const seen2: string[][] = [];
+    startPhotoAnalysis(twoPhotos(), missing.ai, { ...reading().opts, onPending: (u) => seen2.push(u) });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(seen2.at(-1)).toEqual([]); // the model can't run: no spinners left behind
+  });
+
+  it("shows a reading only once it is saved, and reports a failed save", async () => {
+    const ai = { ...createMockAiService(), describePhoto: async () => ({ description: 'A beach', tags: [] }) } as AiService;
+    const ed = twoPhotos();
+    const errors: unknown[] = [];
+    const stop = startPhotoAnalysis(ed, ai, { save: async () => { throw new Error('offline'); }, activity: alwaysIdle, onError: (e) => errors.push(e) });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(ed.project.frames.map((f) => f.photo?.description)).toEqual([undefined, undefined]);
+    expect(errors).toHaveLength(2);
+    stop();
+  });
+
+  it('reads photos only while the person is idle, and reads a photo again after a touch stopped it', async () => {
+    let idle!: () => void;
+    const touches = new Set<() => void>();
+    const activity: Activity = { whenIdle: () => new Promise<void>((r) => { idle = r; }), onTouch: (l) => { touches.add(l); return () => touches.delete(l); } };
+    const reads: string[] = [];
+    const ai = {
+      ...createMockAiService(),
+      describePhoto: (uri: string, o?: { signal?: AbortSignal }) => new Promise((resolve, reject) => {
+        reads.push(uri);
+        o?.signal?.addEventListener('abort', () => reject(new AiRequestError('AI_INTERRUPTED', 'touched')));
+        setTimeout(() => resolve({ description: `About ${uri}`, tags: [] }), 20);
+      }),
+    } as AiService;
+    const ed = twoPhotos();
+    const { saved, opts } = reading({ activity });
+    const stop = startPhotoAnalysis(ed, ai, opts);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(reads).toEqual([]); // not idle yet
+    idle();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(reads).toEqual(['beach.jpg']);
+    touches.forEach((l) => l()); // a touch stops it
+    await new Promise((r) => setTimeout(r, 5));
+    expect(saved).toEqual([]);
+    idle();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(reads).toEqual(['beach.jpg', 'beach.jpg']);
+    expect(saved).toEqual([{ uri: 'beach.jpg', description: 'About beach.jpg' }]);
     stop();
   });
 

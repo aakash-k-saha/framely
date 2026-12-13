@@ -7,6 +7,7 @@ import { createDb, runMigrations } from '../src/db/client';
 import { okCheck } from './helpers';
 import { Writable } from 'node:stream';
 import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3';
+import { createAiRunService } from '../src/ai/service';
 import { createContentService } from '../src/content/service';
 import { createDesignService } from '../src/designs/service';
 import { createEvents } from '../src/events';
@@ -40,7 +41,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
     migrated = true;
   }
   const { db, sql } = createDb(TEST_DB_URL);
-  await sql`truncate users, sessions, email_codes, user_settings, audit_events, designs, photos, photo_variants, content_releases restart identity cascade`;
+  await sql`truncate users, sessions, email_codes, user_settings, audit_events, designs, photos, photo_variants, photo_annotations, ai_runs, content_releases restart identity cascade`;
   if (!bucketReady) {
     const s3 = new S3Client({ endpoint: TEST_S3.endpoint, region: TEST_S3.region, forcePathStyle: true, credentials: { accessKeyId: TEST_S3.accessKeyId, secretAccessKey: TEST_S3.secretAccessKey } });
     await s3.send(new CreateBucketCommand({ Bucket: TEST_S3.bucket })).catch((e: { name?: string }) => {
@@ -55,6 +56,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
   const designs = createDesignService({ db, events, now: opts.now });
   const photos = createPhotoService({ db, storage, events, enqueue: async (id) => void queued.push(id), now: opts.now });
   const releases = createContentService({ db });
+  const aiRuns = createAiRunService({ db, now: opts.now });
   const mails: Mail[] = [];
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
@@ -67,7 +69,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
   });
   const lines: Record<string, unknown>[] = [];
   const logStream = new Writable({ write(c, _e, cb) { for (const l of String(c).split('\n')) if (l.trim()) lines.push(JSON.parse(l)); cb(); } });
-  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, content: { designs, photos, events, storage, eventsStreamMs: opts.eventsStreamMs }, releases: { service: releases, storage }, logStream });
+  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns, eventsStreamMs: opts.eventsStreamMs }, releases: { service: releases, storage }, logStream });
 
   /** A Google ID token signed by the test key, as Google would sign one. */
   const googleToken = (claims: { sub: string; email: string; email_verified?: boolean; aud?: string }) =>
@@ -97,6 +99,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
     auth,
     designs,
     releases,
+    aiRuns,
     photos,
     events,
     storage,

@@ -1,10 +1,10 @@
 import { ZipArchive } from 'archiver';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { AuthService } from '../auth/service';
 import { toUser } from '../auth/service';
 import type { Db } from '../db/client';
-import { designs, photos, userSettings } from '../db/schema';
+import { designs, photoAnnotations, photos, userSettings } from '../db/schema';
 import { toDesign } from '../designs/service';
 import type { Storage } from '../storage';
 import { requestMeta } from './auth';
@@ -30,8 +30,13 @@ export function exportRoutes(auth: AuthService, db: Db, storage: Storage): Fasti
       const day = new Date().toISOString().slice(0, 10);
       zip.append(JSON.stringify({ exportedAt: new Date().toISOString(), user: toUser(req.user), settings: settings ?? null }, null, 2), { name: 'account.json' });
       zip.append(JSON.stringify({ designs: ds.map(toDesign) }, null, 2), { name: 'designs.json' });
+      const notes = ps.length ? await db.select().from(photoAnnotations).where(inArray(photoAnnotations.photoId, ps.map((p) => p.id))) : [];
+      zip.append(JSON.stringify({ photos: ps.map((p) => {
+        const a = notes.find((n) => n.photoId === p.id);
+        return { id: p.id, contentType: p.contentType, width: p.width, height: p.height, bytes: p.bytes, createdAt: p.createdAt.toISOString(), ai: a ? { description: a.description, tags: a.tags, model: a.model } : null };
+      }) }, null, 2), { name: 'photos.json' });
       zip.append(
-        'Framely export\n\naccount.json  your account and settings\ndesigns.json  every design; frames refer to photos by photoId\nphotos/       each photo as you uploaded it, named by photoId\n',
+        'Framely export\n\naccount.json  your account and settings\ndesigns.json  every design; frames refer to photos by photoId\nphotos.json   details of each photo and what the AI read in it\nphotos/       each photo as you uploaded it, named by photoId\n',
         { name: 'README.txt' },
       );
       reply.header('content-type', 'application/zip');

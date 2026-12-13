@@ -1,3 +1,4 @@
+import { reportError } from '../../data/report';
 import * as Notifications from 'expo-notifications';
 import { packStart, upcomingPacks, type TrendPack } from '../../core';
 import { release } from '../../data/content';
@@ -53,7 +54,8 @@ export async function syncReminders(recapOn: boolean): Promise<void> {
     if (!(await notificationsAllowed(true))) return;
     await scheduleTrendAlerts();
     await scheduleRecapReminder(recapOn);
-  } catch {
-    /* reminders are a nice-to-have */
+  } catch (e) {
+    // Reminders have no screen of their own: the failure is reported, and the app carries on.
+    reportError(e, 'reminders');
   }
 }

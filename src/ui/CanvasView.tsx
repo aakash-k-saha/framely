@@ -2,7 +2,7 @@ import { Canvas, DashPathEffect, Group, Line, Picture, Rect, type SkPicture } fr
 import * as Haptics from 'expo-haptics';
 import { ImagePlus } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { MIN_FRAME_SIZE, REVEAL_SECONDS, seams, slideCount, snapMove, useEditor, type Editor, type Frame, type RevealStyle } from '../core';
@@ -43,7 +43,7 @@ const SNAP = 7;
  * selected photo. While a finger is down the change is only previewed; on release one command
  * is sent, so each gesture is a single undo step.
  */
-export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe, playing = false, onPlayEnd, playStyle = 'build', playKey = 0, locked = false, onLockedTap }: {
+export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onSwipe, playing = false, onPlayEnd, playStyle = 'build', playKey = 0, locked = false, onLockedTap, reading = [] }: {
   editor: Editor; onEditText?: (id: string) => void; onFillFrame?: (id: string) => void;
   /** Plays the before and after reveal on the canvas. Nothing is edited; a tap or the end calls onPlayEnd. */
   playing?: boolean; onPlayEnd?: () => void; playStyle?: RevealStyle;
@@ -55,6 +55,8 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   slide?: number | 'all';
   /** A swipe on empty canvas: -1 for the previous slide, 1 for the next. */
   onSwipe?: (dir: -1 | 1) => void;
+  /** Photos (by uri) the AI has yet to read: their frames show a small spinner (PRD 5.7). */
+  reading?: string[];
 }) {
   const t = useTheme();
   const project = useEditor(editor, (s) => s.history.present);
@@ -324,6 +326,12 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
               <Text style={styles.slideNoText}>{i + 1}/{n}</Text>
             </View>
           ))}
+          {!layers && reading.length > 0 && project.frames.filter((f) => f.photo && reading.includes(f.photo.uri) && f.x + f.width / 2 > x0 && f.x - f.width / 2 < x1).map((f) => (
+            <View key={`r${f.id}`} pointerEvents="none" accessibilityLabel="Reading this photo"
+              style={[styles.reading, { left: Math.max(4, (f.x + f.width / 2 - x0) * scale - 30), top: Math.max(4, (f.y - f.height / 2) * scale + 6) }]}>
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            </View>
+          ))}
           {!layers && project.frames.length === 0 && (
             <Animated.View entering={FadeIn.duration(400)} exiting={FadeOut.duration(200)} style={styles.empty} pointerEvents="none">
               <View style={[styles.emptyIcon, { backgroundColor: t.accent }]}>
@@ -353,6 +361,7 @@ const styles = StyleSheet.create({
   emptyTitle: { ...font.bold, fontSize: 18, letterSpacing: -0.3, marginBottom: 4 },
   slideNo: { position: 'absolute', top: 8, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   slideNoText: { ...font.bold, fontSize: 11, color: '#FFFFFF' },
+  reading: { position: 'absolute', width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(20,20,22,0.5)', transform: [{ scale: 0.8 }] },
   emptyText: { ...font.medium, fontSize: 14, textAlign: 'center' },
   playPill: { position: 'absolute', top: 10, alignSelf: 'center', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: 'rgba(20,20,22,0.55)' },
   playPillText: { ...font.bold, fontSize: 12, color: '#FFFFFF' },

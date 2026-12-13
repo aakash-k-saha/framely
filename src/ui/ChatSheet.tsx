@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance 
 import Animated, { FadeIn, FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import type { AiService, Caption, ChatReply, Editor } from '../core';
 import type { ApiError } from '../data/errors';
-import { aiErrorFor } from './aiError';
+import { shownError } from './aiError';
 import { PressableScale } from './components/PressableScale';
 import { ErrorNotice } from './ErrorNotice';
 import { Sheet } from './components/Sheet';
@@ -60,8 +60,7 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset, onAction }: 
         if (problem) setLog((l) => [...l, { id: seq.current++, from: 'ai', text: problem }]);
       }
     } catch (e) {
-      const error = aiErrorFor(e);
-      setLog((l) => [...l, error ? { id: seq.current++, from: 'ai', text: '', error, retry: msg } : { id: seq.current++, from: 'ai', text: `Something went wrong: ${String(e)}` }]);
+      setLog((l) => [...l, { id: seq.current++, from: 'ai', text: '', error: shownError(e), retry: msg }]);
     } finally {
       setBusy(false);
     }

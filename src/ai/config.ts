@@ -14,6 +14,8 @@ export interface ModelConfig {
   contextSize: number;
   /** Layers on the GPU (Metal). 99 means all. */
   gpuLayers: number;
+  /** The model is unloaded after this long without a request, to give its memory back (PRD 5.7). */
+  unloadAfterMs: number;
 }
 
 export const MODEL_CONFIG: ModelConfig = {
@@ -23,4 +25,5 @@ export const MODEL_CONFIG: ModelConfig = {
   quantization: 'Q4_K_M',
   contextSize: 4096,
   gpuLayers: 99,
+  unloadAfterMs: 60_000,
 };

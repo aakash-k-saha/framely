@@ -17,6 +17,58 @@ Entry format:
 
 ---
 
+## 2026-12-13 14:57 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Milestone 6 (PRD 13): no hidden errors, AI run records, AI results saved to the server, AI only when idle.
+Crash reporting waits for Aakash's choice of Sentry.
+**Changes:**
+- `api/src/db/schema.ts`, `api/drizzle/0003_annotations_ai_runs.sql` (new): tables `photo_annotations` (one AI reading
+  per photo) and `ai_runs` (one row per AI request: task, model, content version, time, tokens, outcome; never the
+  prompt or reply).
+- `shared/src/photos.ts`: `PhotoAnnotation`, `Photo.annotation`, `AI_TASKS`, `AiRun`, `AiRunsRequest`.
+  `shared/src/errors.ts`: `APP_ERROR` (an unexpected problem on the phone), `ClientErrorReport`, `ClientErrorsRequest`.
+- `api/src/photos/service.ts`, `api/src/routes/photos.ts`: `PUT /photos/:id/annotation` (once the photo is uploaded;
+  publishes `photo.annotated`); a photo answers with its annotation. `api/src/designs/service.ts`,
+  `api/src/routes/designs.ts`: designs no longer store descriptions or tags; they are filled in from the photo's
+  annotation when read. `api/src/routes/requireAuth.ts`: `deviceOf` shared. `api/src/events.ts`: `photo.annotated`.
+- `api/src/ai/service.ts`, `api/src/routes/ai.ts` (new): `POST /ai/runs` (batches of up to 100, `ai` log group) and
+  `POST /client/errors` (errors the app had no screen for, logged in the `client` group); `api/src/jobs.ts` removes
+  AI runs older than 90 days nightly. `api/src/app.ts`, `api/src/main.ts`: wiring.
+- `api/src/routes/exportData.ts`: Download my data adds `photos.json` (each photo and what the AI read in it).
+- `api/test/content.test.ts`, `api/test/db.ts`: annotations, AI runs and their purge, error reports, the export (63
+  API tests).
+- `src/core/ai.ts`: `AiRequestError` (`AI_TIMEOUT`, `AI_INTERRUPTED`), `AiRunReport`; `describePhoto` takes an abort
+  signal. `src/ai/providers/llama.ts`: reports every request with time, tokens and outcome; a reply that runs too long
+  is `AI_TIMEOUT`; a touch stops a photo read; the model unloads after 60 s without a request
+  (`src/ai/config.ts` `unloadAfterMs`). `src/ai/index.ts`, `index.web.ts`: pass the run reports on.
+- `src/core/analyzer.ts`: reads a photo only when the person is idle, stops on a touch and reads it again later,
+  saves the reading to the server before the editor shows it, reports every failure, and tells the canvas which
+  photos are still waiting. `src/ui/activity.ts` (new): touch tracking (3 s idle); `App.tsx` notes every touch.
+  `src/ui/CanvasView.tsx`: a small spinner on frames whose photo is still to be read.
+- `src/data/photos.ts`: `saveAnnotation`, `photoAnnotation`. `src/data/aiRuns.ts` (new): batches AI runs (every 30 s,
+  at 20, or when the app goes to the background). `src/data/report.ts` (new): error reports. `src/data/errors.ts`:
+  `asApiError` turns anything unexpected into `APP_ERROR` with its reason and reports it. `src/data/account.ts`:
+  sends waiting runs and reports before sign-out, forgets them after. `src/data/designs.ts`: no AI readings in design
+  saves; a photo that can't load is passed to the screen instead of dropped silently.
+- Hidden errors removed: `src/core/dump.ts` (caption failures now reach the caller), `App.tsx` (photo-ready refetch,
+  recap, dump caption, `photo.annotated`), `src/ui/EditorScreen.tsx` (Make it for me and dump caption errors in the
+  error card with the right Try again), `src/ui/ChatSheet.tsx` (no more "Something went wrong: …" text),
+  `src/ui/persist/notify.ts`, `src/ui/persist/recent.ts` (reported). `src/ui/aiError.ts`: `shownError`.
+- Tests: `src/ai/__tests__/ai.test.ts`, `src/data/__tests__/client.test.ts` (110 app tests).
+- `docs/PRD.md` (milestone 6 status, section 8), `README.md` ("Errors, AI runs and photo readings").
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** Checked: API 63 and app 110 tests, typecheck, `eslint api shared` clean, no new app lint errors (19, all
+older). Docker: migration 0003 ran; web preview signed in, added a photo, and the background reading failed with
+AI_MODEL_MISSING (the web has no model): it was reported to `POST /client/errors` (204) and is in the API log with
+`logGroup: client`; chat still shows the AI error card. Correction to the 14:39 entry: it said this needs a new
+development build; it doesn't (fonts are loaded at run time and no native package was added), `npm install` and a
+reload are enough. This milestone adds no native package either.
+**For other agents:** builder: `git pull && npm install && docker compose up -d --build`, reload the app on the
+iPhone (no new build). Check: open a design, add two photos, don't touch the screen for 3 s: a spinner shows on each
+frame and goes away as each is read; touch during a read and it stops and resumes after 3 s; after a minute without
+AI the chat header says the model "loads on first use". Then in Grafana `{service="api"} |= "ai_runs"` shows the runs,
+and `docker exec framely-postgres psql -U framely -c "select task, outcome, ms, prompt_tokens from ai_runs"` lists
+them. Record it in a new entry.
+
 ## 2026-12-13 14:39 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Milestone 5, second part: fonts, screen pictures and wording from the content release.
 **Changes:**

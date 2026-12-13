@@ -165,3 +165,36 @@ export const contentReleases = pgTable('content_releases', {
   notes: text('notes'),
   publishedAt: ts('published_at').notNull().defaultNow(),
 });
+
+/** What the on-device AI read in a photo (PRD 5.7), saved once so other devices don't read it again. */
+export const photoAnnotations = pgTable('photo_annotations', {
+  photoId: uuid('photo_id').primaryKey().references(() => photos.id, { onDelete: 'cascade' }),
+  description: text('description').notNull(),
+  tags: jsonb('tags').$type<string[]>().notNull(),
+  /** The model that wrote it. */
+  model: text('model').notNull(),
+  createdAt: created(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** One row per AI request the app made (PRD 7.2, 7.6): never the prompt or the reply. */
+export const aiRuns = pgTable(
+  'ai_runs',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    deviceId: text('device_id'),
+    task: text('task', { enum: ['parse_commands', 'describe_photo', 'write_caption', 'plan_design'] }).notNull(),
+    model: text('model').notNull(),
+    /** The content release whose prompts and settings were used. */
+    contentVersion: integer('content_version').notNull(),
+    ms: integer('ms').notNull(),
+    promptTokens: integer('prompt_tokens'),
+    replyTokens: integer('reply_tokens'),
+    outcome: text('outcome', { enum: ['ok', 'error'] }).notNull(),
+    errorCode: text('error_code'),
+    ranAt: ts('ran_at').notNull(),
+    createdAt: created(),
+  },
+  (t) => [index('ai_runs_user_idx').on(t.userId, t.ranAt)],
+);

@@ -39,6 +39,37 @@ export class AiUnavailableError extends Error {
 
 export const isAiUnavailable = (e: unknown): e is AiUnavailableError => e instanceof AiUnavailableError;
 
+/**
+ * One AI request that ran but did not finish: it took longer than the release allows (AI_TIMEOUT), or
+ * it was stopped because the person touched the screen while a photo was read in the background
+ * (AI_INTERRUPTED, never shown: the photo is read again later).
+ */
+export class AiRequestError extends Error {
+  constructor(
+    readonly code: 'AI_TIMEOUT' | 'AI_INTERRUPTED',
+    readonly reason: string,
+  ) {
+    super(`${code}: ${reason}`);
+    this.name = 'AiRequestError';
+  }
+}
+
+export const isAiInterrupted = (e: unknown): boolean => e instanceof AiRequestError && e.code === 'AI_INTERRUPTED';
+
+/** The kinds of AI request, as the server records them (shared AI_TASKS). */
+export type AiTask = 'parse_commands' | 'describe_photo' | 'write_caption' | 'plan_design';
+
+/** One AI request that ran on the phone, without its prompt or reply (PRD 7.6). */
+export interface AiRunReport {
+  task: AiTask;
+  ms: number;
+  promptTokens: number | null;
+  replyTokens: number | null;
+  outcome: 'ok' | 'error';
+  errorCode: string | null;
+  ranAt: string;
+}
+
 /** Where the AI stands, for the chat header. */
 export type AiState = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
 export interface AiStatus {
@@ -75,7 +106,8 @@ export interface AiService {
   /** Called whenever status() changes. Returns an unsubscribe function. */
   onStatus(listener: () => void): () => void;
   parseCommands(input: { snapshot: CanvasSnapshot; message: string }): Promise<AiCommandResult>;
-  describePhoto(uri: string): Promise<PhotoDescription>;
+  /** signal: stops a background read when the person touches the screen (AiRequestError AI_INTERRUPTED). */
+  describePhoto(uri: string, opts?: { signal?: AbortSignal }): Promise<PhotoDescription>;
   /** notes are the stored photo descriptions, used when there are no photos to read. */
   writeCaption(input: { photoUris: string[]; prompt: string; notes?: string[] }): Promise<Caption>;
   /** "Make it for me": choose layout, order, caption and hashtags for a set of photos. */

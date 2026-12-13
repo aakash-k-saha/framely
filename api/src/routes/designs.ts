@@ -1,15 +1,13 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ApiErrorBody, Design, DesignIdParams, DesignInput, DesignsResponse, HEADERS, SaveDesignRequest } from '@framely/shared';
+import { ApiErrorBody, Design, DesignIdParams, DesignInput, DesignsResponse, SaveDesignRequest } from '@framely/shared';
 import type { AuthService } from '../auth/service';
 import type { DesignService } from '../designs/service';
-import { toDesign } from '../designs/service';
 import type { Events } from '../events';
 import { requestLogLine } from '../logging';
-import { requireAuth } from './requireAuth';
+import { deviceOf, requireAuth } from './requireAuth';
 
 const errors = { 400: ApiErrorBody, 401: ApiErrorBody, 404: ApiErrorBody, 409: ApiErrorBody };
-const deviceOf = (headers: Record<string, unknown>) => (typeof headers[HEADERS.deviceId] === 'string' ? (headers[HEADERS.deviceId] as string) : null);
 
 /** How long one change stream stays open: the access token's life, so a signed-out device stops hearing changes. */
 export const EVENTS_STREAM_MS = 15 * 60_000;
@@ -20,27 +18,27 @@ export function designRoutes(auth: AuthService, designs: DesignService, events: 
     requireAuth(app, auth);
 
     app.get('/designs', { config: { logGroup: 'read' }, schema: { tags: ['designs'], querystring: z.object({ deleted: z.enum(['true', 'false']).optional() }), response: { 200: DesignsResponse, ...errors } } }, async (req) => ({
-      designs: (await designs.list(req.user.id, { deleted: req.query.deleted === 'true' })).map(toDesign),
+      designs: await designs.view(await designs.list(req.user.id, { deleted: req.query.deleted === 'true' })),
     }));
 
     app.get('/designs/:id', { config: { logGroup: 'read' }, schema: { tags: ['designs'], params: DesignIdParams, response: { 200: Design, ...errors } } }, async (req) =>
-      toDesign(await designs.get(req.user.id, req.params.id)),
+      designs.viewOne(await designs.get(req.user.id, req.params.id)),
     );
 
     app.post('/designs', { config: { logGroup: 'write' }, schema: { tags: ['designs'], body: DesignInput, response: { 201: Design, ...errors } } }, async (req, reply) =>
-      reply.status(201).send(toDesign(await designs.create(req.user.id, req.body, deviceOf(req.headers)))),
+      reply.status(201).send(await designs.viewOne(await designs.create(req.user.id, req.body, deviceOf(req.headers)))),
     );
 
     app.put('/designs/:id', { config: { logGroup: 'write' }, schema: { tags: ['designs'], params: DesignIdParams, body: SaveDesignRequest, response: { 200: Design, ...errors } } }, async (req) =>
-      toDesign(await designs.save(req.user.id, req.params.id, req.body.baseVersion, req.body.design, deviceOf(req.headers))),
+      designs.viewOne(await designs.save(req.user.id, req.params.id, req.body.baseVersion, req.body.design, deviceOf(req.headers))),
     );
 
     app.delete('/designs/:id', { config: { logGroup: 'write' }, schema: { tags: ['designs'], params: DesignIdParams, response: { 200: Design, ...errors } } }, async (req) =>
-      toDesign(await designs.remove(req.user.id, req.params.id, deviceOf(req.headers))),
+      designs.viewOne(await designs.remove(req.user.id, req.params.id, deviceOf(req.headers))),
     );
 
     app.post('/designs/:id/restore', { config: { logGroup: 'write' }, schema: { tags: ['designs'], params: DesignIdParams, response: { 200: Design, ...errors } } }, async (req) =>
-      toDesign(await designs.restore(req.user.id, req.params.id, deviceOf(req.headers))),
+      designs.viewOne(await designs.restore(req.user.id, req.params.id, deviceOf(req.headers))),
     );
 
     /** Server-Sent Events: one `change` event per design or photo change in this account. */

@@ -19,7 +19,10 @@ import { SlideStrip } from './SlideStrip';
 import { ExportSheet } from './ExportSheet';
 import { RevealSheet } from './RevealSheet';
 import { MagicProgress } from './MagicProgress';
-import { aiErrorFor } from './aiError';
+import { shownError } from './aiError';
+import { touchActivity } from './activity';
+import { saveAnnotation } from '../data/photos';
+import { reportError } from '../data/report';
 import { ErrorNotice } from './ErrorNotice';
 import type { ApiError } from '../data/errors';
 import { FillSheet } from './FillSheet';
@@ -59,13 +62,21 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
   const [fillId, setFillId] = useState<string | null>(null);
   const selFrame = project.frames.find((f) => f.id === sel);
   useEffect(() => { if (!sel) setDial(false); }, [sel]);
-  // Reads each new photo once in the background, so chat can find it by what it shows.
-  useEffect(() => startPhotoAnalysis(editor, ai), [editor, ai]);
+  // Reads each new photo once in the background while the person is idle, so chat can find it by what it
+  // shows; the reading is saved with the photo on the server. Failures have no screen here: they are
+  // reported, and the AI's own error shows when the person asks the AI for something.
+  const [reading, setReading] = useState<string[]>([]);
+  useEffect(() => startPhotoAnalysis(editor, ai, {
+    save: (photo, info) => saveAnnotation(photo, info, ai.name),
+    activity: touchActivity,
+    onError: (e) => reportError(e, 'photo-reading'),
+    onPending: setReading,
+  }), [editor, ai]);
   // "Make it for me": a progress card over the canvas while it works, then a toast with Undo.
   const [magicStep, setMagicStep] = useState<string | null>(null);
   const [magicToast, setMagicToast] = useState<string | null>(null);
   // The AI couldn't run for Make it for me: its error card, over the canvas (PRD 5.10, 8).
-  const [aiError, setAiError] = useState<ApiError | null>(null);
+  const [aiError, setAiError] = useState<{ error: ApiError; retry: () => void } | null>(null);
   const photoCount = project.frames.filter((f) => f.photo && !f.text).length;
   const runMagic = async () => {
     if (magicStep) return;
@@ -77,9 +88,7 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
       res = await makeItForMe(editor, ai, { onProgress: setMagicStep });
     } catch (e) {
       setMagicStep(null);
-      const error = aiErrorFor(e);
-      if (error) setAiError(error);
-      else setMagicToast(`Make it for me stopped: ${e instanceof Error ? e.message : String(e)}`);
+      setAiError({ error: shownError(e), retry: () => void runMagic() });
       return;
     }
     setMagicStep(null);
@@ -94,7 +103,8 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
     if (carousel) setSlide('all');
     setChat(false);
     setMagicToast(`Made a dump of ${res.photos.length} photos`);
-    void captionDump(editor, ai, res.title);
+    const caption = () => void captionDump(editor, ai, res.title).catch((e) => setAiError({ error: shownError(e), retry: () => { setAiError(null); caption(); } }));
+    caption();
     return null;
   };
   useEffect(() => {
@@ -201,14 +211,14 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
       </View>
 
       <View style={styles.stage}>
-        <CanvasView editor={editor} slide={slide} onSwipe={(d) => setSlide((cur) => (cur === 'all' ? cur : Math.max(0, Math.min(slides - 1, cur + d))))} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }}
+        <CanvasView editor={editor} slide={slide} reading={reading} onSwipe={(d) => setSlide((cur) => (cur === 'all' ? cur : Math.max(0, Math.min(slides - 1, cur + d))))} onEditText={() => { setDial(false); setTextOpen(true); }} onFillFrame={(id) => { setDial(false); setFillId(id); }}
           playing={playing} playKey={playKey} playStyle={revealStyle} onPlayEnd={() => setPlaying(false)}
           locked={revealMode} onLockedTap={() => (playing ? setPlaying(false) : exitReveal())} />
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {magicStep && <MagicProgress step={magicStep} />}
         {aiError && (
           <View style={[styles.aiError, { backgroundColor: t.card }, lift(t, 2)]}>
-            <ErrorNotice error={aiError} compact onRetry={() => void runMagic()} />
+            <ErrorNotice error={aiError.error} compact onRetry={aiError.retry} />
             <Text onPress={() => setAiError(null)} accessibilityRole="button" style={[styles.aiErrorClose, { color: t.ink }]}>Close</Text>
           </View>
         )}

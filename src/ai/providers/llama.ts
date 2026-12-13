@@ -1,5 +1,5 @@
 import { initLlama, type LlamaContext } from 'llama.rn';
-import { AiUnavailableError, type AiService, type AiStatus, type Caption, type DesignPlan, type PhotoDescription } from '../../core';
+import { AiRequestError, AiUnavailableError, type AiRunReport, type AiService, type AiStatus, type AiTask, type Caption, type DesignPlan, type PhotoDescription } from '../../core';
 import type { AiProfile } from '@framely/shared';
 import type { ModelConfig } from '../config';
 import type { ModelFiles } from '../modelFiles';
@@ -13,8 +13,11 @@ export interface LlamaDeps {
   prepareImage(uri: string, maxSide: number): Promise<string>;
   /** The prompts and settings for this model from the current content release; null when it has none. */
   profile(): AiProfile | null;
+  /** Told about every request that ran, ok or not, without its prompt or reply (PRD 7.6). */
+  onRun?(run: AiRunReport): void;
   /** For tests. */
   init?: typeof initLlama;
+  now?: () => number;
 }
 
 /**
@@ -23,6 +26,8 @@ export interface LlamaDeps {
  *
  * - One request at a time: the model has a single context.
  * - The vision projector loads only when a photo is read, and is freed after a short idle time.
+ * - The model itself is unloaded after cfg.unloadAfterMs without a request (PRD 5.7).
+ * - Every request is reported to deps.onRun with its time, token counts and outcome.
  * - Every reply is parsed leniently (see parse.ts); a bad reply means no commands, never a crash.
  * - If the model files are missing or the model fails to load, every request fails with
  *   AiUnavailableError (AI_MODEL_MISSING or AI_MODEL_LOAD_FAILED). There are no built-in rules
@@ -34,7 +39,11 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
   let files: ModelFiles | null | undefined; // undefined: not looked yet
   let visionOn = false;
   let visionTimer: ReturnType<typeof setTimeout> | null = null;
+  let unloadTimer: ReturnType<typeof setTimeout> | null = null;
   let queue: Promise<unknown> = Promise.resolve();
+  const clock = deps.now ?? Date.now;
+  /** Tokens of the request running now, summed over its completions. */
+  let tokens = { prompt: 0, reply: 0, counted: false };
   let status: AiStatus = { state: 'idle', detail: `${cfg.name} · loads on first use` };
   const listeners = new Set<() => void>();
   const setStatus = (s: AiStatus) => {
@@ -44,9 +53,42 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
 
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = queue.then(fn, fn);
+    // The caller gets this request's error; the queue only needs to know it finished.
     queue = run.catch(() => undefined);
     return run;
   };
+
+  async function release() {
+    if (visionTimer) clearTimeout(visionTimer);
+    if (unloadTimer) clearTimeout(unloadTimer);
+    visionTimer = unloadTimer = null;
+    await ctx?.release();
+    ctx = null;
+    visionOn = false;
+    if (status.state !== 'idle') setStatus({ state: 'idle', detail: `${cfg.name} · loads on first use` });
+  }
+
+  /** Runs one request in turn, reports it, and unloads the model once nothing has asked for a while. */
+  const request = <T>(task: AiTask, fn: () => Promise<T>): Promise<T> =>
+    serial(async () => {
+      if (unloadTimer) clearTimeout(unloadTimer);
+      unloadTimer = null;
+      tokens = { prompt: 0, reply: 0, counted: false };
+      const start = clock();
+      const ranAt = new Date(start).toISOString();
+      const report = (outcome: 'ok' | 'error', errorCode: string | null) =>
+        deps.onRun?.({ task, ms: Math.max(0, Math.round(clock() - start)), promptTokens: tokens.counted ? tokens.prompt : null, replyTokens: tokens.counted ? tokens.reply : null, outcome, errorCode, ranAt });
+      try {
+        const out = await fn();
+        report('ok', null);
+        return out;
+      } catch (e) {
+        report('error', e instanceof AiUnavailableError || e instanceof AiRequestError ? e.code : 'AI_FAILED');
+        throw e;
+      } finally {
+        unloadTimer = setTimeout(() => void serial(release), cfg.unloadAfterMs);
+      }
+    });
 
   /** The loaded context. Throws AiUnavailableError when the model is missing or will not load. */
   async function context(): Promise<LlamaContext> {
@@ -109,18 +151,24 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
   }
 
   type Params = Parameters<LlamaContext['completion']>[0];
-  async function complete(c: LlamaContext, timeoutMs: number, params: Params): Promise<string> {
+  async function complete(c: LlamaContext, timeoutMs: number, params: Params, signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) throw new AiRequestError('AI_INTERRUPTED', 'Stopped before it started: the screen was touched');
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       void c.stopCompletion();
     }, timeoutMs);
+    const stop = () => void c.stopCompletion();
+    signal?.addEventListener('abort', stop);
     try {
       const res = await c.completion({ enable_thinking: false, reasoning_format: 'none', ...params });
-      if (timedOut && !res.text) throw new Error('timed out');
+      tokens = { prompt: tokens.prompt + (res.tokens_evaluated ?? 0), reply: tokens.reply + (res.tokens_predicted ?? 0), counted: true };
+      if (signal?.aborted) throw new AiRequestError('AI_INTERRUPTED', 'Stopped: the screen was touched');
+      if (timedOut) throw new AiRequestError('AI_TIMEOUT', `No complete answer within ${timeoutMs} ms`);
       return res.content || res.text;
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
     }
   }
 
@@ -133,7 +181,7 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
     },
 
     parseCommands: (input) =>
-      serial(async () => {
+      request('parse_commands', async () => {
         const { prompts, settings: st } = profile();
         const c = await context();
         const text = await complete(c, st.timeoutMs, {
@@ -148,8 +196,9 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
         return toCommandResult(text);
       }),
 
-    describePhoto: (uri) =>
-      serial(async (): Promise<PhotoDescription> => {
+    describePhoto: (uri, opts) =>
+      request('describe_photo', async (): Promise<PhotoDescription> => {
+        if (opts?.signal?.aborted) throw new AiRequestError('AI_INTERRUPTED', 'Stopped before it started: the screen was touched');
         const { prompts, settings: st } = profile();
         const c = await context();
         const path = await deps.prepareImage(uri, st.imageMaxSide);
@@ -159,13 +208,13 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
             response_format: { type: 'json_object' },
             temperature: st.temperature,
             n_predict: st.describeTokens,
-          }),
+          }, opts?.signal),
         );
         return toPhotoDescription(text);
       }),
 
     writeCaption: (input) =>
-      serial(async (): Promise<Caption> => {
+      request('write_caption', async (): Promise<Caption> => {
         const { prompts, settings: st } = profile();
         const c = await context();
         const params = { response_format: { type: 'json_object' as const }, temperature: st.captionTemperature, n_predict: st.captionTokens };
@@ -185,7 +234,7 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
       }),
 
     planDesign: (input) =>
-      serial(async () => {
+      request('plan_design', async () => {
         const { prompts, settings: st } = profile();
         const c = await context();
         // Text only: the photos were described one by one beforehand, which keeps memory low.
@@ -198,13 +247,6 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
         return toPlan(text) as DesignPlan;
       }),
 
-    dispose: () =>
-      serial(async () => {
-        if (visionTimer) clearTimeout(visionTimer);
-        await ctx?.release();
-        ctx = null;
-        visionOn = false;
-        if (status.state !== 'idle') setStatus({ state: 'idle', detail: `${cfg.name} · loads on first use` });
-      }),
+    dispose: () => serial(release),
   };
 }

@@ -86,17 +86,16 @@ export function dumpCommands(p: Project, photos: Photo[], title: string): Comman
   return cmds;
 }
 
-/** Writes the post caption for a finished dump in the background (no undo step), from what the photos show. */
+/**
+ * Writes the post caption for a finished dump in the background (no undo step), from what the photos
+ * show. Throws the AI's error for the caller to show: the dump itself is already made.
+ */
 export async function captionDump(editor: Editor, ai: AiService, title: string): Promise<void> {
   const photos = editor.project.frames.flatMap((f) => (f.photo ? [f.photo] : []));
   if (!photos.length) return;
   const notes = photos.map((p) => [p.description, p.tags?.join(', ')].filter(Boolean).join(' · ')).filter(Boolean);
-  try {
-    const cap = await ai.writeCaption({ photoUris: photos.slice(0, 4).map((p) => p.uri), prompt: `Write a caption for a casual Instagram photo dump: ${title}`, notes });
-    if (cap.caption) editor.setPostQuietly({ caption: cap.caption, hashtags: cap.hashtags });
-  } catch {
-    /* no caption is fine */
-  }
+  const cap = await ai.writeCaption({ photoUris: photos.slice(0, 4).map((p) => p.uri), prompt: `Write a caption for a casual Instagram photo dump: ${title}`, notes });
+  if (cap.caption) editor.setPostQuietly({ caption: cap.caption, hashtags: cap.hashtags });
 }
 
 /** "weekend dump" → "Weekend dump", for the design's name. */

@@ -1,11 +1,11 @@
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
-  ApiErrorBody, CompletePhotoUpload, PartLinksRequest, PartLinksResponse, Photo, PhotoIdParams, PhotoUploadResponse, StartPhotoUpload, UploadedPartsResponse,
+  ApiErrorBody, CompletePhotoUpload, PhotoAnnotation, PartLinksRequest, PartLinksResponse, Photo, PhotoIdParams, PhotoUploadResponse, StartPhotoUpload, UploadedPartsResponse,
 } from '@framely/shared';
 import type { AuthService } from '../auth/service';
 import type { PhotoService } from '../photos/service';
-import { requireAuth } from './requireAuth';
+import { deviceOf, requireAuth } from './requireAuth';
 
 const errors = { 400: ApiErrorBody, 401: ApiErrorBody, 404: ApiErrorBody, 502: ApiErrorBody };
 const cfg = { logGroup: 'upload' as const };
@@ -30,6 +30,10 @@ export function photoRoutes(auth: AuthService, photos: PhotoService): FastifyPlu
 
     app.post('/photos/:id/complete', { config: cfg, schema: { tags: ['photos'], params: PhotoIdParams, body: CompletePhotoUpload, response: { 200: Photo, ...errors } } }, async (req) =>
       photos.complete(req.user.id, req.params.id, req.body.parts),
+    );
+
+    app.put('/photos/:id/annotation', { config: { logGroup: 'ai' as const }, schema: { tags: ['photos'], params: PhotoIdParams, body: PhotoAnnotation, response: { 200: Photo, ...errors } } }, async (req) =>
+      photos.annotate(req.user.id, req.params.id, req.body, deviceOf(req.headers)),
     );
 
     app.get('/photos/:id', { config: { logGroup: 'read' as const }, schema: { tags: ['photos'], params: PhotoIdParams, response: { 200: Photo, ...errors } } }, async (req) =>

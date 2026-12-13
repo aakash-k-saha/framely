@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, isNotNull, lt, sql } from 'drizzle-orm';
 import { DESIGN_RESTORE_DAYS, type Design, type DesignInput } from '@framely/shared';
 import type { Db } from '../db/client';
-import { designs, photos } from '../db/schema';
+import { designs, photoAnnotations, photos } from '../db/schema';
 import { AppError } from '../errors';
 import { timed } from '../timing';
 import type { Events } from '../events';
@@ -39,6 +39,7 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
     if (missing.length) throw new AppError('VALIDATION_FAILED', { fields: [{ field: 'frames', message: 'A frame points at a photo that is not in this account' }], photoIds: missing });
   }
 
+  // A frame stores its photo id and size only: what the AI read is kept once, in photo_annotations (PRD 5.7).
   const values = (input: DesignInput) => ({
     name: input.name,
     width: input.width,
@@ -46,7 +47,7 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
     background: input.background,
     slides: input.slides,
     post: input.post,
-    frames: input.frames,
+    frames: input.frames.map((f) => (f.photo ? { ...f, photo: { photoId: f.photo.photoId, width: f.photo.width, height: f.photo.height } } : f)),
   });
 
   async function get(ownerId: string, id: string, { includeDeleted = false } = {}): Promise<Row> {
@@ -55,7 +56,25 @@ export function createDesignService({ db, events, now = () => new Date() }: { db
     return row;
   }
 
+  /** Designs as the app sees them: each photo with the description and tags the AI saved for it. */
+  async function view(rows: Row[]): Promise<Design[]> {
+    const list = rows.map(toDesign);
+    const ids = [...new Set(list.flatMap((d) => d.frames.flatMap((f) => (f.photo ? [f.photo.photoId] : []))))];
+    if (!ids.length) return list;
+    const notes = new Map((await timed('db', () => db.select().from(photoAnnotations).where(inArray(photoAnnotations.photoId, ids)))).map((a) => [a.photoId, a]));
+    return list.map((d) => ({
+      ...d,
+      frames: d.frames.map((f) => {
+        const a = f.photo && notes.get(f.photo.photoId);
+        return a && f.photo ? { ...f, photo: { ...f.photo, description: a.description, tags: a.tags } } : f;
+      }),
+    }));
+  }
+
   return {
+    view,
+    viewOne: async (row: Row) => (await view([row]))[0]!,
+
     async list(ownerId: string, { deleted = false } = {}) {
       return timed('db', () =>
         db.select().from(designs).where(and(eq(designs.ownerId, ownerId), deleted ? isNotNull(designs.deletedAt) : isNull(designs.deletedAt))).orderBy(desc(designs.updatedAt)),

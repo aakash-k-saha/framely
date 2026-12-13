@@ -1,3 +1,4 @@
+import { reportError } from '../../data/report';
 import { Asset, AssetField, MediaSubtype, MediaType, Query, requestPermissionsAsync } from 'expo-media-library';
 import { pickForDump, type Photo, type TimedPhoto } from '../../core';
 
@@ -22,8 +23,9 @@ export async function photosForDump(from: number, to: number, max: number): Prom
     try {
       const uri = await new Asset(a.id).getUri();
       out.push({ uri, width: a.width ?? 1000, height: a.height ?? 1000 });
-    } catch {
-      /* an iCloud-only photo that cannot be fetched offline is skipped */
+    } catch (e) {
+      // An iCloud-only photo that can't be fetched offline is left out of the dump, and reported.
+      reportError(e, 'dump-photo');
     }
   }
   return out;

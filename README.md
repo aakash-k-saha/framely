@@ -62,6 +62,18 @@ version only when something changed. Until one is published the app shows "Templ
 the oldest app version it works with (`MIN_APP_VERSION`); an older app shows "Update Framely". The app loads the
 release at start and each time it comes back to the foreground, and keeps it in memory only.
 
+## Errors, AI runs and photo readings
+
+- Every error the app shows uses `ErrorNotice` and a code from `shared/src/errors.ts`. An error with no screen to show
+  it on (background photo reading, reminders, the monthly recap) is reported: `src/data/report.ts` sends it to
+  `POST /client/errors`, logged in the `client` group. In Grafana: `{service="api"} |= "client_error"`.
+- Each AI request on the phone (task, model, content version, time, token counts, outcome; never the prompt or reply)
+  is sent in batches to `POST /ai/runs` and kept in the `ai_runs` table for 90 days.
+- What the AI reads in a photo is saved once per photo (`PUT /photos/:id/annotation`, table `photo_annotations`); every
+  design showing that photo gets it, and the account's other devices hear `photo.annotated`.
+- Photo reading starts only after 3 seconds without a touch, stops on a touch and is tried again later; the model is
+  unloaded after 60 seconds without a request (`src/ai/config.ts`).
+
 ## Signing in (app)
 
 Sign-in is required. The app reads the API address from `EXPO_PUBLIC_API_URL`: `cp .env.example .env.local` and set it

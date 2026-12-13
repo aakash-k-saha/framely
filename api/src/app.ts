@@ -12,6 +12,8 @@ import type { ContentService } from './content/service';
 import type { DesignService } from './designs/service';
 import type { Events } from './events';
 import type { PhotoService } from './photos/service';
+import type { AiRunService } from './ai/service';
+import { aiRoutes, clientErrorRoutes } from './routes/ai';
 import { contentRoutes } from './routes/content';
 import { designRoutes } from './routes/designs';
 import { exportRoutes } from './routes/exportData';
@@ -32,7 +34,7 @@ export interface AppOptions {
   /** Accounts and sign-in. Left out only by tests that exercise the framework alone. */
   accounts?: { auth: AuthService; db: Db };
   /** Designs, photos and change events (milestone 3). */
-  content?: { designs: DesignService; photos: PhotoService; events: Events; storage: Storage; eventsStreamMs?: number };
+  content?: { designs: DesignService; photos: PhotoService; events: Events; storage: Storage; aiRuns: AiRunService; eventsStreamMs?: number };
   /** Content releases (milestone 5): templates, packs, sizes, flags and AI prompts. */
   releases?: { service: ContentService; storage: Storage };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
@@ -101,6 +103,8 @@ export async function buildApp(opts: AppOptions) {
       await app.register(designRoutes(opts.accounts.auth, opts.content.designs, opts.content.events, { streamMs: opts.content.eventsStreamMs }));
       await app.register(photoRoutes(opts.accounts.auth, opts.content.photos));
       await app.register(exportRoutes(opts.accounts.auth, opts.accounts.db, opts.content.storage));
+      await app.register(aiRoutes(opts.accounts.auth, opts.content.aiRuns));
+      await app.register(clientErrorRoutes(opts.accounts.auth));
     }
   }
   return app;

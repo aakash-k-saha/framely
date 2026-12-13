@@ -166,10 +166,10 @@ describe('designs', () => {
     const frames = [{ id: 'f1', x: 0, y: 0, width: 100, height: 100, rotation: 0, photo: { photoId, width: 400, height: 300 } }];
     handler = (c) => {
       if (c.path === '/designs') return { status: 200, body: { designs: [design({ frames })] } };
-      if (c.path === `/photos/${photoId}`) return { status: 200, body: { id: photoId, status: 'ready', contentType: 'image/jpeg', width: 400, height: 300, bytes: 10, failureCode: null, createdAt: '2026-12-13T10:00:00.000Z', sizes: { preview: { url: 'http://s3.test/p', width: 400, height: 300, bytes: 10, expiresAt: '2026-12-13T10:05:00.000Z' } } } };
+      if (c.path === `/photos/${photoId}`) return { status: 200, body: { id: photoId, status: 'ready', contentType: 'image/jpeg', width: 400, height: 300, bytes: 10, failureCode: null, annotation: null, createdAt: '2026-12-13T10:00:00.000Z', sizes: { preview: { url: 'http://s3.test/p', width: 400, height: 300, bytes: 10, expiresAt: '2026-12-13T10:05:00.000Z' } } } };
       return { status: 500 };
     };
-    const list = await designs.loadDesigns();
+    const list = await designs.loadDesigns((e) => { throw e; });
     expect(list[0]!.frames[0]!.photo).toMatchObject({ id: photoId, uri: `file:///cache/${photoId}-preview.jpg` });
     calls = [];
     await designs.syncDesigns(list, (e) => { throw e; });
@@ -184,15 +184,15 @@ describe('designs', () => {
     let stored: { partNumber: number; etag: string; bytes: number }[] = [];
     handler = (c) => {
       if (c.path === '/designs') return { status: 200, body: { designs: [design()] } };
-      if (c.path === '/photos' && c.method === 'POST') return { status: 201, body: { photo: { id: photoId, status: 'uploading', contentType: null, width: null, height: null, bytes: null, failureCode: null, sizes: {}, createdAt: '2026-12-13T10:00:00.000Z' }, partBytes: 8 * 1024 * 1024, partCount: 2 } };
+      if (c.path === '/photos' && c.method === 'POST') return { status: 201, body: { photo: { id: photoId, status: 'uploading', contentType: null, width: null, height: null, bytes: null, failureCode: null, annotation: null, sizes: {}, createdAt: '2026-12-13T10:00:00.000Z' }, partBytes: 8 * 1024 * 1024, partCount: 2 } };
       if (c.path === `/photos/${photoId}/parts` && c.method === 'GET') return { status: 200, body: { parts: stored } };
       if (c.path === `/photos/${photoId}/parts`) return { status: 200, body: { links: (c.body as { partNumbers: number[] }).partNumbers.map((n) => ({ partNumber: n, url: `http://s3.test/part${n}`, expiresAt: '2026-12-13T10:15:00.000Z' })) } };
       if (c.path.startsWith('http://s3.test/part')) { const n = Number(c.path.slice(-1)); puts.push((c.body as Uint8Array).length); stored = [...stored, { partNumber: n, etag: `"e${n}"`, bytes: (c.body as Uint8Array).length }]; return { status: 200 }; }
-      if (c.path === `/photos/${photoId}/complete`) return { status: 200, body: { id: photoId, status: 'processing', contentType: null, width: null, height: null, bytes: null, failureCode: null, sizes: {}, createdAt: '2026-12-13T10:00:00.000Z' } };
+      if (c.path === `/photos/${photoId}/complete`) return { status: 200, body: { id: photoId, status: 'processing', contentType: null, width: null, height: null, bytes: null, failureCode: null, annotation: null, sizes: {}, createdAt: '2026-12-13T10:00:00.000Z' } };
       if (c.method === 'PUT' && c.path.startsWith('/designs/')) return { status: 200, body: design({ version: 2 }) };
       return { status: 500 };
     };
-    await designs.loadDesigns();
+    await designs.loadDesigns((e) => { throw e; });
     const p = project({ frames: [{ id: 'f1', x: 0, y: 0, width: 100, height: 100, rotation: 0, photo: { uri: 'file:///picked/IMG_1.HEIC', width: 4032, height: 3024 } }] });
     await designs.syncDesigns([p as never], (e) => { throw e; });
     expect(calls.find((c) => c.path === '/photos')!.body).toEqual({ contentType: 'image/heic', bytes: 9 * 1024 * 1024 });
@@ -213,7 +213,7 @@ describe('designs', () => {
       if (c.method === 'DELETE') return { status: 200, body: design({ version: 2, deletedAt: '2026-12-13T10:01:00.000Z' }) };
       return { status: 500 };
     };
-    await designs.loadDesigns();
+    await designs.loadDesigns((e) => { throw e; });
     await designs.syncDesigns([project({ id: other }) as never], (e) => { throw e; });
     expect(calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, (c.body as { baseVersion?: number } | undefined)?.baseVersion])).toEqual([
       ['PUT', `/designs/${other}`, 0], ['DELETE', '/designs/6f1c1b1e-6a3b-4f7e-9d7e-1f2a3b4c5d6e', undefined],
@@ -224,6 +224,77 @@ describe('designs', () => {
     await designs.syncDesigns([project({ id: other, name: 'Edited' }) as never], (e) => errs.push(e.code));
     expect(errs).toEqual(['DESIGN_CHANGED_ELSEWHERE']);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('AI readings, AI runs and error reports', () => {
+  const photoId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+  const photo = (over: Record<string, unknown> = {}) => ({ id: photoId, status: 'ready', contentType: 'image/jpeg', width: 400, height: 300, bytes: 10, failureCode: null, annotation: null, createdAt: '2026-12-13T10:00:00.000Z', sizes: {}, ...over });
+
+  it('saves what the AI read with the photo, and never with the design', async () => {
+    const { client, designs } = await load();
+    const photos = await import('../photos');
+    await client.saveTokens(tokens(1));
+    const note = { description: 'Waves on a sandy beach', tags: ['beach', 'sea'], model: 'Qwen3-VL 2B Instruct (Q4_K_M)' };
+    handler = (c) => (c.path === `/photos/${photoId}/annotation` ? { status: 200, body: photo({ annotation: note }) } : c.method === 'PUT' ? { status: 200, body: { id: 'd', version: 1 } } : { status: 500 });
+    await photos.saveAnnotation({ id: photoId, uri: 'file:///cache/x.jpg' }, note, note.model);
+    expect(calls[0]).toMatchObject({ method: 'PUT', path: `/photos/${photoId}/annotation`, body: note });
+    calls = [];
+    const frames = [{ id: 'f1', x: 0, y: 0, width: 100, height: 100, rotation: 0, photo: { id: photoId, uri: 'file:///cache/x.jpg', width: 400, height: 300, description: note.description, tags: note.tags } }];
+    await designs.syncDesigns([{ id: '6f1c1b1e-6a3b-4f7e-9d7e-1f2a3b4c5d6e', name: 'B', width: 1080, height: 1350, background: '#fff', frames } as never], () => {});
+    expect((calls[0]!.body as { design: { frames: { photo: object }[] } }).design.frames[0]!.photo).toEqual({ photoId, width: 400, height: 300 });
+  });
+
+  it("shows a design whose photo can't load with an empty spot, and passes the photo's error on", async () => {
+    const { client, designs } = await load();
+    await client.saveTokens(tokens(1));
+    const frames = [{ id: 'f1', x: 0, y: 0, width: 100, height: 100, rotation: 0, photo: { photoId, width: 400, height: 300 } }];
+    handler = (c) => (c.path === '/designs'
+      ? { status: 200, body: { designs: [{ id: '6f1c1b1e-6a3b-4f7e-9d7e-1f2a3b4c5d6e', name: 'B', width: 1080, height: 1350, background: '#fff', slides: null, post: null, frames, version: 1, createdAt: '2026-12-13T10:00:00.000Z', updatedAt: '2026-12-13T10:00:00.000Z', deletedAt: null }] } }
+      : { status: 200, body: photo({ status: 'failed', failureCode: 'PHOTO_TYPE_NOT_SUPPORTED' }) });
+    const errs: string[] = [];
+    const list = await designs.loadDesigns((e) => errs.push(e.code));
+    expect(list[0]!.frames[0]!.photo).toMatchObject({ id: photoId, uri: '' });
+    expect(errs).toEqual(['PHOTO_TYPE_NOT_SUPPORTED']);
+  });
+
+  it('sends AI runs in a batch with the model and content version, and keeps them when the server is out of reach', async () => {
+    const { client } = await load();
+    const content = await import('../content');
+    const runs = await import('../aiRuns');
+    await client.saveTokens(tokens(1));
+    const { contentBody } = await import('../../../api/src/content/source');
+    const { resolveFiles } = await import('../../../api/src/content/files');
+    handler = () => ({ status: 200, body: { ...resolveFiles(contentBody()).body, version: 7, minAppVersion: '1.0.0', publishedAt: '2026-12-13T09:00:00.000Z' } });
+    await content.loadContent();
+    const run = { task: 'describe_photo' as const, ms: 812, promptTokens: 400, replyTokens: 30, outcome: 'ok' as const, errorCode: null, ranAt: '2026-12-13T10:00:00.000Z' };
+    runs.recordAiRun('Qwen3-VL 2B Instruct (Q4_K_M)', run);
+    runs.recordAiRun('Qwen3-VL 2B Instruct (Q4_K_M)', { ...run, outcome: 'error', errorCode: 'AI_TIMEOUT' });
+    calls = [];
+    handler = () => 'offline';
+    await runs.flushAiRuns();
+    handler = () => ({ status: 204 });
+    calls = [];
+    await runs.flushAiRuns();
+    const sent = calls.find((c) => c.path === '/ai/runs')!.body as { runs: { model: string; contentVersion: number; errorCode: string | null }[] };
+    expect(sent.runs.map((r) => [r.model, r.contentVersion, r.errorCode])).toEqual([['Qwen3-VL 2B Instruct (Q4_K_M)', 7, null], ['Qwen3-VL 2B Instruct (Q4_K_M)', 7, 'AI_TIMEOUT']]);
+    calls = [];
+    await runs.flushAiRuns();
+    expect(calls.filter((c) => c.path === '/ai/runs')).toEqual([]);
+  });
+
+  it('turns an unexpected error into APP_ERROR with its reason, and reports it to the server', async () => {
+    const { client, errors } = await load();
+    const report = await import('../report');
+    await client.saveTokens(tokens(1));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const shown = errors.asApiError(new TypeError('x is undefined'), 'editor');
+    expect(shown).toMatchObject({ code: 'APP_ERROR', title: 'Something went wrong', details: { reason: 'x is undefined' } });
+    handler = () => ({ status: 204 });
+    await report.flushErrors();
+    const body = calls.find((c) => c.path === '/client/errors')!.body as { errors: { code: string; where: string; message: string }[] };
+    expect(body.errors).toEqual([expect.objectContaining({ code: 'TypeError', where: 'editor', message: 'x is undefined' })]);
+    warn.mockRestore();
   });
 });
 

@@ -1,7 +1,9 @@
 import { DeletionResponse, EmailStartResponse, MeResponse, SessionsResponse, Settings, SignInResponse, type Session, type User } from '@framely/shared';
 import { useSyncExternalStore } from 'react';
 import { api, clearTokens, deviceInfo, hasRefreshToken, refreshSession, saveTokens, setSignedOutHandler } from './client';
+import { flushAiRuns, forgetAiRuns } from './aiRuns';
 import { forgetDesigns } from './designs';
+import { flushErrors, forgetErrors } from './report';
 import { ApiError, asApiError } from './errors';
 import { clearCache } from './photoFiles';
 
@@ -31,6 +33,8 @@ export function useAccount(): AccountState {
 /** Nothing of the account stays in memory or the photo cache after a sign-out (PRD 10). */
 function forgetAccount() {
   forgetDesigns();
+  forgetAiRuns();
+  forgetErrors();
   clearCache();
 }
 
@@ -73,6 +77,9 @@ async function finishSignIn(res: SignInResponse) {
 }
 
 export async function signOut(): Promise<void> {
+  // AI runs and error reports waiting to go up belong to this account: send them first (neither throws).
+  await flushAiRuns();
+  await flushErrors();
   try {
     await api('POST', '/auth/signout');
   } finally {

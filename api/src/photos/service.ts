@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import { PHOTO_PART_BYTES, type Photo, type PhotoSizeName } from '@framely/shared';
+import { PHOTO_PART_BYTES, type Photo, type PhotoAnnotation, type PhotoSizeName } from '@framely/shared';
 import type { Db } from '../db/client';
-import { photos, photoVariants } from '../db/schema';
+import { photoAnnotations, photos, photoVariants } from '../db/schema';
 import { AppError } from '../errors';
 import type { Events } from '../events';
 import { READ_LINK_SECONDS, UPLOAD_LINK_SECONDS, type Storage } from '../storage';
@@ -31,9 +31,10 @@ export function createPhotoService({ db, storage, events, enqueue, now = () => n
     const expiresAt = new Date(Date.now() + READ_LINK_SECONDS * 1000).toISOString();
     const sizes: Photo['sizes'] = {};
     for (const v of vs) sizes[v.size] = { url: await storage.readLink(v.storageKey), width: v.width, height: v.height, bytes: v.bytes, expiresAt };
+    const [a] = r.status === 'ready' || r.status === 'processing' ? await timed('db', () => db.select().from(photoAnnotations).where(eq(photoAnnotations.photoId, r.id))) : [];
     return {
       id: r.id, status: r.status, contentType: r.contentType, width: r.width, height: r.height, bytes: r.bytes,
-      failureCode: r.failureCode, sizes, createdAt: r.createdAt.toISOString(),
+      failureCode: r.failureCode, sizes, annotation: a ? { description: a.description, tags: a.tags, model: a.model } : null, createdAt: r.createdAt.toISOString(),
     };
   }
 
@@ -43,6 +44,19 @@ export function createPhotoService({ db, storage, events, enqueue, now = () => n
 
   return {
     get: async (ownerId: string, id: string) => toPhoto(await row(ownerId, id)),
+
+    /**
+     * Saves what the AI read in an uploaded photo (PRD 5.7), while its sizes are made or after. The
+     * latest reading wins; the person's other devices hear `photo.annotated` and stop reading it themselves.
+     */
+    async annotate(ownerId: string, id: string, input: PhotoAnnotation, deviceId: string | null): Promise<Photo> {
+      const r = await row(ownerId, id);
+      if (r.status !== 'ready' && r.status !== 'processing') throw new AppError('VALIDATION_FAILED', { reason: `This photo is ${r.status}`, status: r.status });
+      const values = { description: input.description, tags: input.tags, model: input.model, updatedAt: now() };
+      await timed('db', () => db.insert(photoAnnotations).values({ photoId: id, ...values }).onConflictDoUpdate({ target: photoAnnotations.photoId, set: values }));
+      await events.publish(ownerId, { type: 'photo.annotated', id, deviceId });
+      return toPhoto(r);
+    },
 
     async start(ownerId: string, input: { contentType: string; bytes: number }) {
       const [r] = await timed('db', () =>

@@ -15,6 +15,11 @@ import { createAiService } from './src/ai';
 import { RECAP_DAYS, RECAP_MAX, recapDue, recapFor, recapFormat, recapProject, resizeRecap, layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
 import type { Prefs } from './src/ui/prefs';
 import { fetchDesign, knownVersion, loadDesigns, markDeleted, syncDesigns } from './src/data/designs';
+import { flushAiRuns, recordAiRun } from './src/data/aiRuns';
+import { photoAnnotation } from './src/data/photos';
+import { flushErrors, reportError } from './src/data/report';
+import { noteTouch } from './src/ui/activity';
+import { shownError } from './src/ui/aiError';
 import { watchChanges } from './src/data/changes';
 import { loadAccount, updateSettings, useAccount } from './src/data/account';
 import { ApiError, asApiError } from './src/data/errors';
@@ -92,7 +97,8 @@ export default function App() {
     <SafeAreaProvider>
       <VariantContext.Provider value={variantValue}>
       <ThemeContext.Provider value={theme}>
-        <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.t.bg }}>
+        {/* Every touch is noted, so photo reading waits until the person is idle (PRD 5.7). */}
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.t.bg }} onTouchStart={noteTouch}>
           <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
           {ready && <Gate account={account} content={content} variant={variant} prefs={prefs} updatePrefs={updatePrefs} />}
           {settingsError && <SettingsErrorCard error={settingsError} onClose={() => setSettingsError(null)} />}
@@ -145,11 +151,12 @@ function readVariant(): Variant {
 function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; prefs: Prefs; updatePrefs: (p: Partial<Prefs>) => void; user: User }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const insets = useInsets();
-  const ai = useMemo(() => createAiService(aiProfile), []);
-  // Free the model's memory (about 2 GB) when the app goes to the background or iOS warns about memory.
+  const ai = useMemo(() => createAiService(aiProfile, recordAiRun), []);
+  // Free the model's memory (about 2 GB) when the app goes to the background or iOS warns about memory,
+  // and send the AI run records and error reports that are waiting.
   useEffect(() => {
     const subs = [
-      AppState.addEventListener('change', (s) => { if (s === 'background') void ai.dispose(); }),
+      AppState.addEventListener('change', (s) => { if (s === 'background') { void ai.dispose(); void flushAiRuns(); void flushErrors(); } }),
       AppState.addEventListener('memoryWarning', () => void ai.dispose()),
     ];
     return () => subs.forEach((x) => x?.remove());
@@ -163,7 +170,7 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
   const editorRef = useRef<Editor | null>(null);
   const designsNow = useRef<Project[] | null>(null);
   useEffect(() => { editorRef.current = editor; designsNow.current = designs; });
-  const fetchAll = () => loadDesigns().then((ds) => { setDesigns(ds); setDesignsError(null); }, (e) => setDesignsError(asApiError(e)));
+  const fetchAll = () => loadDesigns(setSyncError).then((ds) => { setDesigns(ds); setDesignsError(null); }, (e) => setDesignsError(asApiError(e)));
   const reload = () => {
     setSyncError(null);
     setEditor(null);
@@ -184,14 +191,24 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
     const openId = editorRef.current?.project.id;
     if (c.type === 'design.saved' && (c.version ?? 0) > knownVersion(c.id) && c.id !== openId) {
       // A design open here is left alone: its next save finds the newer version and says so.
-      fetchDesign(c.id).then((p) => setDesigns((ds) => (ds ? [p, ...ds.filter((d) => d.id !== p.id)] : ds)), (e) => setSyncError(asApiError(e)));
+      fetchDesign(c.id, setSyncError).then((p) => setDesigns((ds) => (ds ? [p, ...ds.filter((d) => d.id !== p.id)] : ds)), (e) => setSyncError(asApiError(e)));
     } else if (c.type === 'design.deleted') {
       markDeleted(c.id);
       if (c.id === openId) { setEditor(null); setSyncError(ApiError.local('DESIGN_NOT_FOUND')); }
       setDesigns((ds) => (ds ? ds.filter((d) => d.id !== c.id) : ds));
     } else if (c.type === 'photo.ready') {
       const waiting = (designsNow.current ?? []).filter((d) => d.frames.some((f) => f.photo?.id === c.id && !f.photo.uri));
-      for (const d of waiting) fetchDesign(d.id).then((p) => setDesigns((ds) => (ds ? ds.map((x) => (x.id === p.id ? p : x)) : ds)), () => undefined);
+      for (const d of waiting) fetchDesign(d.id, setSyncError).then((p) => setDesigns((ds) => (ds ? ds.map((x) => (x.id === p.id ? p : x)) : ds)), (e) => setSyncError(asApiError(e)));
+    } else if (c.type === 'photo.annotated') {
+      // Another device read this photo: every design here that shows it gets the reading, and this phone won't read it again.
+      photoAnnotation(c.id).then((info) => {
+        if (!info) return;
+        const withInfo = (p: Project): Project => ({ ...p, frames: p.frames.map((f) => (f.photo?.id === c.id ? { ...f, photo: { ...f.photo, ...info } } : f)) });
+        setDesigns((ds) => (ds ? ds.map((d) => (d.frames.some((f) => f.photo?.id === c.id) ? withInfo(d) : d)) : ds));
+        const ed = editorRef.current;
+        const uri = ed?.project.frames.find((f) => f.photo?.id === c.id)?.photo?.uri;
+        if (ed && uri) ed.annotatePhoto(uri, info);
+      }, (e) => setSyncError(asApiError(e)));
     }
   }), []);
   // While a design is open, every edit is written back to the list (and so saved).
@@ -216,7 +233,7 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
   // Photo dump from Home: a new design with the prints and title, then a caption in the background.
   const dump = (photos: Photo[], title: string) => {
     const p = newProject(1080, 1350, dumpName(title));
-    void captionDump(open(applyCommands(p, dumpCommands(p, photos, title))), ai, title);
+    void captionDump(open(applyCommands(p, dumpCommands(p, photos, title))), ai, title).catch((e) => setSyncError(shownError(e)));
   };
   const back = () => { setEditor(null); setAutoMagic(false); };
   // "Make it for me" from the home screen: a new design with the photos, then the assistant arranges it.
@@ -292,8 +309,8 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
       void captionDump(ed, ai, r.title).then(() => {
         const post = ed.project.post;
         if (post) setDesigns((ds) => (ds ?? []).map((d) => (d.id === p.id ? { ...d, post } : d)));
-      });
-    }).catch(() => undefined);
+      }, (e) => reportError(e, 'recap-caption'));
+    }).catch((e) => reportError(e, 'recap'));
   }, [designs === null]); // eslint-disable-line react-hooks/exhaustive-deps
   const recapDesign = designs?.find((d) => d.id === prefs.recapId);
   const recapCard = recapDesign && prefs.recapDone === recapFor().key && !prefs.recapHidden && new Date().getDate() <= RECAP_DAYS ? (

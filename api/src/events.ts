@@ -5,7 +5,7 @@ const CHANNEL = 'framely_events';
 
 /** A change one device made that the person's other devices should pick up (PRD 7.1, sync). */
 export const ChangeEvent = z.object({
-  type: z.enum(['design.saved', 'design.deleted', 'photo.ready', 'photo.failed']),
+  type: z.enum(['design.saved', 'design.deleted', 'photo.ready', 'photo.failed', 'photo.annotated']),
   id: z.uuid(),
   version: z.number().int().optional(),
   /** The device that made the change, so it can skip its own echo. */

@@ -49,6 +49,7 @@ export const ERRORS = {
   RATE_LIMITED: { status: 429, title: 'Too many tries', message: 'Please wait a moment and try again.', action: 'retry', retryable: true },
   SERVICE_UNAVAILABLE: { status: 503, title: 'Framely is unavailable', message: "Framely's servers aren't ready right now.", action: 'retry', retryable: true },
   SERVER_ERROR: { status: 500, title: 'Something went wrong', message: 'Framely hit an unexpected problem. It has been recorded.', action: 'retry', retryable: true },
+  APP_ERROR: { status: 0, title: 'Something went wrong', message: 'Framely hit an unexpected problem on this phone. It has been recorded.', action: 'retry', retryable: true },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -68,3 +69,21 @@ export const ApiErrorBody = z.object({
   }),
 });
 export type ApiErrorBody = z.infer<typeof ApiErrorBody>;
+
+/**
+ * An error the app caught and could not show on a screen, or a crash, reported so it is not lost
+ * (PRD 8: no hidden errors). Never holds the person's photos, captions or prompts.
+ */
+export const ClientErrorReport = z.object({
+  /** The catalogue code, or the error's name for anything else. */
+  code: z.string().min(1).max(60),
+  requestId: z.string().max(80).nullable(),
+  /** Where it happened, e.g. "photo-reading" or "reminders". */
+  where: z.string().min(1).max(80),
+  message: z.string().max(500),
+  stack: z.string().max(4000).nullable(),
+  /** Reports that come in a batch, e.g. after the app was offline. */
+  at: z.iso.datetime(),
+});
+export type ClientErrorReport = z.infer<typeof ClientErrorReport>;
+export const ClientErrorsRequest = z.object({ errors: z.array(ClientErrorReport).min(1).max(50) });

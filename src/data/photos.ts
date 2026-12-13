@@ -79,3 +79,18 @@ export async function photoUri(photoId: string, size: PhotoSizeName = 'preview')
   if (!s) return null;
   return download(s.url, key);
 }
+
+/**
+ * Saves what the AI read in a photo (PRD 5.7). A photo picked on this phone is uploaded first (the
+ * same upload the design waits for). The server keeps one reading per photo for every design.
+ */
+export async function saveAnnotation(photo: { id?: string; uri: string }, info: { description: string; tags: string[] }, model: string): Promise<void> {
+  const id = photo.id ?? (await uploadPhoto(photo.uri));
+  await api('PUT', `/photos/${id}/annotation`, { body: { description: info.description.slice(0, 500), tags: info.tags.slice(0, 12).map((t) => t.slice(0, 40)), model }, schema: Photo });
+}
+
+/** What the AI read in a photo, as the server has it now (after another device read it). */
+export async function photoAnnotation(photoId: string): Promise<{ description: string; tags: string[] } | null> {
+  const p = await api('GET', `/photos/${photoId}`, { schema: Photo });
+  return p.annotation ? { description: p.annotation.description, tags: p.annotation.tags } : null;
+}

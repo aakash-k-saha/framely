@@ -6,6 +6,7 @@ import { createDependencies } from './checks';
 import { ConfigError, loadConfig } from './config';
 import { createDb, runMigrations } from './db/client';
 import pino from 'pino';
+import { createAiRunService } from './ai/service';
 import { createContentService } from './content/service';
 import { createDesignService } from './designs/service';
 import { createEvents } from './events';
@@ -40,12 +41,13 @@ async function main() {
   const events = await createEvents(sql);
   const storage = createStorage(config.s3);
   const designs = createDesignService({ db, events });
+  const aiRuns = createAiRunService({ db });
   const photos = createPhotoService({ db, storage, events, enqueue: jobs.enqueuePhoto });
   const app = await buildApp({
     version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks,
-    accounts: { auth, db }, content: { designs, photos, events, storage }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins,
+    accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins,
   });
-  await jobs.work({ auth, designs, photos });
+  await jobs.work({ auth, designs, photos, aiRuns });
 
   const stop = async (signal: string) => {
     app.log.info({ kind: 'lifecycle', signal }, 'stopping');

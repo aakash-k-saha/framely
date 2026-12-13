@@ -60,5 +60,18 @@ export class ApiError extends Error {
 
 export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
 
-/** Turns anything thrown into an ApiError, so screens have one shape to show. */
-export const asApiError = (e: unknown): ApiError => (isApiError(e) ? e : ApiError.local('SERVER_ERROR'));
+let onUnexpected: (e: unknown, where: string) => void = () => {};
+/** report.ts registers itself here, so this file needs no import of it. */
+export function setUnexpectedErrorHandler(fn: (e: unknown, where: string) => void) {
+  onUnexpected = fn;
+}
+
+/**
+ * Turns anything thrown into an ApiError, so screens have one shape to show. Anything that isn't
+ * already one is a problem on the phone: it is reported (PRD 8) and shown as APP_ERROR with its reason.
+ */
+export function asApiError(e: unknown, where = 'app'): ApiError {
+  if (isApiError(e)) return e;
+  onUnexpected(e, where);
+  return ApiError.local('APP_ERROR', null, { reason: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
+}
