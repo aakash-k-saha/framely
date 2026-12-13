@@ -42,7 +42,7 @@ These rules apply to every feature and every change.
 
 ### 5.1 Accounts
 - Sign-in is required before using the app. Sign in with Apple, Sign in with Google, and email sign-in by one-time code, on iPhone. No passwords stored by Framely.
-- One account can have several sign-in methods linked in Settings, so a person who signed up with Apple on an iPhone can sign in on Android (section 12, D-13).
+- One account can have several sign-in methods linked in Settings, so a person can sign in with any of them on any device.
 - Signing in on another device shows the same designs, photos and settings.
 - Settings lists signed-in devices; any device can be signed out remotely.
 - Delete account in Settings removes all designs, photos, settings and AI records after a 7-day grace period, with the date shown.
@@ -147,8 +147,8 @@ Custom sizes between 320 and 4096 px are also allowed.
 | Error and crash reporting | A hosted service for the app and the API |
 | Environments | Built and tested locally first: the API, Postgres, an S3-compatible store and the log store run on one machine with Docker Compose, and the phone talks to it. Hosted `staging` and `prod` come later, each with its own database, bucket and keys; region planned as Mumbai. |
 | App updates without review | JavaScript changes ship as over-the-air updates (EAS Update). Only native code changes and the bundled AI model need an App Store release. |
-| Build | EAS Build for both platforms; local builds with Xcode (iOS) or Android Studio (Android) |
-| Secure token storage | `expo-secure-store`: iOS Keychain and Android Keystore |
+| Build | EAS Build or Xcode on a Mac |
+| Secure token storage | `expo-secure-store` (iOS Keychain) |
 
 ### 7.2 Data model
 Every table that holds user data has `owner_id`. Ids are UUIDs made by the server.
@@ -266,7 +266,7 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 - Database, backups and storage encrypted at rest with managed keys.
 - Every query is limited to the signed-in owner, and the database enforces the same rule with row-level security.
 - Photos are stored under the owner's id in a private bucket and reached only through signed URLs that expire after 5 minutes.
-- Access tokens last 15 minutes; refresh tokens rotate and can be used once, and reuse ends that device's session. Tokens are kept only in the iOS Keychain or the Android Keystore.
+- Access tokens last 15 minutes; refresh tokens rotate and can be used once, and reuse ends that device's session. Tokens are kept only in the iOS Keychain.
 - Uploads are checked by file content and pixel count. Photo location data is kept (D-7), so it is treated as personal data: readable only by the owner, named in the privacy policy, and deleted with the photo.
 - Rate limits on sign-in, uploads and writes.
 - No secrets in the app or the repo; CI scans for them.
