@@ -10,13 +10,20 @@ import { Caveat_700Bold } from '@expo-google-fonts/caveat/700Bold';
 import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue/400Regular';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Platform, useColorScheme, View } from 'react-native';
+import { AppState, Platform, Text, useColorScheme, View } from 'react-native';
+import type { User } from '@framely/shared';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
 import { RECAP_DAYS, RECAP_MAX, recapDue, recapFor, recapFormat, recapProject, resizeRecap, layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
 import { sampleDesigns } from './src/ui/designs';
-import { DEFAULT_PREFS, loadDesigns, loadPrefs, saveDesigns, savePrefs, type Prefs } from './src/ui/persist/storage';
+import { loadDesigns, loadLocalPrefs, saveDesigns, saveLocalPrefs, type LocalPrefs, type Prefs } from './src/ui/persist/storage';
+import { loadAccount, updateSettings, useAccount } from './src/data/account';
+import { asApiError, type ApiError } from './src/data/errors';
+import { SignInScreen } from './src/ui/SignInScreen';
+import { OfflineScreen } from './src/ui/OfflineScreen';
+import { AccountSheet } from './src/ui/AccountSheet';
+import { ErrorNotice } from './src/ui/ErrorNotice';
 import { Onboarding } from './src/ui/Onboarding';
 import * as SplashScreen from 'expo-splash-screen';
 import { relinkSamples } from './src/ui/samples';
@@ -41,11 +48,31 @@ export default function App() {
   const [fontsLoaded] = useFonts({ Manrope_300Light, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold, PlayfairDisplay_700Bold_Italic, Caveat_700Bold, BebasNeue_400Regular });
   // The theme follows the system until the person picks one with the toggle; that choice is kept.
   const system = useColorScheme();
-  const [prefs, setPrefs] = useState<Prefs | null>(null);
-  useEffect(() => { loadPrefs().then(setPrefs); }, []);
-  const updatePrefs = (p: Partial<Prefs>) => setPrefs((cur) => { const next = { ...(cur ?? DEFAULT_PREFS), ...p }; void savePrefs(next); return next; });
+  // Settings come from the server with the account (PRD 5.1, D-10). Only the recap design's id stays on the
+  // phone, next to designs.json, until designs move to the server in milestone 3.
+  const account = useAccount();
+  useEffect(() => { void loadAccount(); }, []);
+  const [local, setLocal] = useState<LocalPrefs | null>(null);
+  useEffect(() => { loadLocalPrefs().then(setLocal); }, []);
+  const [settingsError, setSettingsError] = useState<ApiError | null>(null);
+  const settings = account.status === 'signedIn' ? account.settings : null;
+  const prefs: Prefs | null = settings && local ? {
+    theme: settings.theme, onboarded: settings.onboarded, recap: settings.recapEnabled,
+    recapDone: settings.recapLastMonth ?? undefined, recapHidden: settings.recapHidden, recapId: local.recapId,
+  } : null;
+  const updatePrefs = (p: Partial<Prefs>) => {
+    if ('recapId' in p) setLocal((cur) => { const next = { ...cur, recapId: p.recapId }; void saveLocalPrefs(next); return next; });
+    const patch = {
+      ...(p.theme !== undefined && { theme: p.theme }),
+      ...(p.onboarded !== undefined && { onboarded: p.onboarded }),
+      ...(p.recap !== undefined && { recapEnabled: p.recap }),
+      ...(p.recapDone !== undefined && { recapLastMonth: p.recapDone }),
+      ...(p.recapHidden !== undefined && { recapHidden: p.recapHidden }),
+    };
+    if (Object.keys(patch).length) updateSettings(patch).catch((e) => setSettingsError(asApiError(e)));
+  };
   const mode: ThemeMode = prefs?.theme ?? (system === 'dark' ? 'dark' : 'light');
-  const ready = fontsLoaded && !!prefs;
+  const ready = fontsLoaded && !!local && account.status !== 'loading';
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   // Local reminders (new trend packs, the monthly recap): planned on the phone once the intro is done.
   useEffect(() => { if (prefs?.onboarded) void syncReminders(prefs.recap); }, [prefs?.onboarded, prefs?.recap]);
@@ -65,13 +92,34 @@ export default function App() {
       <ThemeContext.Provider value={theme}>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.t.bg }}>
           <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
-          {ready && (variant === 'v3' && !prefs.onboarded
-            ? <OnboardingGate onDone={() => updatePrefs({ onboarded: true })} />
-            : <Screens key={variant} variant={variant} prefs={prefs} updatePrefs={updatePrefs} />)}
+          {ready && <Gate account={account} variant={variant} prefs={prefs} updatePrefs={updatePrefs} />}
+          {settingsError && <SettingsErrorCard error={settingsError} onClose={() => setSettingsError(null)} />}
         </GestureHandlerRootView>
       </ThemeContext.Provider>
       </VariantContext.Provider>
     </SafeAreaProvider>
+  );
+}
+
+/** Nothing of the app shows until the account is loaded: sign-in (D-1), offline (D-2), then the intro and Home. */
+function Gate({ account, variant, prefs, updatePrefs }: { account: ReturnType<typeof useAccount>; variant: Variant; prefs: Prefs | null; updatePrefs: (p: Partial<Prefs>) => void }) {
+  const insets = useInsets();
+  if (account.status === 'signedOut') return <SignInScreen reason={account.reason} insets={insets} />;
+  if (account.status === 'unreachable') return <OfflineScreen error={account.error} onRetry={() => void loadAccount()} insets={insets} />;
+  if (account.status !== 'signedIn' || !prefs) return null;
+  if (variant === 'v3' && !prefs.onboarded) return <OnboardingGate onDone={() => updatePrefs({ onboarded: true })} />;
+  return <Screens key={variant} variant={variant} prefs={prefs} updatePrefs={updatePrefs} user={account.user} />;
+}
+
+/** A setting the server didn't save: it has already gone back on screen; this says why. */
+function SettingsErrorCard({ error, onClose }: { error: ApiError; onClose: () => void }) {
+  const insets = useInsets();
+  const t = themeFor('v3', 'dark');
+  return (
+    <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 96, borderRadius: 20, padding: 16, backgroundColor: t.card }}>
+      <ErrorNotice error={error} compact onDark />
+      <Text onPress={onClose} accessibilityRole="button" style={{ color: '#FFFFFF', fontFamily: 'Manrope_700Bold', fontSize: 14, alignSelf: 'flex-end' }}>Close</Text>
+    </View>
   );
 }
 
@@ -88,7 +136,8 @@ function readVariant(): Variant {
   return 'v3';
 }
 
-function Screens({ variant, prefs, updatePrefs }: { variant: Variant; prefs: Prefs; updatePrefs: (p: Partial<Prefs>) => void }) {
+function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; prefs: Prefs; updatePrefs: (p: Partial<Prefs>) => void; user: User }) {
+  const [accountOpen, setAccountOpen] = useState(false);
   const insets = useInsets();
   const ai = useMemo(() => createAiService(), []);
   // Free the model's memory (about 2 GB) when the app goes to the background or iOS warns about memory.
@@ -240,7 +289,7 @@ function Screens({ variant, prefs, updatePrefs }: { variant: Variant; prefs: Pre
             onOpen: (id: string) => { const d = designs.find((x) => x.id === id); if (d) open(d); },
             onCreate: (s: { width: number; height: number }) => open(newProject(s.width, s.height, `Design ${designs.length + 1}`)),
           };
-          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onDump={dump} onCarousel={(n, shape) => open(newCarousel(n, shape, `Carousel ${designs.length + 1}`))} onRename={rename} onDuplicate={duplicate} onDelete={remove} onShareLayout={shareLayout} recap={recapCard} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
+          return variant === 'v3' ? <HomeV3 {...props} onCreateFrom={open} onMagic={magic} onDump={dump} onCarousel={(n, shape) => open(newCarousel(n, shape, `Carousel ${designs.length + 1}`))} onRename={rename} onDuplicate={duplicate} onDelete={remove} onShareLayout={shareLayout} recap={recapCard} onAccount={() => setAccountOpen(true)} /> : <HomeScreen {...props} photoHeader={variant === 'v2'} />;
         })()
       )}
       {!editor && <UndoToast text={deleted ? `Deleted “${deleted.design.name}”` : null} onUndo={restore} bottom={insets.bottom + 100} />}
@@ -248,6 +297,7 @@ function Screens({ variant, prefs, updatePrefs }: { variant: Variant; prefs: Pre
         <UndoToast text={linkNote?.text ?? null} actionText="Open" Icon={ArrowUpRight} undoLabel="Open the link as a friend would"
           onUndo={() => { if (linkNote) openLayoutUrl(linkNote.url); setLinkNote(null); }} bottom={insets.bottom + 100} />
       )}
+      <AccountSheet open={accountOpen} user={user} onClose={() => setAccountOpen(false)} bottomInset={insets.bottom} />
       <LayoutInviteSheet layout={incoming} onClose={() => setIncoming(null)} bottomInset={insets.bottom}
         onUse={(p) => { setIncoming(null); setEditor(null); open({ ...p, name: `Shared layout ${designs.length + 1}` }); }} />
     </View>

@@ -29,7 +29,7 @@ async function main() {
     google: createGoogleVerifier(config.googleClientIds),
     secret: config.authSecret,
   });
-  const app = await buildApp({ version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks, accounts: { auth, db } });
+  const app = await buildApp({ version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks, accounts: { auth, db }, webPreviewOrigins: config.webPreviewOrigins });
   const jobs = await startJobs(config.databaseUrl, auth, app.log);
 
   const stop = async (signal: string) => {

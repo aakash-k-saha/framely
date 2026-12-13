@@ -8,31 +8,41 @@ import type { Photo, Project } from '../../core';
 const KEY = 'framely.designs.v1';
 const PREFS = 'framely.prefs.v1';
 
+/**
+ * The settings screens use. They come from the server with the account (`src/data/account.ts`);
+ * only `recapId` is kept on the phone, because it names a design and designs are still saved here
+ * until milestone 3 moves them to the server.
+ */
 export interface Prefs {
   theme: 'light' | 'dark' | null;
   onboarded: boolean;
+  /** Monthly recap: build it on the 1st and send a reminder. On by default. */
   recap: boolean;
+  /** The month (YYYY-MM) whose recap was last made, so it is made once. */
   recapDone?: string;
   /** The recap design for that month, and whether its Home card was hidden. */
   recapId?: string;
   recapHidden?: boolean;
 }
-export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false, recap: true };
 
-export async function loadPrefs(): Promise<Prefs> {
+/** What still lives on the phone: the recap design's id. */
+export interface LocalPrefs { recapId?: string }
+
+export async function loadLocalPrefs(): Promise<LocalPrefs> {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(PREFS) : null;
-    return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
+    const saved = raw ? JSON.parse(raw) : null;
+    return typeof saved?.recapId === 'string' ? { recapId: saved.recapId } : {};
   } catch {
-    return DEFAULT_PREFS;
+    return {};
   }
 }
 
-export async function savePrefs(p: Prefs): Promise<void> {
+export async function saveLocalPrefs(p: LocalPrefs): Promise<void> {
   try {
     localStorage.setItem(PREFS, JSON.stringify(p));
   } catch {
-    // Storage blocked: the intro shows again next visit, nothing worse.
+    // Storage blocked: the recap card just won't show again this visit.
   }
 }
 

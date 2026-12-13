@@ -16,6 +16,7 @@ const full = {
   SMTP_URL: 'smtp://localhost:1025',
   MAIL_FROM: 'Framely <no-reply@framely.local>',
   GOOGLE_CLIENT_IDS: 'a.apps.googleusercontent.com, b.apps.googleusercontent.com',
+  WEB_PREVIEW_ORIGINS: 'http://localhost:8081',
 };
 
 describe('config', () => {
@@ -35,5 +36,11 @@ describe('config', () => {
       const msg = (e as ConfigError).message;
       for (const k of ['DATABASE_URL', 'S3_BUCKET', 'PORT']) expect(msg).toContain(k);
     }
+  });
+
+  it('lets the web preview in only outside production', () => {
+    expect(loadConfig(full, '1').webPreviewOrigins).toEqual(['http://localhost:8081']);
+    expect(() => loadConfig({ ...full, NODE_ENV: 'production' }, '1')).toThrow(/WEB_PREVIEW_ORIGINS/);
+    expect(loadConfig({ ...full, NODE_ENV: 'production', WEB_PREVIEW_ORIGINS: 'none' }, '1').webPreviewOrigins).toEqual([]);
   });
 });

@@ -17,6 +17,50 @@ Entry format:
 
 ---
 
+## 2026-12-13 13:31 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Milestone 2, the app half: required sign-in, Keychain tokens, devices list, sign out, delete account,
+settings from the server (PRD 5.1, 8, D-1, D-2). Aakash: "once tested notify me".
+**Changes:**
+- `src/data/` (new, PRD 7.5 data layer): `client.ts` (the one API client: request id, device id and app version headers;
+  15 s timeout; access token in memory, refresh token in the Keychain; one shared refresh on `AUTH_EXPIRED`; revoked
+  sign-ins return the app to sign-in), `errors.ts` (`ApiError`, worded from the shared catalogue or the server; a code
+  this build doesn't know still shows the server's wording), `account.ts` (account store: `loadAccount`, email code
+  sign-in, sign-out, settings with roll-back on failure, devices, deletion), `secureStore.ts` / `.web.ts`.
+- `src/ui/SignInScreen.tsx`, `OfflineScreen.tsx`, `ErrorNotice.tsx`, `AccountSheet.tsx` (new): email then 6-digit code
+  (fills from the email on iOS and signs in on the 6th digit); full-screen offline with Try again; the one error
+  component (title, message, action button, Details with code and reference id, Copy); account sheet with devices,
+  remote sign-out, sign out of this phone, delete in 7 days and Keep my account.
+- `App.tsx`: nothing shows until the account loads (sign-in, offline, intro, Home). Settings (theme, intro done, recap
+  on/off, last recap month, recap card hidden) now come from the server; only the recap design id stays in
+  `prefs.json`, next to `designs.json`, until designs move to the server in milestone 3.
+- `src/ui/persist/storage.ts`, `storage.web.ts`: `loadPrefs`/`savePrefs` replaced by `loadLocalPrefs`/`saveLocalPrefs`
+  (recap id only). `Prefs` stays as the shape screens use.
+- `src/ui/HomeV3.tsx`: Account button next to the theme button. `src/ui/Onboarding.tsx`: page 3 no longer says "No
+  account and no uploads".
+- `package.json`, `package-lock.json`: `expo-secure-store ~58.0.4`, `expo-device ~58.0.5` (SDK 58 versions from
+  `expo/bundledNativeModules.json`; `npx expo install` can't reach api.expo.dev from the cloud sandbox). Both are native:
+  **a new development build is needed.**
+- `src/data/__tests__/client.test.ts` (new): 10 tests (headers, offline, unknown codes, refresh and retry, shared
+  refresh, launch with no sign-in, sign-in, unreachable keeps the sign-in, revoked returns to sign-in, settings roll back).
+- `api/src/app.ts`, `config.ts`, `main.ts`, `api/.env.example`, `compose.yaml`, `api/package.json`: new required setting
+  `WEB_PREVIEW_ORIGINS` (CORS for the local web preview; config refuses anything but "none" in production);
+  `@fastify/cors`. Tests in `api/test/config.test.ts`, `api/test/health.test.ts`.
+- `.env.example` (new): `EXPO_PUBLIC_API_URL`; copy to `.env.local` (ignored). `.gitignore`: `public/` (Skia web files).
+- `README.md`: running the accounts tests, signing in on the app. `docs/PRD.md` 13: milestone 2 status; data export
+  moves to milestone 3.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:** Checked in the cloud sandbox: app 86/86, API 34/34, typecheck, lint on all changed files, iOS JS bundle
+(`expo export --platform ios`) builds. In the web preview against the Docker stack: sign-in by email code (code from
+Mailpit), a wrong code shows "That code didn't match", reload keeps the sign-in and skips the intro (setting read from
+the server), a second browser signed in, the devices list showed both, remote sign-out returned the other one to
+sign-in with "Signed out on this device". Not yet checked on an iPhone. Google sign-in in the app needs a Google OAuth
+iOS client id from Aakash (then `@react-native-google-signin/google-signin` or `react-native-nitro-google-signin`).
+Known: the Home hero still says "OFFLINE PHOTO STUDIO / Nothing leaves your phone"; true for photos until milestone 3,
+which changes it.
+**For other agents:** Builder: steps for the milestone 2 iPhone check will come from Aakash.
+
+---
+
 ## 2026-12-13 13:20 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Aakash: "continue", i.e. milestone 2 (accounts and sign-in), PRD 5.1 and 13. This commit is the API half;
 the app screens follow in the next commit. Also answers the 13:14 IST builder entry (FR-043 health checks).

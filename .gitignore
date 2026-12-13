@@ -54,3 +54,6 @@ eval-results/
 # API build output and local settings
 api/dist/
 api/.env
+
+# Skia web files copied by `setup-skia-web public` for the web preview
+public/

@@ -42,7 +42,22 @@ docker compose down              # stop (data is kept in Docker volumes; add -v 
 Every container, volume, network and image is named `framely-…` (for example `framely-postgres`, `framely-postgres-data`, `framely-net`), and host ports are 5480 to 5485, so the stack doesn't mix with other apps' containers. The passwords and keys in `compose.yaml` are for this local stack only.
 
 API work without Docker for the API itself: `cp api/.env.example api/.env`, keep Postgres and storage running in Compose,
-stop the `api` container, then `npm run api:dev`. Checks: `npm run api:test`, `npm run api:typecheck`.
+stop the `api` container, then `npm run api:dev`. Checks: `npm run api:typecheck` and `npm run api:test`. The accounts
+tests need a Postgres with an empty `framely_test` database; set `TEST_DATABASE_URL` (default
+`postgres://framely:framely-local@localhost:5432/framely_test`). To use the Compose Postgres:
+`docker exec framely-postgres createdb -U framely framely_test`, then
+`TEST_DATABASE_URL=postgres://framely:framely-local@localhost:5481/framely_test npm run api:test`.
+
+## Signing in (app)
+
+Sign-in is required. The app reads the API address from `EXPO_PUBLIC_API_URL`: `cp .env.example .env.local` and set it
+(simulator: `http://localhost:5480`; an iPhone on the same Wi-Fi: `http://<your-mac-name>.local:5480`). Enter any email,
+then the 6-digit code from Mailpit (http://localhost:5484). Tokens are kept in the iOS Keychain (`expo-secure-store`),
+which is native code, so the app needs a new development build after pulling this change. Google sign-in on the
+phone waits for a Google OAuth iOS client id; the API turns it on with `GOOGLE_CLIENT_IDS`.
+
+The web preview (`npx setup-skia-web public && npx expo start --web`) talks to the same local API, which allows
+`http://localhost:8081` through `WEB_PREVIEW_ORIGINS`.
 
 ## Install on your own iPhone with a free Apple ID
 

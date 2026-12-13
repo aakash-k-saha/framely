@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { LogController, type FastifyServerOptions } from 'fastify';
+import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -21,6 +22,8 @@ export interface AppOptions {
   checks: Check[];
   /** Accounts and sign-in. Left out only by tests that exercise the framework alone. */
   accounts?: { auth: AuthService; db: Db };
+  /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
+  webPreviewOrigins?: string[];
   /** Where log lines go; stdout unless a test passes its own stream. */
   logStream?: NodeJS.WritableStream;
 }
@@ -61,6 +64,15 @@ export async function buildApp(opts: AppOptions) {
   });
 
   registerErrorHandling(app);
+
+  if (opts.webPreviewOrigins?.length) {
+    await app.register(cors, {
+      origin: opts.webPreviewOrigins,
+      allowedHeaders: ['content-type', 'authorization', HEADERS.requestId, HEADERS.deviceId, HEADERS.appVersion],
+      exposedHeaders: [HEADERS.requestId],
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
+    });
+  }
 
   if (opts.env !== 'production') {
     await app.register(swagger, { openapi: { info: { title: 'Framely API', version: opts.version } }, transform: jsonSchemaTransform });

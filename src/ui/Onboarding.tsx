@@ -22,8 +22,8 @@ const PAGES: { photo: SampleKey; kicker: string; title: string; body: string }[]
   {
     photo: 'reddress',
     kicker: 'PRIVATE BY DESIGN',
-    title: 'Your photos stay on your phone.',
-    body: 'No account and no uploads. The assistant runs on this iPhone, even in flight mode.',
+    title: 'Private by design.',
+    body: 'Only you can see what you make. The assistant runs right on this iPhone, so your photos are never sent to an AI service.',
   },
 ];
 

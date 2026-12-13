@@ -41,3 +41,16 @@ describe('health and readiness', () => {
     expect(result).toMatchObject({ name: 'slow', ok: false, error: 'no answer within 50 ms' });
   });
 });
+
+describe('web preview origins', () => {
+  it('answers the browser preflight for an allowed origin only', async () => {
+    const { buildApp } = await import('../src/app');
+    const app = await buildApp({ version: '1', env: 'development', logLevel: 'silent', checks: [], webPreviewOrigins: ['http://localhost:8081'] });
+    const ask = (origin: string) => app.inject({ method: 'OPTIONS', url: '/health', headers: { origin, 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-device-id' } });
+    const ok = await ask('http://localhost:8081');
+    expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:8081');
+    expect(String(ok.headers['access-control-allow-headers'])).toContain('x-device-id');
+    expect((await ask('https://evil.example')).headers['access-control-allow-origin']).toBeUndefined();
+    await app.close();
+  });
+});

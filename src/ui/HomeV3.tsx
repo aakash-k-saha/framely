@@ -1,4 +1,4 @@
-import { Aperture, ArrowRight, Ellipsis, Flame, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House } from 'lucide-react-native';
+import { Aperture, ArrowRight, Ellipsis, Flame, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House, UserRound } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
@@ -36,7 +36,7 @@ const matches = (d: Project, f: Filter) =>
  * numerals on a card that overlaps the photo, filter chips, quick tools, photo cards with
  * overlaid titles, and a floating glass nav with a raised centre + button.
  */
-export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, onDump, onShareLayout, recap, insets }: {
+export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDuplicate, onDelete, onMagic, onCarousel, onDump, onShareLayout, recap, onAccount, insets }: {
   designs: Project[]; onOpen: (id: string) => void; onCreate: (s: Size) => void; onCreateFrom: (p: Project) => void;
   onMagic: (photos: Photo[]) => void;
   onCarousel: (slides: number, shape: SlideShape) => void;
@@ -44,6 +44,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   onShareLayout: (id: string) => void;
   /** Last month's recap, while it is offered on Home. */
   recap?: React.ReactNode;
+  /** Opens the account sheet (devices, sign out, delete account). */
+  onAccount?: () => void;
   onRename: (id: string, name: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
   insets: { top: number; bottom: number };
 }) {
@@ -87,9 +89,16 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
                 <Text style={styles.brandName}>Framely</Text>
               </View>
             </View>
-            <PressableScale onPress={toggle} style={[styles.round, photoGlass()]} accessibilityRole="button" accessibilityLabel={t.mode === 'light' ? 'Dark mode' : 'Light mode'}>
-              {t.mode === 'light' ? <Moon size={19} color="#FFFFFF" strokeWidth={2} /> : <Sun size={19} color="#FFFFFF" strokeWidth={2} />}
-            </PressableScale>
+            <View style={styles.heroButtons}>
+              <PressableScale onPress={toggle} style={[styles.round, photoGlass()]} accessibilityRole="button" accessibilityLabel={t.mode === 'light' ? 'Dark mode' : 'Light mode'}>
+                {t.mode === 'light' ? <Moon size={19} color="#FFFFFF" strokeWidth={2} /> : <Sun size={19} color="#FFFFFF" strokeWidth={2} />}
+              </PressableScale>
+              {onAccount && (
+                <PressableScale onPress={onAccount} style={[styles.round, photoGlass()]} accessibilityRole="button" accessibilityLabel="Account">
+                  <UserRound size={19} color="#FFFFFF" strokeWidth={2} />
+                </PressableScale>
+              )}
+            </View>
           </View>
           <Animated.View entering={enter(1)}>
             <Text style={[styles.kicker, { color: t.accent }]}>OFFLINE PHOTO STUDIO</Text>
@@ -357,6 +366,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   hero: { height: 540, paddingHorizontal: PAD, paddingBottom: 64, justifyContent: 'space-between', borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden' },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heroButtons: { flexDirection: 'row', gap: 8 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: radius.pill, padding: 6, paddingRight: 16 },
   mark: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   hello: { ...font.medium, fontSize: 11, color: 'rgba(255,255,255,0.75)' },

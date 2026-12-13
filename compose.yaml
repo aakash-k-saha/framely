@@ -88,6 +88,8 @@ services:
       MAIL_FROM: Framely <no-reply@framely.local>
       # "none" turns Google sign-in off until an OAuth client id exists (PRD 5.1).
       GOOGLE_CLIENT_IDS: none
+      # The web design preview (`npx expo start --web`) runs in a browser on this machine.
+      WEB_PREVIEW_ORIGINS: http://localhost:8081
     ports: ["5480:8080"]
     labels:
       framely.logs: "api"

@@ -11,7 +11,11 @@ const file = new File(dir, 'designs.json');
 const photos = new Directory(dir, 'photos');
 const prefsFile = new File(dir, 'prefs.json');
 
-/** Small settings: the theme the person picked (null follows the system) and whether they saw the intro. */
+/**
+ * The settings screens use. They come from the server with the account (`src/data/account.ts`);
+ * only `recapId` is kept on the phone, because it names a design and designs are still saved here
+ * until milestone 3 moves them to the server.
+ */
 export interface Prefs {
   theme: 'light' | 'dark' | null;
   onboarded: boolean;
@@ -23,23 +27,26 @@ export interface Prefs {
   recapId?: string;
   recapHidden?: boolean;
 }
-export const DEFAULT_PREFS: Prefs = { theme: null, onboarded: false, recap: true };
 
-export async function loadPrefs(): Promise<Prefs> {
+/** What still lives on the phone: the recap design's id. */
+export interface LocalPrefs { recapId?: string }
+
+export async function loadLocalPrefs(): Promise<LocalPrefs> {
   try {
-    if (!prefsFile.exists) return DEFAULT_PREFS;
-    return { ...DEFAULT_PREFS, ...JSON.parse(await prefsFile.text()) };
+    if (!prefsFile.exists) return {};
+    const saved = JSON.parse(await prefsFile.text());
+    return typeof saved?.recapId === 'string' ? { recapId: saved.recapId } : {};
   } catch {
-    return DEFAULT_PREFS;
+    return {};
   }
 }
 
-export async function savePrefs(p: Prefs): Promise<void> {
+export async function saveLocalPrefs(p: LocalPrefs): Promise<void> {
   try {
     if (!dir.exists) dir.create({ intermediates: true });
     await prefsFile.write(JSON.stringify(p));
   } catch {
-    // Not worth interrupting anyone over.
+    // Not worth interrupting anyone over: the recap card just won't show again this month.
   }
 }
 

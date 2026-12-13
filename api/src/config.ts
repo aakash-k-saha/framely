@@ -25,6 +25,14 @@ const Env = z.object({
   MAIL_FROM: z.string().min(3),
   /** Comma-separated Google OAuth client ids allowed to sign in, or "none" to switch Google sign-in off. */
   GOOGLE_CLIENT_IDS: z.string().min(1),
+  /**
+   * Browser origins allowed to call the API, comma-separated, or "none". Only for the web design
+   * preview on a developer's machine (D-8); refused in production.
+   */
+  WEB_PREVIEW_ORIGINS: z.string().min(1),
+}).refine((e) => e.NODE_ENV !== 'production' || e.WEB_PREVIEW_ORIGINS.trim() === 'none', {
+  path: ['WEB_PREVIEW_ORIGINS'],
+  message: 'must be "none" in production (the web preview is for development only)',
 });
 
 export type Config = {
@@ -39,6 +47,7 @@ export type Config = {
   smtpUrl: string;
   mailFrom: string;
   googleClientIds: string[];
+  webPreviewOrigins: string[];
 };
 
 export class ConfigError extends Error {
@@ -72,6 +81,10 @@ export function loadConfig(env: Record<string, string | undefined>, version: str
     authSecret: e.AUTH_SECRET,
     smtpUrl: e.SMTP_URL,
     mailFrom: e.MAIL_FROM,
-    googleClientIds: e.GOOGLE_CLIENT_IDS.trim() === 'none' ? [] : e.GOOGLE_CLIENT_IDS.split(',').map((x) => x.trim()).filter(Boolean),
+    googleClientIds: list(e.GOOGLE_CLIENT_IDS),
+    webPreviewOrigins: list(e.WEB_PREVIEW_ORIGINS),
   };
 }
+
+/** A comma-separated setting, where "none" means an empty list. */
+const list = (v: string) => (v.trim() === 'none' ? [] : v.split(',').map((x) => x.trim()).filter(Boolean));
