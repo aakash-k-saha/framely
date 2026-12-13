@@ -1,11 +1,11 @@
 # PRD: Framely - Instagram Canvas Editor (v1, production)
 
-Status: Rewritten 2026-12-13 for the production app. Decisions D-1 to D-7, D-9 and D-10 are settled; D-8 and the Android decisions D-11 to D-13 are open (section 12). No code changes start until they are answered.
+Status: Rewritten 2026-12-13 for the production app. All v1 decisions are settled (section 12). Android is on hold until the iOS version is finished; its notes and decisions are kept in 7.7 and 12.
 
 ## 1. Overview
-Framely is a mobile app for iPhone and Android (React Native; reference devices: iPhone 14 Plus and a recent 8 GB Android phone) for creating Instagram posts, images and stories. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands their photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
+Framely is a mobile app (React Native) for creating Instagram posts, images and stories. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands their photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
 
-Framely is an online app with accounts. All user data (designs, photos, settings, AI results) is stored on Framely's server, so one account shows the same work on every device, iPhone and Android alike. The phone keeps only the app, the on-device AI model and a cache of images. The AI model runs on the phone.
+Framely is an online app with accounts. All user data (designs, photos, settings, AI results) is stored on Framely's server, so one account shows the same work on every device. This version ships on iPhone first (reference device: iPhone 14 Plus); Android follows once iOS is finished (7.7). The phone keeps only the app, the on-device AI model and a cache of images. The AI model runs on the phone.
 
 ## 2. Goals
 1. Create Instagram posts, images, stories and carousels.
@@ -33,6 +33,7 @@ These rules apply to every feature and every change.
 ## 4. Non-goals (v1)
 - Video and reels editing (the reveal video export in 5.14 is the only video).
 - Image generation or AI photo edits (background removal, AI filters).
+- Android, on hold until the iOS version is finished (7.7).
 - A web version (section 12, D-8).
 - Use without a connection. The app shows a clear offline screen instead (section 8).
 - Direct posting to Instagram (v2), API-based AI providers (v3), payments (v4). See section 11.
@@ -40,7 +41,7 @@ These rules apply to every feature and every change.
 ## 5. Features
 
 ### 5.1 Accounts
-- Sign-in is required before using the app. Sign in with Apple, Sign in with Google, and email sign-in by one-time code, on both iPhone and Android. No passwords stored by Framely.
+- Sign-in is required before using the app. Sign in with Apple, Sign in with Google, and email sign-in by one-time code, on iPhone. No passwords stored by Framely.
 - One account can have several sign-in methods linked in Settings, so a person who signed up with Apple on an iPhone can sign in on Android (section 12, D-13).
 - Signing in on another device shows the same designs, photos and settings.
 - Settings lists signed-in devices; any device can be signed out remotely.
@@ -232,8 +233,8 @@ Detail and retention by kind of API (section 12, D-5):
 | Account deletion and data export | Who, when, result. Also in `audit_events`. | 1 year | Audit: as long as the law requires |
 
 
-### 7.7 Android
-Android ships in v1 with the same features, account and data as iOS. What differs:
+### 7.7 Android (on hold)
+Android is on hold until the iOS version is finished. When it starts, it gets the same features, account and data as iOS. The notes below are kept for then:
 
 | Area | Android approach |
 | --- | --- |
@@ -281,8 +282,8 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 - A simple chat edit (move, delete, resize, swap) completes in under 5 s.
 - Reading one photo takes under 10 s; a caption for up to 4 photos takes under 20 s.
 - At least 90% of content references ("the beach photo") and simple commands are understood in testing.
-- One-tap design with 10 photos completes on the reference iPhone and Android devices without a memory crash.
-- A design made on an iPhone opens and edits on an Android phone with the same account, and the other way round.
+- One-tap design with 10 photos completes on an iPhone 14 Plus without a memory crash.
+- A design made on one iPhone opens and edits on another iPhone with the same account.
 - Exports are 1080 px wide per slide and match the canvas.
 
 ## 11. Versions
@@ -306,19 +307,20 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | D-3 | Photos upload as the original with no limit for users; the server makes thumb, preview, large and original sizes (section 7.3). |
 | D-5 | Every API call is logged with the fields and retention in section 7.6, shipped in batches to a separate log store. |
 | D-7 | Photo metadata, including location, is kept as uploaded. |
+| D-8 | Mobile only in v1, iPhone first. A web version is not part of v1; the web preview stays for development only. |
 | D-10 | Everything comes through the API, templates included. Designs on the current test phones are not kept: the new build does not read the old on-phone files, and test phones reinstall the app. |
 
-### Open
-| # | Decision | Recommendation |
+
+### Deferred with Android
+| # | Decision | Recommendation for when Android starts |
 | --- | --- | --- |
 | D-11 | Android AI model file | Start with the same Q4_K_M file on the CPU and measure speed on the reference Android phone. Only if it is too slow, add a Q4_0 file for Android so Adreno GPUs can run it. |
 | D-12 | Android minimum | Android 10 or newer, arm64, 8 GB RAM, with lower-RAM phones excluded in the Play Console so nobody installs an app whose AI cannot run. |
 | D-13 | Same person, different sign-in on each phone | Let people link Apple, Google and email to one account in Settings, and match a new sign-in to an existing account only by a verified email. Apple's Hide My Email addresses will not match a Google email, so linking is done by the person. |
-| D-8 | Web version | Mobile only for now. A web version is possible later, with AI through API providers (v3), because the on-device model cannot run the same way in a browser. The current web preview stays for development, against the local API. |
 
 ## 13. Milestones
-1. Foundations: Android build of today's app on a test phone (model in asset packs, CPU speed and memory measured, reveal video encoder), local setup with Docker Compose (API, Postgres, S3-compatible store, log store), API skeleton, CI with lint, typecheck, tests and secret scan.
-2. Accounts: required sign-in (Apple, Google, email code) on both platforms, linked sign-in methods, sessions, secure token storage, devices list, sign-out, account deletion, data export.
+1. Foundations: local setup with Docker Compose (API, Postgres, S3-compatible store, log store), API skeleton, CI with lint, typecheck, tests and secret scan.
+2. Accounts: required sign-in (Apple, Google, email code), linked sign-in methods, sessions, secure token storage, devices list, sign-out, account deletion, data export.
 3. Designs and photos on the server: API, original upload with resume, photo sizes, image cache, sync across devices, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
 4. Remove on-phone storage: `designs.json`, `prefs.json`, the `photos/` folder, sample photos and designs, the second model folder, and the mock AI fallback.
 5. Content from the server: content releases for templates, packs, themes, sizes, fonts, wording, AI prompts and feature flags; remove the hard-coded versions; over-the-air app updates.

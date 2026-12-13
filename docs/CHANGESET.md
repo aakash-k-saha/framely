@@ -17,6 +17,14 @@ Entry format:
 
 ---
 
+## 2026-12-13 11:40 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash: hold Android; finish this version on iOS first.
+**Changes:**
+- `docs/PRD.md`: Android moved to non-goals as on hold; 7.7 kept as notes for later; D-11 to D-13 moved to "Deferred with Android"; D-8 settled (mobile only, iPhone first); overview, sign-in, success criteria and milestones back to iPhone. All v1 decisions are now settled.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/PRD.md`
+**For other agents:** v1 is iOS only for now. All PRD decisions are settled.
+
 ## 2026-12-13 11:35 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash settled D-3 (original photo upload, server-made sizes), D-5 (log every API call as proposed) and D-7 (keep all photo data, location included).
 **Changes:**
