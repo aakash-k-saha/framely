@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Images, Sparkles } from './icons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOn } from './useResetOn';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MAGIC_MAX, MAGIC_MIN, type Photo } from '../core';
 import { Pill } from './components/Pill';
@@ -24,7 +25,7 @@ export function MagicPicker({ open, onClose, onMake, bottomInset, title = 'Make 
 }) {
   const t = useTheme();
   const [picked, setPicked] = useState<Photo[]>([]);
-  useEffect(() => { if (open) setPicked([]); }, [open]);
+  useResetOn(open, () => setPicked([]));
   const toggle = (p: Photo) => setPicked((cur) => cur.filter((x) => x.uri !== p.uri));
   // Photos chosen so far are kept, so a second trip to the library adds to them.
   const fromLibrary = async () => {

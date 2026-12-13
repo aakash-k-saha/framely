@@ -1,6 +1,7 @@
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { Check, Download, Film, Share } from './icons';
 import { useEffect, useRef, useState } from 'react';
+import { useResetOn } from './useResetOn';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { REVEAL_SECONDS, REVEAL_STYLES, type Project } from '../core';
 import { REVEAL_ICONS, setRevealStyle, useRevealStyle } from './revealStyle';
@@ -25,9 +26,9 @@ export function RevealSheet({ project, open, onClose, bottomInset }: { project: 
   const pw = (project.width / project.height) * ph;
 
   // Live preview: the same timeline drawn small, looping with a short pause on the finished design.
+  useResetOn(open, () => setStage({ k: 'idle' }));
   useEffect(() => {
     if (!open) return;
-    setStage({ k: 'idle' });
     cancelled.current = false;
     let live = true;
     let timer: ReturnType<typeof setInterval> | null = null;

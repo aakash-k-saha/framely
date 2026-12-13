@@ -1,5 +1,6 @@
 import { AlignCenter, AlignLeft, AlignRight, Check, Minus, Plus } from './icons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOn } from './useResetOn';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { FONT_IDS, TEXT_SIZE_RANGE, type Editor, type Frame, type TextAlign } from '../core';
 import { PressableScale } from './components/PressableScale';
@@ -24,7 +25,7 @@ export function TextSheet({ editor, frame, open, onClose, bottomInset }: { edito
   const t = useTheme();
   const tx = frame?.text;
   const [draft, setDraft] = useState(tx?.content ?? '');
-  useEffect(() => { if (open) setDraft(tx?.content ?? ''); }, [open, frame?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useResetOn(open && (frame?.id ?? true), () => setDraft(tx?.content ?? ''));
 
   const set = (c: Partial<NonNullable<typeof tx>>) => frame && editor.run([{ type: 'set_text', id: frame.id, ...c }]);
   const done = () => {

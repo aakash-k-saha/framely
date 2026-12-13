@@ -1,12 +1,13 @@
 import { Canvas, DashPathEffect, Group, Line, Picture, Rect, type SkPicture } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { ImagePlus } from './icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { MIN_FRAME_SIZE, REVEAL_SECONDS, seams, slideCount, snapMove, useEditor, type Editor, type Frame, type RevealStyle } from '../core';
 import { prepareRevealPictures } from './persist/render';
+import { useResetOn } from './useResetOn';
 import { FrameNode } from './FrameNode';
 import { hitTest, toLocal } from './geometry';
 import { live, snapAngle, useLive, wrapAngle } from './livePreview';
@@ -66,7 +67,6 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   // Text boxes are drawn and hit-tested at their measured height.
   const frames = measured(project.frames, fonts);
   const framesRef = useRef(frames);
-  framesRef.current = frames;
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [dragId, setDragId] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -75,17 +75,23 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
   // The reveal, played in place: a clock from 0 to REVEAL_SECONDS that only changes what is drawn.
   const [playT, setPlayT] = useState(0);
   const playingRef = useRef(playing);
-  playingRef.current = playing;
   const endRef = useRef(onPlayEnd);
-  endRef.current = onPlayEnd;
   const lockedRef = useRef(locked);
-  lockedRef.current = locked || playing;
   const lockedTapRef = useRef(onLockedTap ?? onPlayEnd);
-  lockedTapRef.current = onLockedTap ?? onPlayEnd;
+  // The gesture handlers read the latest values through these refs, updated after each render.
+  useLayoutEffect(() => {
+    framesRef.current = frames;
+    playingRef.current = playing;
+    endRef.current = onPlayEnd;
+    lockedRef.current = locked || playing;
+    lockedTapRef.current = onLockedTap ?? onPlayEnd;
+  });
   // Photos and fonts load once per play; the clock starts when they are ready.
   const [picAt, setPicAt] = useState<((t: number) => SkPicture) | null>(null);
+  useResetOn(`${playing}|${playStyle}|${playKey}`, () => setPicAt(null));
+  // The clock starts from 0 each time the pictures are ready.
+  useResetOn(picAt, () => setPlayT(0));
   useEffect(() => {
-    setPicAt(null);
     if (!playing) return;
     let live = true;
     void prepareRevealPictures(project, playStyle).then((f) => { if (live) setPicAt(() => f); });
@@ -96,7 +102,6 @@ export function CanvasView({ editor, onEditText, onFillFrame, slide = 'all', onS
     if (!playing || !picAt) return;
     let raf = 0;
     const t0 = Date.now();
-    setPlayT(0);
     const tick = () => {
       const now = (Date.now() - t0) / 1000;
       if (now >= REVEAL_SECONDS) { setPlayT(REVEAL_SECONDS); endRef.current?.(); return; }

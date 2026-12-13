@@ -1,5 +1,6 @@
 import { Copy, Link2, Trash2, Undo2 } from './icons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOn } from './useResetOn';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { formatLabel, pixelLabel, type Project } from '../core';
@@ -23,12 +24,11 @@ export function DesignActionsSheet({ design, onClose, onRename, onDuplicate, onD
   const t = useTheme();
   const [name, setName] = useState('');
   const [shown, setShown] = useState<Project | null>(null);
-  useEffect(() => {
-    if (design) {
-      setShown(design);
-      setName(design.name);
-    }
-  }, [design]);
+  // The sheet keeps showing the last design while it slides away.
+  useResetOn(design, () => {
+    setShown(design);
+    setName(design!.name);
+  });
 
   const commit = () => {
     const clean = name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);

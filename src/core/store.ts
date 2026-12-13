@@ -3,7 +3,7 @@ import type { AiService, Caption, PhotoDescription } from './ai';
 import { captionTextCommand } from './caption';
 import { expandMacros } from './layout';
 import { isMagicRequest, makeItForMe } from './magic';
-import { validateCommands, type Command } from './commands';
+import { validateCommands } from './commands';
 import { applyCommands } from './executor';
 import { createHistory, push, redo as redoH, undo as undoH, type History } from './history';
 import { newDesignId } from './ids';
@@ -164,4 +164,3 @@ export function useEditor<T>(editor: Editor, pick: (s: EditorState) => T): T {
   return useSyncExternalStore(editor.subscribe, () => pick(editor.getState()));
 }
 
-export type { Command };

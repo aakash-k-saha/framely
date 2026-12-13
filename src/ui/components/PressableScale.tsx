@@ -23,14 +23,14 @@ export function PressableScale({ style, children, pressedScale = 0.94, haptic = 
       {...rest}
       disabled={disabled}
       onPressIn={(e) => {
-        s.value = withSpring(pressedScale, springs.snappy);
+        s.set(withSpring(pressedScale, springs.snappy));
         if (haptic !== 'none' && Platform.OS !== 'web') {
           Haptics.impactAsync(haptic === 'medium' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
         }
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        s.value = withSpring(1, springs.bouncy);
+        s.set(withSpring(1, springs.bouncy));
         onPressOut?.(e);
       }}
       style={[style, anim, disabled && { opacity: 0.35 }]}

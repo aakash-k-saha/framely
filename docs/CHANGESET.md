@@ -17,6 +17,23 @@ Entry format:
 
 ---
 
+## 2026-12-13 16:58 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Finish the remaining development: the app's old lint errors (FR-045), so CI lints the app too.
+**Changes:**
+- `src/ui/useResetOn.ts` (new): resets a sheet's state in the render where it opens, instead of in an effect.
+  Used by `CarouselSheet.tsx`, `DesignActions.tsx`, `DumpSheet.tsx`, `ExportSheet.tsx`, `MagicPicker.tsx`,
+  `RevealSheet.tsx`, `TextSheet.tsx`.
+- `src/ui/CanvasView.tsx`: the refs the gesture handlers read are updated after render (`useLayoutEffect`), and
+  the reveal's picture and clock reset through `useResetOn`.
+- `src/ui/components/PressableScale.tsx`: Reanimated `set()` instead of assigning `.value`.
+- `src/core/store.ts`: no second export of `Command`.
+- `.github/workflows/ci.yml`: the app job now runs `npx eslint App.tsx src`.
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** `npx eslint App.tsx src`: 0 errors (18 warnings, mostly test files that mock before importing). App 108
+tests, typecheck. Web preview: Home, open design, Play (reveal ran with its progress bar) and the Export sheet
+all worked. `npx expo lint` caches results: if it still lists the `Command` error, run `npx eslint` directly.
+**For other agents:** none.
+
 ## 2026-12-13 16:40 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Aakash: finish the remaining development in the cloud. This part: milestone 7 performance and the
 security work that needs no outside accounts.

@@ -1,5 +1,6 @@
 import { ArrowRight, Minus, Plus } from './icons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOn } from './useResetOn';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { CAROUSEL_MAX, CAROUSEL_MIN, type SlideShape } from '../core';
 import { Pill } from './components/Pill';
@@ -19,7 +20,7 @@ export function CarouselSheet({ open, onClose, bottomInset, initial, action, onA
   const t = useTheme();
   const [slides, setSlides] = useState(initial?.slides ?? 3);
   const [shape, setShape] = useState<SlideShape>(initial?.shape ?? 'portrait');
-  useEffect(() => { if (open) { setSlides(initial?.slides ?? 3); setShape(initial?.shape ?? 'portrait'); } }, [open, initial?.slides, initial?.shape]);
+  useResetOn(open, () => { setSlides(initial?.slides ?? 3); setShape(initial?.shape ?? 'portrait'); });
 
   // A small picture of the strip: slides side by side, a print straddling each seam.
   const sw = Math.min(64, 330 / slides);

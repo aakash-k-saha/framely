@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarDays, CalendarRange, Images, Sun } from './icons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOn } from './useResetOn';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { DUMP_MAX, DUMP_MIN, DUMP_RANGES, dumpSpan, type DumpRange, type Photo } from '../core';
 import { PressableScale } from './components/PressableScale';
@@ -41,7 +42,7 @@ export function DumpSheet({ open, onClose, onMake, onChoose, bottomInset }: {
   const t = useTheme();
   const [busy, setBusy] = useState<DumpRange | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { if (open) { setBusy(null); setError(null); } }, [open]);
+  useResetOn(open, () => { setBusy(null); setError(null); });
 
   const run = async (range: DumpRange) => {
     if (busy) return;

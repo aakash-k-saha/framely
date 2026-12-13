@@ -7,7 +7,7 @@ on:
 
 jobs:
   app:
-    name: App typecheck and tests
+    name: App lint, typecheck and tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -17,6 +17,7 @@ jobs:
           cache: npm
       # Scripts are skipped: llama.rn's postinstall downloads native libraries the checks don't need.
       - run: npm ci --ignore-scripts
+      - run: npx eslint App.tsx src
       - run: npm run typecheck
       - run: npm test
 

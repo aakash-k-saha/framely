@@ -2,7 +2,8 @@ import * as Clipboard from 'expo-clipboard';
 import { Check, ChevronRight, Copy, Download, Film, Link2, Share } from './icons';
 import { openLayoutUrl } from './incoming';
 import { shareLayoutLink } from './persist/shareLink';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOn } from './useResetOn';
 import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { layoutLink, ratioLabel, slideCount, slideWidth, type Project } from '../core';
@@ -32,10 +33,9 @@ export function ExportSheet({ project, open, onClose, bottomInset, onReveal }: {
   const [stage, setStage] = useState<Stage>({ k: 'idle' });
   const [label, setLabelState] = useState(labelOn);
   const [linkCopied, setLinkCopied] = useState(false);
-  useEffect(() => { if (open) setLinkCopied(false); }, [open]);
   const shareLayout = async () => setLinkCopied((await shareLayoutLink(project)) === 'copied');
   const setLabel = (v: boolean) => { labelOn = v; setLabelState(v); setStage({ k: 'idle' }); };
-  useEffect(() => { if (open) setStage({ k: 'idle' }); }, [open]);
+  useResetOn(open, () => { setLinkCopied(false); setStage({ k: 'idle' }); });
 
   const n = slideCount(project);
   const carousel = n > 1;
