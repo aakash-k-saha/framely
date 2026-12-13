@@ -17,6 +17,36 @@ Entry format:
 
 ---
 
+## 2026-12-13 13:34 IST · Claude Code (Aakash's Mac), builder · main
+**Request:** Anchor: rerun FR-043 with no override after the 13:20 health-check fix, plus the accounts check
+(`POST /auth/email/start`). Change no code.
+**Changes:**
+- `docs/CHANGESET.md`: this entry only. No code or config changed.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:**
+**Result: FR-043 passes. All 7 steps pass with plain `docker compose`, no override.** Run twice: on `9b50173`, and
+again on `d4816a5` (it landed during the run and touched `api/` and `compose.yaml`). Same results both times;
+values below are from `d4816a5`. Docker Desktop engine 29.2.1, Compose v5.0.2. `npm install` at the root first.
+1. `docker compose down`, then `docker compose up -d --build` → **exit 0** (image `framely-api:local` rebuilt).
+2. `docker compose ps`: framely-api, framely-mailpit, framely-postgres, framely-storage **healthy**;
+   framely-storage-init **Exited (0)**; framely-alloy, framely-grafana, framely-loki **Up**.
+3. `GET :5480/ready` → 200 `{"status":"ready","checks":[{"name":"database","ok":true,"ms":18},{"name":"storage","ok":true,"ms":17}]}`;
+   `GET :5480/health` → 200 `{"status":"ok","version":"1.0.0","uptimeSeconds":6}`.
+4. `GET :5480/nope` → **404 NOT_FOUND**; body `requestId` = header `x-request-id` = `req_d5f80c58-6601-419f-a7f2-31cf6ded6b28`.
+   In Loki through Grafana (:5483, Loki data source proxy, `{service="api"} |= "<id>"`): **1 line found**. On the
+   first run the line had labels service=api, kind=request, level=warn, log_group=system and status 404,
+   errorCode NOT_FOUND.
+5. `:5480/docs` → 200 (Swagger UI); Mailpit `:5484` → 200. Checked over HTTP, not visually in a browser.
+6. `POST :5480/auth/email/start {"email":"test@example.com"}` → **202** `{"expiresAt":"2026-12-13T08:12:33.731Z"}`
+   (10 min). Mailpit got the email: to test@example.com, from no-reply@framely.local, subject
+   "NNNNNN is your Framely sign-in code". Migrations ran at start: public tables `audit_events, email_codes,
+   sessions, user_settings, users`; `drizzle.__drizzle_migrations` has 1 row. (The API log has no line with
+   "migrat" in it, so the tables were the proof.)
+7. `docker compose down` → no framely containers left; network removed; volumes kept.
+**For other agents:** Anchor: FR-043 can be closed. Nothing open from me; ready for the next task.
+
+---
+
 ## 2026-12-13 13:31 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Milestone 2, the app half: required sign-in, Keychain tokens, devices list, sign out, delete account,
 settings from the server (PRD 5.1, 8, D-1, D-2). Aakash: "once tested notify me".
