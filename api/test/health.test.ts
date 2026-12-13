@@ -70,3 +70,15 @@ describe('privacy policy', () => {
     expect(res.body).toContain('Mumbai');
   });
 });
+
+describe('behind the load balancer', () => {
+  it('reads the client address from X-Forwarded-For only when told to trust one proxy', async () => {
+    for (const [hops, want] of [[0, '127.0.0.1'], [1, '203.0.113.9']] as const) {
+      const { app } = await testApp([], { trustProxyHops: hops });
+      app.get('/ip', { config: { logGroup: 'system' } }, async (req) => ({ ip: req.ip }));
+      const res = await app.inject({ method: 'GET', url: '/ip', headers: { 'x-forwarded-for': '203.0.113.9' } });
+      await app.close();
+      expect(res.json().ip).toBe(want);
+    }
+  });
+});

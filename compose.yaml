@@ -81,6 +81,7 @@ services:
       S3_PUBLIC_ENDPOINT: http://${FRAMELY_PUBLIC_HOST:-localhost}:5482
       S3_REGION: ap-south-1
       S3_BUCKET: framely-local
+      S3_CREDENTIALS: keys
       S3_ACCESS_KEY_ID: framely
       S3_SECRET_ACCESS_KEY: framely-local-secret
       S3_FORCE_PATH_STYLE: "true"
@@ -96,6 +97,7 @@ services:
       SENTRY_DSN: none
       OPERATOR_NAME: Framely
       PRIVACY_CONTACT_EMAIL: privacy@framely.app
+      TRUST_PROXY_HOPS: "0"
     ports: ["5480:8080"]
     labels:
       framely.logs: "api"

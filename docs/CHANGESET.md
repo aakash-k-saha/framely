@@ -17,7 +17,50 @@ Entry format:
 
 ---
 
-## 2026-12-13 17:55 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+## 2026-12-13 17:50 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: finish the remaining development, deciding by industry practice. This part: hosting for
+`staging` and `prod` (decision D-17, AWS Mumbai), built so that only account values need adding, and the PRD record
+of decisions D-15 to D-18.
+**Changes:**
+- `deploy/aws/*.tf` (new): Terraform for one environment in `ap-south-1`. Private network over two zones (NAT; S3
+  gateway endpoint so photos skip NAT), ECS Fargate API behind an HTTPS load balancer (TLS 1.2+, HTTP redirects,
+  certificate and DNS in Route 53), RDS PostgreSQL 18 (encrypted, private, SSL forced, 14 days of backups;
+  Multi-AZ and deletion protection by variable), private photo bucket (encrypted, versioned, HTTPS-only, deleted
+  versions gone after 14 days), SES with DKIM for sign-in email, secrets in Secrets Manager, ECR with scanning,
+  CloudWatch logs (90 days), email alarms (5xx, no healthy task, database CPU and space). The deploy rolls back by
+  itself when new tasks never get healthy.
+- `deploy/aws/environments/` (new): `staging` and `prod` variables (values marked CHANGE come from Aakash's
+  accounts) and backend settings. `deploy/aws/bootstrap/` (new): once per AWS account, the state bucket and the
+  role GitHub Actions deploys with through OpenID Connect, limited to the `staging` and `prod` GitHub environments.
+- `deploy/aws/tests/plan.tftest.hcl` (new): `terraform test` plans staging and prod against a mocked AWS and checks
+  the shapes (encryption, private database, task role for storage, prod across two zones).
+- `.github/workflows/deploy.yml` (new): after CI passes on main, deploys staging: builds and pushes the API image,
+  applies Terraform, waits for healthy tasks, checks `/health`, `/ready` and `/privacy`. Prod by hand. Does nothing
+  until the `AWS_DEPLOY_ROLE_ARN` repository variable exists. `.github/workflows/ci.yml`: new Terraform job (format,
+  validate, test).
+- `api/src/config.ts`, `api/src/storage.ts`, `api/src/checks.ts`: `S3_CREDENTIALS` = `keys` (local) or `task-role`
+  (hosted: the container's IAM role, so no storage key exists). `TRUST_PROXY_HOPS` (0 local, 1 behind the load
+  balancer) in `api/src/app.ts`, so rate limits count the phone's address, not the load balancer's.
+  `api/.env.example`, `compose.yaml`, `api/test/config.test.ts`, `api/test/db.ts`, `api/test/health.test.ts` follow.
+- `api/src/routes/privacy.ts`: says backup copies of deleted data are gone within a further 14 days (the bucket and
+  database settings above).
+- `docs/PRD.md`: decisions D-15 (Sentry), D-16 (EAS Update), D-17 (AWS Mumbai), D-18 (Google sign-in library);
+  tech table, hosted logging (CloudWatch, one 90-day retention instead of per-group periods, noted as a
+  deviation from 7.6), App Store privacy labels in section 9, milestones 2, 5, 6 and 7.
+- `README.md`: Google sign-in setup, "Crash reporting, app updates and builds" (each value and what it switches
+  on), "Hosting (AWS Mumbai)" (first-time steps and how deploys run). `.env.example`: the optional app values.
+  `.gitignore`: Terraform working files and state.
+- `docs/CHANGESET.md`: the entry below this one said 17:55; its commit was at 17:35.
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** API 72 tests, app 112 tests, typecheck, eslint 0 errors; `terraform validate` and `terraform test` (3
+runs) pass with Terraform 1.17.3 and AWS provider 6.75 (installed here from releases.hashicorp.com, since
+registry.terraform.io is blocked in this sandbox). Docker stack rebuilt with the new settings: `/ready` and the web
+flow pass. No `.terraform.lock.hcl` is committed yet: generate it on the first real `terraform init` with
+`terraform providers lock -platform=darwin_arm64 -platform=linux_amd64` and commit it.
+**For other agents:** an existing `api/.env` needs `S3_CREDENTIALS=keys` and `TRUST_PROXY_HOPS=0` (see
+`api/.env.example`), or the API stops at start naming them.
+
+## 2026-12-13 17:35 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Aakash: finish the remaining development. This part: Google sign-in in the app (FR-054) and the
 privacy policy (milestone 7).
 **Changes:**

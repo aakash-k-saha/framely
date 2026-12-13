@@ -41,6 +41,8 @@ export interface AppOptions {
   releases?: { service: ContentService; storage: Storage };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
   webPreviewOrigins?: string[];
+  /** Proxies in front whose X-Forwarded-For is trusted for the client address (1 behind the AWS load balancer). */
+  trustProxyHops?: number;
   /** Who runs the service, named on the privacy page (GET /privacy). */
   operator?: Operator;
   /** Told about every unexpected error (crash reporting, D-15). */
@@ -63,6 +65,8 @@ export async function buildApp(opts: AppOptions) {
     genReqId: (req) => requestIdFrom(req.headers[HEADERS.requestId], () => `req_${randomUUID()}`),
     requestIdHeader: false,
     bodyLimit: 1024 * 1024,
+    // Trust the nearest `hops` proxies (the load balancer), so req.ip is the phone's address.
+    trustProxy: (_addr: string, hop: number) => hop < (opts.trustProxyHops ?? 0),
   }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);

@@ -49,7 +49,7 @@ async function main() {
   const photos = createPhotoService({ db: appDb, systemDb: db, storage, events, enqueue: jobs.enqueuePhoto });
   const app = await buildApp({
     version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks,
-    accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns, appDb }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins, operator: config.operator,
+    accounts: { auth, db }, content: { designs, photos, events, storage, aiRuns, appDb }, releases: { service: createContentService({ db }), storage }, webPreviewOrigins: config.webPreviewOrigins, operator: config.operator, trustProxyHops: config.trustProxyHops,
     onUnexpectedError: report ? (err, requestId, userId) => report(err, { requestId, userId }) : undefined,
   });
   await jobs.work({ auth, designs, photos, aiRuns });

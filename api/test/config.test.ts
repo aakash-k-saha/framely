@@ -10,6 +10,7 @@ const full = {
   S3_PUBLIC_ENDPOINT: 'http://localhost:8333',
   S3_REGION: 'ap-south-1',
   S3_BUCKET: 'framely-local',
+  S3_CREDENTIALS: 'keys',
   S3_ACCESS_KEY_ID: 'framely',
   S3_SECRET_ACCESS_KEY: 'secret',
   S3_FORCE_PATH_STYLE: 'true',
@@ -21,6 +22,7 @@ const full = {
   SENTRY_DSN: 'none',
   OPERATOR_NAME: 'Framely',
   PRIVACY_CONTACT_EMAIL: 'privacy@framely.app',
+  TRUST_PROXY_HOPS: '0',
 };
 
 describe('config', () => {
@@ -52,5 +54,12 @@ describe('config', () => {
     expect(() => loadConfig({ ...full, NODE_ENV: 'production', WEB_PREVIEW_ORIGINS: 'none' }, '1')).toThrow(/SENTRY_DSN/);
     expect(loadConfig(full, '1').sentryDsn).toBeNull();
     expect(loadConfig({ ...full, SENTRY_DSN: 'https://k@o1.ingest.sentry.io/2' }, '1').sentryDsn).toBe('https://k@o1.ingest.sentry.io/2');
+  });
+  it('takes storage keys only with S3_CREDENTIALS=keys, and none with the task role', () => {
+    const { S3_ACCESS_KEY_ID: _a, S3_SECRET_ACCESS_KEY: _s, ...noKeys } = full;
+    expect(loadConfig({ ...noKeys, S3_CREDENTIALS: 'task-role' }, '1').s3.credentials).toBeNull();
+    expect(loadConfig(full, '1').s3.credentials).toEqual({ accessKeyId: 'framely', secretAccessKey: 'secret' });
+    expect(() => loadConfig({ ...full, S3_CREDENTIALS: 'task-role' }, '1')).toThrow(/S3_ACCESS_KEY_ID/);
+    expect(() => loadConfig({ ...noKeys, S3_CREDENTIALS: 'keys' }, '1')).toThrow(/S3_ACCESS_KEY_ID/);
   });
 });

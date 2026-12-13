@@ -18,8 +18,13 @@ const Env = z.object({
   S3_PUBLIC_ENDPOINT: z.url(),
   S3_REGION: z.string().min(1),
   S3_BUCKET: z.string().min(3),
-  S3_ACCESS_KEY_ID: z.string().min(1),
-  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  /**
+   * How the API proves itself to storage: "keys" (the two keys below; local SeaweedFS) or "task-role" (the
+   * IAM role AWS gives the running container; hosted, so no storage key exists anywhere).
+   */
+  S3_CREDENTIALS: z.enum(['keys', 'task-role']),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   S3_FORCE_PATH_STYLE: bool,
   /** Signs access tokens and keys the hashes of codes, refresh tokens and IPs. At least 32 characters. */
   AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
@@ -37,9 +42,14 @@ const Env = z.object({
   /** Who runs Framely and how to reach them, shown on the privacy policy page (GET /privacy). */
   OPERATOR_NAME: z.string().min(2),
   PRIVACY_CONTACT_EMAIL: z.email(),
+  /** Proxies in front of the API whose client address to trust: 0 locally, 1 behind the AWS load balancer. Rate limits count by this address. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(3),
 }).refine((e) => e.NODE_ENV !== 'production' || e.WEB_PREVIEW_ORIGINS.trim() === 'none', {
   path: ['WEB_PREVIEW_ORIGINS'],
   message: 'must be "none" in production (the web preview is for development only)',
+}).refine((e) => (e.S3_CREDENTIALS === 'keys') === Boolean(e.S3_ACCESS_KEY_ID && e.S3_SECRET_ACCESS_KEY), {
+  path: ['S3_ACCESS_KEY_ID'],
+  message: 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are needed with S3_CREDENTIALS=keys, and must be left out with task-role',
 }).refine((e) => e.NODE_ENV !== 'production' || e.SENTRY_DSN !== 'none', {
   path: ['SENTRY_DSN'],
   message: 'must be set in production (crash reporting is required when hosted)',
@@ -52,7 +62,9 @@ export type Config = {
   logLevel: z.infer<typeof Env>['LOG_LEVEL'];
   version: string;
   databaseUrl: string;
-  s3: { endpoint: string; publicEndpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string; forcePathStyle: boolean };
+  /** credentials null: the AWS SDK takes the container's IAM role (S3_CREDENTIALS=task-role). */
+  s3: { endpoint: string; publicEndpoint: string; region: string; bucket: string; credentials: { accessKeyId: string; secretAccessKey: string } | null; forcePathStyle: boolean };
+  trustProxyHops: number;
   authSecret: string;
   smtpUrl: string;
   mailFrom: string;
@@ -87,8 +99,7 @@ export function loadConfig(env: Record<string, string | undefined>, version: str
       publicEndpoint: e.S3_PUBLIC_ENDPOINT,
       region: e.S3_REGION,
       bucket: e.S3_BUCKET,
-      accessKeyId: e.S3_ACCESS_KEY_ID,
-      secretAccessKey: e.S3_SECRET_ACCESS_KEY,
+      credentials: e.S3_CREDENTIALS === 'keys' ? { accessKeyId: e.S3_ACCESS_KEY_ID!, secretAccessKey: e.S3_SECRET_ACCESS_KEY! } : null,
       forcePathStyle: e.S3_FORCE_PATH_STYLE,
     },
     authSecret: e.AUTH_SECRET,
@@ -98,6 +109,7 @@ export function loadConfig(env: Record<string, string | undefined>, version: str
     webPreviewOrigins: list(e.WEB_PREVIEW_ORIGINS),
     sentryDsn: e.SENTRY_DSN === 'none' ? null : e.SENTRY_DSN,
     operator: { name: e.OPERATOR_NAME, contactEmail: e.PRIVACY_CONTACT_EMAIL },
+    trustProxyHops: e.TRUST_PROXY_HOPS,
   };
 }
 

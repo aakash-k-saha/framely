@@ -1,0 +1,81 @@
+# Deploys the API to AWS (deploy/aws). Staging deploys by itself after CI passes on main; prod is started by
+# hand (Actions > Deploy > Run workflow) and waits for a reviewer when the "prod" GitHub environment asks for one.
+# Does nothing until the repository has the AWS_DEPLOY_ROLE_ARN variable (the Hosting section of README.md).
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # AWS sign-in through OpenID Connect: no AWS key is stored in GitHub
+
+jobs:
+  deploy:
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    env:
+      ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      AWS_REGION: ap-south-1
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_sentry_dsn: ${{ vars.SENTRY_DSN_API }}
+      TF_VAR_google_client_ids: ${{ vars.GOOGLE_CLIENT_IDS || 'none' }}
+    defaults:
+      run:
+        working-directory: deploy/aws
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+      - name: terraform init
+        run: terraform init -input=false -backend-config=environments/$ENVIRONMENT.backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      # The image registry must exist before the first image is pushed into it.
+      - name: Image registry
+        run: terraform apply -input=false -auto-approve -var-file=environments/$ENVIRONMENT.tfvars -var image_tag=$SHA -target=aws_ecr_repository.api
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - name: Build and push the API image
+        working-directory: .
+        run: |
+          repo="${{ steps.ecr.outputs.registry }}/framely-$ENVIRONMENT-api"
+          if aws ecr describe-images --repository-name "framely-$ENVIRONMENT-api" --image-ids imageTag=$SHA >/dev/null 2>&1; then
+            echo "Image $SHA is already pushed."
+          else
+            docker build -f api/Dockerfile -t "$repo:$SHA" .
+            docker push "$repo:$SHA"
+          fi
+      - name: terraform apply
+        run: terraform apply -input=false -auto-approve -var-file=environments/$ENVIRONMENT.tfvars -var image_tag=$SHA
+      - name: Wait for the new API to be serving
+        run: aws ecs wait services-stable --cluster framely-$ENVIRONMENT --services api
+      - name: Check the hosted API
+        run: |
+          url=$(terraform output -raw api_url)
+          curl -fsS "$url/health"
+          curl -fsS "$url/ready"
+          curl -fsS -o /dev/null "$url/privacy"

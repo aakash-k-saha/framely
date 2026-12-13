@@ -15,7 +15,7 @@ export const UPLOAD_LINK_SECONDS = 15 * 60;
 const client = (c: Config['s3'], endpoint: string) =>
   new S3Client({
     endpoint, region: c.region, forcePathStyle: c.forcePathStyle,
-    credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
+    ...(c.credentials ? { credentials: c.credentials } : {}),
     requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED',
   });
 

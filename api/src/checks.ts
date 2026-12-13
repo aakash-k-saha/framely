@@ -28,7 +28,7 @@ export function createDependencies(config: Config) {
     endpoint: config.s3.endpoint,
     region: config.s3.region,
     forcePathStyle: config.s3.forcePathStyle,
-    credentials: { accessKeyId: config.s3.accessKeyId, secretAccessKey: config.s3.secretAccessKey },
+    ...(config.s3.credentials ? { credentials: config.s3.credentials } : {}),
   });
   const checks: Check[] = [
     { name: 'database', run: () => timed('db', async () => void (await sql`select 1`)) },

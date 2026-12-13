@@ -60,6 +60,23 @@ jobs:
       - run: npm run api:test
       - run: npm run build --workspace=@framely/api
 
+  infra:
+    name: Hosting (Terraform)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/aws
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      # Plans staging and prod against a mocked AWS (tests/plan.tftest.hcl): no account needed.
+      - run: terraform test
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest

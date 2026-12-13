@@ -27,8 +27,7 @@ export const TEST_S3 = {
   publicEndpoint: process.env.TEST_S3_ENDPOINT ?? 'http://localhost:5482',
   region: 'ap-south-1',
   bucket: 'framely-test',
-  accessKeyId: 'framely',
-  secretAccessKey: 'framely-local-secret',
+  credentials: { accessKeyId: 'framely', secretAccessKey: 'framely-local-secret' },
   forcePathStyle: true,
 };
 let bucketReady = false;
@@ -45,7 +44,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
   const { db: appDb, sql: appSql } = createDb(TEST_DB_URL, { as: 'app', max: 4 });
   await sql`truncate users, sessions, email_codes, user_settings, audit_events, designs, photos, photo_variants, photo_annotations, ai_runs, content_releases restart identity cascade`;
   if (!bucketReady) {
-    const s3 = new S3Client({ endpoint: TEST_S3.endpoint, region: TEST_S3.region, forcePathStyle: true, credentials: { accessKeyId: TEST_S3.accessKeyId, secretAccessKey: TEST_S3.secretAccessKey } });
+    const s3 = new S3Client({ endpoint: TEST_S3.endpoint, region: TEST_S3.region, forcePathStyle: true, credentials: TEST_S3.credentials });
     await s3.send(new CreateBucketCommand({ Bucket: TEST_S3.bucket })).catch((e: { name?: string }) => {
       if (e.name !== 'BucketAlreadyOwnedByYou' && e.name !== 'BucketAlreadyExists') throw e;
     });

@@ -89,8 +89,12 @@ release at start and each time it comes back to the foreground, and keeps it in 
 Sign-in is required. The app reads the API address from `EXPO_PUBLIC_API_URL`: `cp .env.example .env.local` and set it
 (simulator: `http://localhost:5480`; an iPhone on the same Wi-Fi: `http://<your-mac-name>.local:5480`). Enter any email,
 then the 6-digit code from Mailpit (http://localhost:5484). Tokens are kept in the iOS Keychain (`expo-secure-store`),
-which is native code, so the app needs a new development build after pulling this change. Google sign-in on the
-phone waits for a Google OAuth iOS client id; the API turns it on with `GOOGLE_CLIENT_IDS`.
+which is native code, so the app needs a new development build after pulling this change.
+
+Google sign-in: create an OAuth client of type iOS in Google Cloud (bundle id of the build), then build the app with
+`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=<id>.apps.googleusercontent.com` (it adds the URL scheme Google needs) and give
+the API the same id in `GOOGLE_CLIENT_IDS`. Without the id the button is not shown; the web preview never shows it.
+The privacy policy is served by the API at `/privacy` and linked from sign-in and Account.
 
 Designs and photos are kept on the server only. Photos upload straight to storage with signed links, so an iPhone
 must reach storage too: start the stack with `FRAMELY_PUBLIC_HOST=<your-mac-name>.local docker compose up -d`
@@ -98,6 +102,52 @@ must reach storage too: start the stack with `FRAMELY_PUBLIC_HOST=<your-mac-name
 
 The web preview (`npx setup-skia-web public && npx expo start --web`) talks to the same local API, which allows
 `http://localhost:8081` through `WEB_PREVIEW_ORIGINS`.
+
+## Crash reporting, app updates and builds
+
+Each is switched on by a value and is off without it; nothing else changes.
+
+| Value | Where | What it switches on |
+| --- | --- | --- |
+| `EXPO_PUBLIC_SENTRY_DSN` | app build (`.env.local` or EAS environment variables) | Crash reports from the app to Sentry: account id only, no email, no IP, query strings cut |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | EAS environment variables (the token as a secret) | Source maps uploaded with each build, so stack traces are readable |
+| `SENTRY_DSN` | API (`api/.env`, required when hosted) | Unexpected API errors and failed jobs to Sentry, tagged with the request id the user sees |
+| `EAS_PROJECT_ID` | app build | Over-the-air updates through EAS Update (`npx eas-cli@latest init` prints it) |
+| `EXPO_PUBLIC_APP_ENV` | app build | The environment name crash reports carry (`staging`, `production`) |
+
+Builds (`eas.json`): `development` (development client, channel `development`), `preview` (internal install, channel
+`staging`, talks to the staging API) and `production` (App Store, channel `production`). Set `EXPO_PUBLIC_API_URL` and
+the values above per EAS environment on expo.dev. JavaScript-only changes ship with
+`npx eas-cli@latest update --channel staging` (then `production`); the app checks on launch and uses the update on
+the next start. An update reaches only builds of the same app version (`runtimeVersion` follows the version), so a
+change with native code needs a new build. Create the Sentry organisation in its EU data region; the privacy policy
+names Sentry as a processor.
+
+## Hosting (AWS Mumbai)
+
+`deploy/aws` is Terraform for `staging` and `prod`, each a separate copy in `ap-south-1`: a private network over two
+zones, the API on ECS Fargate behind an HTTPS load balancer (TLS 1.2+, HTTP redirects), PostgreSQL on RDS (encrypted,
+private, 14 days of backups; prod has a standby in the second zone and deletion protection), a private encrypted
+photo bucket (versioned; deleted versions go after 14 days), sign-in email through SES, secrets in Secrets Manager,
+logs in CloudWatch (90 days) and email alarms. The API reaches storage with its IAM role, so no storage key exists.
+`terraform test` in `deploy/aws` plans both environments against a mocked AWS; CI runs it.
+
+First time, once per AWS account:
+
+1. A domain in Route 53 (its hosted zone id goes in the tfvars).
+2. `cd deploy/aws/bootstrap && terraform init && terraform apply -var github_repo=aakash-k-saha/framely`. It makes the
+   state bucket and the role GitHub Actions deploys with (OpenID Connect: no AWS key in GitHub).
+3. Fill in the values marked `CHANGE` in `deploy/aws/environments/staging.tfvars` and `prod.tfvars`.
+4. In GitHub, repository Settings > Environments: create `staging` and `prod` (give `prod` required reviewers). Under
+   Settings > Variables: `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET` (bootstrap prints both), `SENTRY_DSN_API`, and
+   `GOOGLE_CLIENT_IDS`.
+5. Ask AWS to move SES out of the sandbox, so sign-in codes reach every address.
+
+Then every push to `main` that passes CI deploys staging (`.github/workflows/deploy.yml`); prod is deployed with
+Actions > Deploy > Run workflow > `prod`. Each deploy builds the API image, applies Terraform with it, waits for the new
+tasks to be healthy (a failing deploy rolls back by itself) and checks `/health`, `/ready` and `/privacy`. Migrations
+run when the API starts, one task at a time. The app build for each environment gets `api_url` from
+`terraform output` as `EXPO_PUBLIC_API_URL`.
 
 ## Install on your own iPhone with a free Apple ID
 

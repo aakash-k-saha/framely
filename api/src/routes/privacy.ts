@@ -64,6 +64,7 @@ td,th{border-top:1px solid #e4e4e8;padding:8px 6px;text-align:left;vertical-alig
 <li>A deleted design and its photos: removed for good after 7 days.</li>
 <li>A deleted account: everything is removed 7 days after you ask (you can change your mind until then).</li>
 <li>Photos added but never saved in a design: removed after a day.</li>
+<li>Backup copies of anything deleted are gone within a further 14 days.</li>
 <li>AI use records: 90 days. Request logs: 90 days. Error and crash reports: up to 90 days.</li>
 <li>Security records of sign-ins, account deletion and data downloads: 1 year, or longer only where the law requires.</li>
 </ul>
