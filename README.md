@@ -56,6 +56,10 @@ owner and allowed to create roles the first time the migration runs (the Compose
 database use its admin user, or run `CREATE ROLE framely_app NOLOGIN; GRANT framely_app TO <user>;` first). A test
 database needs the same.
 
+Backup restore test: `./scripts/restore-test.sh` dumps the database, restores it into a new database and checks every
+table's row count and row-level security (local stack by default; set `CONTAINER=""` and the `PG*` variables for a
+hosted database).
+
 ## Content releases
 
 Templates, trend packs, size presets, text colours, feature flags, the AI's prompts and settings, the four text

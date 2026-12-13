@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, CalendarRange, Images, Sun } from 'lucide-react-native';
+import { ArrowRight, CalendarDays, CalendarRange, Images, Sun } from './icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { DUMP_MAX, DUMP_MIN, DUMP_RANGES, dumpSpan, type DumpRange, type Photo } from '../core';

@@ -1,8 +1,8 @@
-import { Aperture, ArrowRight, Ellipsis, Flame, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House, UserRound } from 'lucide-react-native';
+import { Aperture, ArrowRight, Ellipsis, Flame, Images, LayoutGrid, LayoutTemplate, Moon, Plus, Ratio, Smartphone, Sparkles, Square, Sun, House, UserRound } from './icons';
 import { useMemo, useRef, useState } from 'react';
 import { release, useContent } from '../data/content';
-import { Image, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
+import { FlatList, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeInRight } from 'react-native-reanimated';
 import { formatLabel, livePacks, pastPacks, projectFromTemplate, templateFormats, templatesFor, type Photo, type Project, type SlideShape, type TemplateFormat } from '../core';
 import { CarouselSheet } from './CarouselSheet';
 import { DumpSheet } from './DumpSheet';
@@ -52,7 +52,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
 }) {
   const t = useTheme();
   const toggle = useThemeToggle();
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = useRef<FlatList<Project[]>>(null);
   const [designsY, setDesignsY] = useState(0);
   const [newOpen, setNewOpen] = useState(false);
   const [size, setSize] = useState<Size>({ width: 1080, height: 1350 });
@@ -76,6 +76,8 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
   const actionsFor = designs.find((d) => d.id === actionsId) ?? null;
   const photos = designs.reduce((n, d) => n + d.frames.length, 0);
   const shown = designs.filter((d) => matches(d, filter));
+  // Two cards a row, in a recycled list: only the rows near the screen are drawn (PRD 5.8).
+  const rows = useMemo(() => Array.from({ length: Math.ceil(shown.length / 2) }, (_, i) => shown.slice(i * 2, i * 2 + 2)), [shown]);
   const tools = [
     { label: 'Post', sub: '4:5', Icon: Smartphone, size: sizeOf('portrait') },
     { label: 'Square', sub: '1:1', Icon: Square, size: sizeOf('square') },
@@ -84,7 +86,9 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
 
   return (
     <View style={[styles.root, { backgroundColor: t.bg }]}>
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: insets.bottom + 130 }} showsVerticalScrollIndicator={false}>
+      <FlatList ref={scroll} data={rows} keyExtractor={(r) => r.map((d) => d.id).join('+')} contentContainerStyle={{ paddingBottom: insets.bottom + 130 }} showsVerticalScrollIndicator={false}
+        initialNumToRender={4} windowSize={5} removeClippedSubviews
+        ListHeaderComponent={<>
         <Animated.View entering={FadeIn.duration(600)} style={[styles.hero, { paddingTop: insets.top + 8 }]}>
           <Image source={{ uri: artUri(hero.art) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,12,0.42)' }]} />
@@ -287,9 +291,12 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
               );
             })}
           </ScrollView>
-          <Animated.View layout={LinearTransition.springify().damping(springs.soft.damping)} style={styles.grid}>
-            {shown.map((d, i) => (
-              <Animated.View key={d.id} entering={FadeInRight.delay(80 * i).springify().damping(springs.soft.damping)} style={styles.cell}>
+        </View>
+        </>}
+        renderItem={({ item: row, index: r }) => (
+          <View style={styles.grid}>
+            {row.map((d, j) => (
+              <Animated.View key={d.id} entering={r < 3 ? FadeInRight.delay(80 * (r * 2 + j)).springify().damping(springs.soft.damping) : undefined} style={styles.cell}>
                 <PressableScale onPress={() => onOpen(d.id)} onLongPress={() => setActionsId(d.id)} delayLongPress={350} pressedScale={0.97} style={[styles.card, lift(t)]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}`}
                   accessibilityHint="Long press for rename, duplicate and delete">
                   <DesignThumb project={d} maxW={185} maxH={218} fit="cover" />
@@ -306,6 +313,9 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
                 </PressableScale>
               </Animated.View>
             ))}
+          </View>
+        )}
+        ListFooterComponent={<>
             {shown.length === 0 && designs.length > 0 && (
               <View style={[styles.empty, { backgroundColor: t.card }]}>
                 <Images size={22} color={t.muted} strokeWidth={1.8} />
@@ -322,18 +332,17 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
                 <Pill label="Start creating" icon={Plus} variant="accent" style={{ marginTop: 18, alignSelf: 'stretch' }} onPress={() => setNewOpen(true)} />
               </View>
             )}
-          </Animated.View>
-        </View>
-      </ScrollView>
+        </>}
+      />
 
       <View style={[styles.navWrap, { bottom: insets.bottom + 10 }]} pointerEvents="box-none">
         <View style={[styles.nav, glass(t, 28), { backgroundColor: t.mode === 'light' ? 'rgba(255,255,255,0.9)' : 'rgba(28,28,32,0.88)' }, lift(t, 2)]}>
-          <NavItem Icon={House} label="Home" active onPress={() => scroll.current?.scrollTo({ y: 0, animated: true })} />
-          <NavItem Icon={LayoutGrid} label="Designs" onPress={() => scroll.current?.scrollTo({ y: designsY - 12, animated: true })} />
+          <NavItem Icon={House} label="Home" active onPress={() => scroll.current?.scrollToOffset({ offset: 0, animated: true })} />
+          <NavItem Icon={LayoutGrid} label="Designs" onPress={() => scroll.current?.scrollToOffset({ offset: designsY - 12, animated: true })} />
           <PressableScale onPress={() => setNewOpen(true)} haptic="medium" pressedScale={0.9} style={[styles.plus, { backgroundColor: t.accent }]} accessibilityRole="button" accessibilityLabel="New design">
             <Plus size={26} color={t.onAccent} strokeWidth={2.6} />
           </PressableScale>
-          <NavItem Icon={LayoutTemplate} label="Templates" onPress={() => scroll.current?.scrollTo({ y: templatesY - 12, animated: true })} />
+          <NavItem Icon={LayoutTemplate} label="Templates" onPress={() => scroll.current?.scrollToOffset({ offset: templatesY - 12, animated: true })} />
           <NavItem Icon={t.mode === 'light' ? Moon : Sun} label="Theme" onPress={toggle} />
         </View>
       </View>
@@ -405,7 +414,7 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingHorizontal: PAD, marginBottom: 14 },
   chip: { height: 36, borderRadius: radius.pill, paddingHorizontal: 18, justifyContent: 'center' },
   chipText: { ...font.bold, fontSize: 13 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: PAD },
+  grid: { flexDirection: 'row', gap: 14, paddingHorizontal: PAD, marginBottom: 14 },
   tplRow: { gap: 12, paddingHorizontal: PAD, paddingBottom: 30 },
   tplCard: { borderRadius: 22, padding: 6, paddingBottom: 12 },
   tplName: { ...font.bold, fontSize: 13, letterSpacing: -0.2, marginTop: 9, paddingHorizontal: 4 },

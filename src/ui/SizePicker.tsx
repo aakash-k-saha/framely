@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Plus } from 'lucide-react-native';
+import { ArrowLeftRight, Plus } from './icons';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';

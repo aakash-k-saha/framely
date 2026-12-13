@@ -3,7 +3,8 @@ import { layoutText, useFontProvider } from './text';
 import { seams, type Frame, type Project } from '../core';
 
 function ThumbFrame({ f, fonts }: { f: Frame; fonts: SkTypefaceFontProvider | null }) {
-  const img = useImage(f.photo?.uri ?? null);
+  // Small cards draw the server's thumb size; a photo picked on this phone has only its own file.
+  const img = useImage(f.photo ? f.photo.thumbUri || f.photo.uri || null : null);
   if (f.text) {
     if (!fonts) return null;
     const { para, height } = layoutText(f.text, f.width, fonts);

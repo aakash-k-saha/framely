@@ -1,4 +1,4 @@
-import { ArrowRight, ImagePlus, Type } from 'lucide-react-native';
+import { ArrowRight, ImagePlus, Type } from './icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { formatLabel, type Project } from '../core';
 import { Pill } from './components/Pill';

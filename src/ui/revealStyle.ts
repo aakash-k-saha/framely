@@ -1,4 +1,4 @@
-import { ArrowUpFromLine, Bomb, Blend, GalleryHorizontalEnd, Layers, PartyPopper, SquareSplitHorizontal, Sun, ZoomOut } from 'lucide-react-native';
+import { ArrowUpFromLine, Bomb, Blend, GalleryHorizontalEnd, Layers, PartyPopper, SquareSplitHorizontal, Sun, ZoomOut } from './icons';
 import { useSyncExternalStore } from 'react';
 import type { RevealStyle } from '../core';
 

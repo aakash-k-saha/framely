@@ -77,6 +77,18 @@ export function createEditor(initial: Project = newProject()) {
       set({ ...state, history: redoH(state.history) });
     },
     /**
+     * Fills in the preview of server photos (by photo id) once they are downloaded, on every frame and in
+     * every undo state, without adding an undo step: the photo is the same, only now on the phone.
+     */
+    setPhotoUris(byId: Record<string, string>) {
+      const fill = (p: Project): Project =>
+        p.frames.some((f) => f.photo?.id && byId[f.photo.id] && f.photo.uri !== byId[f.photo.id])
+          ? { ...p, frames: p.frames.map((f) => (f.photo?.id && byId[f.photo.id] ? { ...f, photo: { ...f.photo, uri: byId[f.photo.id]! } } : f)) }
+          : p;
+      const h = state.history;
+      set({ ...state, history: { past: h.past.map(fill), present: fill(h.present), future: h.future.map(fill) } });
+    },
+    /**
      * Stores what the AI saw in a photo on every frame that shows it, in every undo state,
      * without adding an undo step: it describes the photo, it is not an edit.
      */

@@ -1,5 +1,5 @@
 import type { Session, User } from '@framely/shared';
-import { Download, LogOut, Smartphone, Trash2 } from 'lucide-react-native';
+import { Download, LogOut, Smartphone, Trash2 } from './icons';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { cancelDeletion, listSessions, requestDeletion, signOut, signOutDevice } from '../data/account';

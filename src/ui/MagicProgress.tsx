@@ -1,4 +1,4 @@
-import { Wand } from 'lucide-react-native';
+import { Wand } from './icons';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';

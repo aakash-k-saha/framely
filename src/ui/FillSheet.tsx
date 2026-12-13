@@ -1,4 +1,4 @@
-import { Images } from 'lucide-react-native';
+import { Images } from './icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { Pill } from './components/Pill';
 import { Sheet } from './components/Sheet';

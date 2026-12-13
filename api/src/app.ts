@@ -70,6 +70,14 @@ export async function buildApp(opts: AppOptions) {
   app.addHook('onRequest', (req, reply, done) => {
     req.timings = { dbMs: 0, storageMs: 0 };
     reply.header(HEADERS.requestId, req.id);
+    // Security headers (PRD 9). The API answers JSON and files only: nothing may frame it, sniff types, or
+    // keep a copy of an account's answers; HTTPS is required once hosted.
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('cross-origin-resource-policy', 'same-site');
+    if (req.headers.authorization) reply.header('cache-control', 'no-store');
+    if (opts.env === 'production') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
     runWithTimings(req.timings, done);
   });
   app.addHook('onResponse', async (req, reply) => {

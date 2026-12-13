@@ -1,3 +1,4 @@
+import rateLimit from '@fastify/rate-limit';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ApiErrorBody, Design, DesignIdParams, DesignInput, DesignsResponse, SaveDesignRequest } from '@framely/shared';
@@ -15,6 +16,9 @@ const HEARTBEAT_MS = 25_000;
 
 export function designRoutes(auth: AuthService, designs: DesignService, events: Events, opts: { streamMs?: number } = {}): FastifyPluginAsyncZod {
   return async (app) => {
+    // Writes are rate limited too (PRD 9). Autosave sends at most one save every 0.4 s while editing, so this
+    // leaves room for 15 minutes of non-stop editing and stops a runaway client.
+    await app.register(rateLimit, { max: 3000, timeWindow: '15 minutes', errorResponseBuilder: (_req, ctx) => Object.assign(new Error('rate limited'), { statusCode: 429, retryAfterSeconds: Math.ceil(ctx.ttl / 1000) }) });
     requireAuth(app, auth);
 
     app.get('/designs', { config: { logGroup: 'read' }, schema: { tags: ['designs'], querystring: z.object({ deleted: z.enum(['true', 'false']).optional() }), response: { 200: DesignsResponse, ...errors } } }, async (req) => ({

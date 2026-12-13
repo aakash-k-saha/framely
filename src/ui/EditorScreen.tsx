@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, GalleryHorizontal, Play, Film, Square } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, GalleryHorizontal, Play, Film, Square } from './icons';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';

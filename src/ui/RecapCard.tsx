@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, BellOff, X } from 'lucide-react-native';
+import { ArrowRight, Bell, BellOff, X } from './icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { recapFormat, type Project, type RecapFormat } from '../core';
 import { PressableScale } from './components/PressableScale';

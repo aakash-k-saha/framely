@@ -79,6 +79,19 @@ describe('editor', () => {
   });
 });
 
+describe('photos downloaded after a design opens', () => {
+  it('fills in the preview on every frame and undo state, without an undo step', () => {
+    const ed = createEditor(newProject());
+    ed.run([{ type: 'add_frame', id: 'a', x: 300, y: 400, width: 400, height: 500, photo: { id: 'p1', uri: '', thumbUri: 't.jpg', width: 800, height: 1000 } }]);
+    ed.run([{ type: 'move_by', id: 'a', dx: 10, dy: 0 }]);
+    ed.setPhotoUris({ p1: 'preview.jpg' });
+    expect(ed.project.frames[0]!.photo?.uri).toBe('preview.jpg');
+    expect(ed.getState().history.past).toHaveLength(2);
+    ed.undo();
+    expect(ed.project.frames[0]!.photo?.uri).toBe('preview.jpg');
+  });
+});
+
 describe('chat through the AiService port (mock provider)', () => {
   const ai = createMockAiService();
 

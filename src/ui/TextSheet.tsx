@@ -1,4 +1,4 @@
-import { AlignCenter, AlignLeft, AlignRight, Check, Minus, Plus } from 'lucide-react-native';
+import { AlignCenter, AlignLeft, AlignRight, Check, Minus, Plus } from './icons';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { FONT_IDS, TEXT_SIZE_RANGE, type Editor, type Frame, type TextAlign } from '../core';

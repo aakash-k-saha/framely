@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { Images, Sparkles } from 'lucide-react-native';
+import { Images, Sparkles } from './icons';
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MAGIC_MAX, MAGIC_MIN, type Photo } from '../core';

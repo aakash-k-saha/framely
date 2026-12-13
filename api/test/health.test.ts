@@ -13,6 +13,8 @@ describe('health and readiness', () => {
     expect(res.statusCode).toBe(200);
     const body = HealthResponse.parse(res.json());
     expect(body.version).toBe('1.2.3');
+    expect(res.headers).toMatchObject({ 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
+    expect(res.headers['strict-transport-security']).toBeUndefined(); // only when hosted (production)
   });
 
   it('is ready when every dependency answers', async () => {

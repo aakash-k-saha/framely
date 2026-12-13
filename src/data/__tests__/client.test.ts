@@ -166,11 +166,13 @@ describe('designs', () => {
     const frames = [{ id: 'f1', x: 0, y: 0, width: 100, height: 100, rotation: 0, photo: { photoId, width: 400, height: 300 } }];
     handler = (c) => {
       if (c.path === '/designs') return { status: 200, body: { designs: [design({ frames })] } };
-      if (c.path === `/photos/${photoId}`) return { status: 200, body: { id: photoId, status: 'ready', contentType: 'image/jpeg', width: 400, height: 300, bytes: 10, failureCode: null, annotation: null, createdAt: '2026-12-13T10:00:00.000Z', sizes: { preview: { url: 'http://s3.test/p', width: 400, height: 300, bytes: 10, expiresAt: '2026-12-13T10:05:00.000Z' } } } };
+      if (c.path === `/photos/${photoId}`) return { status: 200, body: { id: photoId, status: 'ready', contentType: 'image/jpeg', width: 400, height: 300, bytes: 10, failureCode: null, annotation: null, createdAt: '2026-12-13T10:00:00.000Z', sizes: { thumb: { url: 'http://s3.test/t', width: 384, height: 288, bytes: 5, expiresAt: '2026-12-13T10:05:00.000Z' }, preview: { url: 'http://s3.test/p', width: 400, height: 300, bytes: 10, expiresAt: '2026-12-13T10:05:00.000Z' } } } };
       return { status: 500 };
     };
     const list = await designs.loadDesigns((e) => { throw e; });
-    expect(list[0]!.frames[0]!.photo).toMatchObject({ id: photoId, uri: `file:///cache/${photoId}-preview.jpg` });
+    // Home gets the small size; the preview comes when the design is opened.
+    expect(list[0]!.frames[0]!.photo).toMatchObject({ id: photoId, uri: '', thumbUri: `file:///cache/${photoId}-thumb.jpg` });
+    expect(await designs.loadPreviews(list[0]!, (e) => { throw e; })).toEqual({ [photoId]: `file:///cache/${photoId}-preview.jpg` });
     calls = [];
     await designs.syncDesigns(list, (e) => { throw e; });
     expect(calls).toEqual([]);

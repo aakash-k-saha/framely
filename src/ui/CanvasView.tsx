@@ -1,6 +1,6 @@
 import { Canvas, DashPathEffect, Group, Line, Picture, Rect, type SkPicture } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
-import { ImagePlus } from 'lucide-react-native';
+import { ImagePlus } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useExclusiveGestures, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';

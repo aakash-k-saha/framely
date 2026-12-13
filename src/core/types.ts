@@ -9,8 +9,13 @@
 export interface Photo {
   /** The server's photo id, once uploaded. A photo without one is uploaded before its design is saved. */
   id?: string;
-  /** Where the phone reads the pixels: a cached size from the server, or the picked file until it is uploaded. */
+  /**
+   * Where the phone reads the pixels: the server's preview size (empty until the design is opened and it is
+   * downloaded), or the picked file until it is uploaded.
+   */
   uri: string;
+  /** The server's small size, for Home cards and other small thumbnails (PRD 7.3). */
+  thumbUri?: string;
   width: number;
   height: number;
   /** Filled in by the AI service's photo analysis (PRD 5.6). */

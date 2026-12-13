@@ -1,4 +1,4 @@
-import { ArrowUp, Check, Sparkles, Type } from 'lucide-react-native';
+import { ArrowUp, Check, Sparkles, Type } from './icons';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';

@@ -14,7 +14,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
 import { RECAP_DAYS, RECAP_MAX, recapDue, recapFor, recapFormat, recapProject, resizeRecap, layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
 import type { Prefs } from './src/ui/prefs';
-import { fetchDesign, knownVersion, loadDesigns, markDeleted, syncDesigns } from './src/data/designs';
+import { fetchDesign, knownVersion, loadDesigns, loadPreviews, markDeleted, syncDesigns } from './src/data/designs';
 import { flushAiRuns, recordAiRun } from './src/data/aiRuns';
 import { photoAnnotation } from './src/data/photos';
 import { flushErrors, reportError } from './src/data/report';
@@ -34,7 +34,7 @@ import { HomeScreen } from './src/ui/HomeScreen';
 import { useInsets } from './src/ui/insets';
 import { HomeV3 } from './src/ui/HomeV3';
 import { UndoToast } from './src/ui/DesignActions';
-import { ArrowUpRight } from 'lucide-react-native';
+import { ArrowUpRight } from './src/ui/icons';
 import { onSharedLayout, openLayoutUrl, watchLinks } from './src/ui/incoming';
 import { LayoutInviteSheet } from './src/ui/LayoutInviteSheet';
 import { shareLayoutLink } from './src/ui/persist/shareLink';
@@ -197,8 +197,11 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
       if (c.id === openId) { setEditor(null); setSyncError(ApiError.local('DESIGN_NOT_FOUND')); }
       setDesigns((ds) => (ds ? ds.filter((d) => d.id !== c.id) : ds));
     } else if (c.type === 'photo.ready') {
-      const waiting = (designsNow.current ?? []).filter((d) => d.frames.some((f) => f.photo?.id === c.id && !f.photo.uri));
+      const waiting = (designsNow.current ?? []).filter((d) => d.frames.some((f) => f.photo?.id === c.id && !f.photo.uri && !f.photo.thumbUri));
       for (const d of waiting) fetchDesign(d.id, setSyncError).then((p) => setDesigns((ds) => (ds ? ds.map((x) => (x.id === p.id ? p : x)) : ds)), (e) => setSyncError(asApiError(e)));
+      // The open design gets the preview of a photo that just became ready.
+      const ed = editorRef.current;
+      if (ed?.project.frames.some((f) => f.photo?.id === c.id && !f.photo.uri)) void loadPreviews(ed.project, setSyncError).then((uris) => { if (Object.keys(uris).length) ed.setPhotoUris(uris); });
     } else if (c.type === 'photo.annotated') {
       // Another device read this photo: every design here that shows it gets the reading, and this phone won't read it again.
       photoAnnotation(c.id).then((info) => {
@@ -228,6 +231,8 @@ function Screens({ variant, prefs, updatePrefs, user }: { variant: Variant; pref
     setDesigns((ds) => [p, ...(ds ?? []).filter((d) => d.id !== p.id)]);
     const ed = createEditor(p);
     setEditor(ed);
+    // Home holds small sizes only; the editor gets each photo's preview as it arrives.
+    void loadPreviews(p, setSyncError).then((uris) => { if (Object.keys(uris).length) ed.setPhotoUris(uris); });
     return ed;
   };
   // Photo dump from Home: a new design with the prints and title, then a caption in the background.

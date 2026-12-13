@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Check, ChevronDown, Copy } from 'lucide-react-native';
+import { Check, ChevronDown, Copy } from './icons';
 import { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import type { ApiError } from '../data/errors';

@@ -1,4 +1,4 @@
-import { Aperture, ArrowRight, ArrowUpRight, Moon, Plus, Sun } from 'lucide-react-native';
+import { Aperture, ArrowRight, ArrowUpRight, Moon, Plus, Sun } from './icons';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight } from 'react-native-reanimated';

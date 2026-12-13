@@ -1,5 +1,5 @@
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
-import { Check, Download, Film, Share } from 'lucide-react-native';
+import { Check, Download, Film, Share } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { REVEAL_SECONDS, REVEAL_STYLES, type Project } from '../core';

@@ -17,6 +17,33 @@ Entry format:
 
 ---
 
+## 2026-12-13 16:40 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: finish the remaining development in the cloud. This part: milestone 7 performance and the
+security work that needs no outside accounts.
+**Changes:**
+- `src/ui/icons.ts` (new): the 60 icons the app uses, each from its own file; every screen imports from it, and
+  `eslint.config.js` refuses imports from `lucide-react-native` elsewhere. iOS JavaScript bundle 7.7 MB → 5.2 MB
+  (`npx expo export --platform ios`, unminified).
+- `src/ui/HomeV3.tsx`: Home is a recycled list (FlatList, two cards a row, only rows near the screen drawn).
+- `src/core/types.ts` (`Photo.thumbUri`), `src/data/designs.ts`: Home holds each photo's thumb size (384 px);
+  `loadPreviews` downloads the preview when a design opens. `src/core/store.ts`: `setPhotoUris` fills them in without
+  an undo step. `src/ui/DesignThumb.tsx`: draws the thumb. `App.tsx`: loads previews on open and when a photo of the
+  open design becomes ready.
+- `api/src/app.ts`: security headers on every answer (nosniff, no framing, no referrer, `no-store` for signed-in
+  answers, HSTS in production). `api/src/routes/designs.ts`: rate limit on design reads and writes (3000 per 15
+  minutes). `api/test/health.test.ts`: headers.
+- `scripts/restore-test.sh` (new): backup restore test (dump, restore into a new database, compare row counts and
+  row-level security). Passed on the local stack (11 tables, 5 with row-level security).
+- Tests: `src/core/__tests__/core.test.ts`, `src/data/__tests__/client.test.ts`. `docs/PRD.md` (milestone 7 status),
+  `README.md`.
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** Checked: API 65 and app 108 tests, typecheck, `eslint api shared`. Web preview: after a reload Home
+fetched only thumb sizes (3 designs, 3 thumbs) and opening a design fetched its preview. Metro in the cloud missed
+the new `src/ui/icons.ts` until restarted with `--clear`; if the app says it can't resolve `./src/ui/icons`, restart
+Metro with `npx expo start --clear`. Left in milestone 7 (needs Aakash): privacy policy and App Store labels,
+hosted `staging` and `prod`.
+**For other agents:** none (Mac and iPhone checks wait until development is finished).
+
 ## 2026-12-13 16:17 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Aakash: finish all the remaining development in the cloud first, test on the iPhone afterwards. This
 part: the photo cache limit, cleanup of unused photos, and row-level security (FR-058, FR-059).

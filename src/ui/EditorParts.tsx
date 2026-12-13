@@ -1,4 +1,4 @@
-import { Check, Sparkles, type LucideIcon } from 'lucide-react-native';
+import { Check, Sparkles, type LucideIcon } from './icons';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown, ZoomIn } from 'react-native-reanimated';
 import { PressableScale } from './components/PressableScale';

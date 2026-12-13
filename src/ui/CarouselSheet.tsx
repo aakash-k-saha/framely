@@ -1,4 +1,4 @@
-import { ArrowRight, Minus, Plus } from 'lucide-react-native';
+import { ArrowRight, Minus, Plus } from './icons';
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { CAROUSEL_MAX, CAROUSEL_MIN, type SlideShape } from '../core';

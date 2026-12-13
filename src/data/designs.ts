@@ -33,22 +33,38 @@ function toInput(p: Project): DesignInput {
 }
 
 /**
- * A photo whose preview can't be downloaded (its sizes failed, or the connection dropped) shows as an
- * empty spot; the error goes to onPhotoError so the screen can say so.
+ * A design as the app holds it, with each photo's thumb size downloaded for the Home cards; the preview
+ * is downloaded when the design is opened (loadPreviews). A photo whose size can't be downloaded (its
+ * sizes failed, or the connection dropped) shows as an empty spot; the error goes to onPhotoError.
  */
 async function toProject(d: Design, onPhotoError: (e: ApiError) => void): Promise<Project> {
   const frames = await Promise.all(d.frames.map(async (f) => {
     let photo: Photo | null = null;
     if (f.photo) {
-      const uri = await photoUri(f.photo.photoId, 'preview').catch((e: unknown) => {
+      const thumb = await photoUri(f.photo.photoId, 'thumb').catch((e: unknown) => {
         onPhotoError(asApiError(e));
         return null;
       });
-      photo = { id: f.photo.photoId, uri: uri ?? '', width: f.photo.width, height: f.photo.height, ...(f.photo.description ? { description: f.photo.description } : {}), ...(f.photo.tags ? { tags: f.photo.tags } : {}) };
+      photo = { id: f.photo.photoId, uri: '', ...(thumb ? { thumbUri: thumb } : {}), width: f.photo.width, height: f.photo.height, ...(f.photo.description ? { description: f.photo.description } : {}), ...(f.photo.tags ? { tags: f.photo.tags } : {}) };
     }
     return { id: f.id, x: f.x, y: f.y, width: f.width, height: f.height, rotation: f.rotation, photo, ...(f.text ? { text: f.text } : {}) };
   }));
   return { id: d.id, name: d.name, width: d.width, height: d.height, background: d.background, ...(d.slides ? { slides: d.slides } : {}), ...(d.post ? { post: d.post } : {}), frames };
+}
+
+/** The preview of each server photo in an opened design, by photo id (those not ready yet are left out). */
+export async function loadPreviews(p: Project, onPhotoError: (e: ApiError) => void): Promise<Record<string, string>> {
+  const ids = [...new Set(p.frames.flatMap((f) => (f.photo?.id && !f.photo.uri ? [f.photo.id] : [])))];
+  const out: Record<string, string> = {};
+  await Promise.all(ids.map(async (id) => {
+    try {
+      const uri = await photoUri(id, 'preview');
+      if (uri) out[id] = uri;
+    } catch (e) {
+      onPhotoError(asApiError(e));
+    }
+  }));
+  return out;
 }
 
 function remember(d: Design) {

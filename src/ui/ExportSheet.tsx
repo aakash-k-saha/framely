@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Check, ChevronRight, Copy, Download, Film, Link2, Share } from 'lucide-react-native';
+import { Check, ChevronRight, Copy, Download, Film, Link2, Share } from './icons';
 import { openLayoutUrl } from './incoming';
 import { shareLayoutLink } from './persist/shareLink';
 import { useEffect, useState } from 'react';

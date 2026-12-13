@@ -1,4 +1,4 @@
-import { Copy, Link2, Trash2, Undo2 } from 'lucide-react-native';
+import { Copy, Link2, Trash2, Undo2 } from './icons';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
