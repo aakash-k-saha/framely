@@ -6,15 +6,13 @@ import { MAGIC_MAX, MAGIC_MIN, type Photo } from '../core';
 import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
-import { keepPhoto } from './persist/storage';
-import { SAMPLE_KEYS, samplePhoto } from './samples';
 import { font, radius, type, useTheme } from './theme';
 
-/** Pick photos from the library (several at once) or from the samples. */
+/** Pick photos from the library, several at once. */
 export async function pickPhotos(limit: number): Promise<Photo[]> {
   const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsMultipleSelection: true, selectionLimit: limit, orderedSelection: true });
   if (res.canceled) return [];
-  return Promise.all(res.assets.slice(0, limit).map((a) => keepPhoto({ uri: a.uri, width: a.width || 800, height: a.height || 1000 })));
+  return res.assets.slice(0, limit).map((a) => ({ uri: a.uri, width: a.width || 800, height: a.height || 1000 }));
 }
 
 /**
@@ -27,12 +25,12 @@ export function MagicPicker({ open, onClose, onMake, bottomInset, title = 'Make 
   const t = useTheme();
   const [picked, setPicked] = useState<Photo[]>([]);
   useEffect(() => { if (open) setPicked([]); }, [open]);
-  const toggle = (p: Photo) =>
-    setPicked((cur) => (cur.some((x) => x.uri === p.uri) ? cur.filter((x) => x.uri !== p.uri) : cur.length >= MAGIC_MAX ? cur : [...cur, p]));
+  const toggle = (p: Photo) => setPicked((cur) => cur.filter((x) => x.uri !== p.uri));
+  // Photos chosen so far are kept, so a second trip to the library adds to them.
   const fromLibrary = async () => {
-    const ps = await pickPhotos(MAGIC_MAX);
-    if (ps.length >= MAGIC_MIN) onMake(ps);
-    else if (ps.length) setPicked(ps);
+    const all = [...picked, ...(await pickPhotos(MAGIC_MAX - picked.length))].filter((p, i, a) => a.findIndex((x) => x.uri === p.uri) === i).slice(0, MAGIC_MAX);
+    if (all.length >= MAGIC_MIN && !picked.length) onMake(all);
+    else setPicked(all);
   };
   const ok = picked.length >= MAGIC_MIN;
 
@@ -40,25 +38,23 @@ export function MagicPicker({ open, onClose, onMake, bottomInset, title = 'Make 
     <Sheet open={open} onClose={onClose} bottomInset={bottomInset}>
       <Text style={[type.title, { color: t.ink }]}>{title}</Text>
       <Text style={[styles.sub, { color: t.muted }]}>{note}</Text>
-      <Pill label="Choose from Photos" icon={Images} variant="primary" onPress={fromLibrary} />
-      <Text style={[styles.label, { color: t.muted }]}>Or try the samples · {picked.length} of {MAGIC_MAX}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {SAMPLE_KEYS.map((k) => {
-          const p = samplePhoto(k);
-          const i = picked.findIndex((x) => x.uri === p.uri);
-          return (
-            <PressableScale key={k} onPress={() => toggle(p)} pressedScale={0.93} accessibilityRole="button" accessibilityState={{ selected: i >= 0 }} accessibilityLabel={`Sample ${k}`}
-              style={[styles.thumb, i >= 0 && { borderColor: t.accent, borderWidth: 3 }]}>
-              <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-              {i >= 0 && (
+      <Pill label={picked.length ? 'Add more from Photos' : 'Choose from Photos'} icon={Images} variant="primary" onPress={fromLibrary} disabled={picked.length >= MAGIC_MAX} />
+      {picked.length > 0 && (
+        <>
+          <Text style={[styles.label, { color: t.muted }]}>Chosen · {picked.length} of {MAGIC_MAX} · tap one to remove it</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+            {picked.map((p, i) => (
+              <PressableScale key={p.uri} onPress={() => toggle(p)} pressedScale={0.93} accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`}
+                style={[styles.thumb, { borderColor: t.accent, borderWidth: 3 }]}>
+                <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                 <View style={[styles.badge, { backgroundColor: t.accent }]}>
                   <Text style={[styles.badgeText, { color: t.onAccent }]}>{i + 1}</Text>
                 </View>
-              )}
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
+              </PressableScale>
+            ))}
+          </ScrollView>
+        </>
+      )}
       <Pill label={ok ? `${action} · ${picked.length} photos` : `Pick at least ${MAGIC_MIN}`} icon={Sparkles} variant="accent" disabled={!ok} style={{ marginTop: 16 }} onPress={() => ok && onMake(picked)} />
     </Sheet>
   );

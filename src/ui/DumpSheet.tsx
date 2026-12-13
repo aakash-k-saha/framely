@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { DUMP_MAX, DUMP_MIN, DUMP_RANGES, dumpSpan, type DumpRange, type Photo } from '../core';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
-import { DUMP_FROM_SAMPLES, photosForDump } from './persist/recent';
+import { photosForDump } from './persist/recent';
 import { font, radius, type, useTheme } from './theme';
 
 const ICONS = { weekend: Sun, week: CalendarRange, month: CalendarDays } as const;
@@ -57,7 +57,6 @@ export function DumpSheet({ open, onClose, onMake, onChoose, bottomInset }: {
       <Text style={[type.title, { color: t.ink }]}>Photo dump</Text>
       <Text style={[styles.sub, { color: t.muted }]}>
         Up to {DUMP_MAX} photos spread across the time you pick, near-duplicates and screenshots skipped. Only the photos you use are uploaded, private to your account.
-        {DUMP_FROM_SAMPLES ? ' This preview uses the sample photos.' : ''}
       </Text>
       {DUMP_RANGES.map((r) => {
         const span = dumpSpan(r);

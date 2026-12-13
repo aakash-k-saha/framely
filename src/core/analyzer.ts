@@ -1,4 +1,4 @@
-import type { AiService } from './ai';
+import { isAiUnavailable, type AiService } from './ai';
 import type { Editor } from './store';
 
 /**
@@ -14,7 +14,7 @@ export function startPhotoAnalysis(editor: Editor, ai: AiService, onError?: (e: 
   const next = (): string | null => {
     for (const f of editor.project.frames) {
       const p = f.photo;
-      if (p && !p.description && !p.sample && !tried.has(p.uri)) return p.uri;
+      if (p && !p.description && !tried.has(p.uri)) return p.uri;
     }
     return null;
   };
@@ -30,6 +30,8 @@ export function startPhotoAnalysis(editor: Editor, ai: AiService, onError?: (e: 
           if (!stopped) editor.annotatePhoto(uri, info);
         } catch (e) {
           onError?.(e);
+          // The model can't run: stop here instead of failing once per photo.
+          if (isAiUnavailable(e)) stopped = true;
         }
       }
     } finally {

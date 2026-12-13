@@ -1,4 +1,4 @@
-import type { AiService, DesignPlan, DesignPlanInput } from './ai';
+import { isAiUnavailable, type AiService, type DesignPlan, type DesignPlanInput } from './ai';
 import { LAYOUT_STYLES, MAX_LAYOUT_PHOTOS } from './layout';
 import { newId } from './ids';
 import { newProject, type Editor } from './store';
@@ -27,6 +27,7 @@ export function repairPlan(plan: Partial<DesignPlan> | null | undefined, count: 
  * One tap: the AI looks at every photo on the canvas (describing any it has not seen), picks a
  * layout, the photo order, a caption and hashtags, and the design is rearranged as ONE undo step.
  * Text boxes are left alone. Returns a short summary for the UI.
+ * When the AI can't run it throws AiUnavailableError: there is no layout made by built-in rules (PRD 5.10).
  */
 export async function makeItForMe(
   editor: Editor,
@@ -45,8 +46,9 @@ export async function makeItForMe(
     say(`Looking at your photos (${i + 1} of ${unseen.length})`);
     try {
       editor.annotatePhoto(f.photo!.uri, await ai.describePhoto(f.photo!.uri));
-    } catch {
-      /* a photo it cannot read still gets placed */
+    } catch (e) {
+      if (isAiUnavailable(e)) throw e;
+      /* a photo the model read but answered badly about still gets placed */
     }
   }
 
@@ -61,13 +63,7 @@ export async function makeItForMe(
       return { n: i + 1, description: f.photo!.description, tags: f.photo!.tags, shape: r > 1.15 ? 'landscape' : r < 0.87 ? 'portrait' : 'square' };
     }),
   };
-  let raw: Partial<DesignPlan> | null = null;
-  try {
-    raw = await ai.planDesign(input);
-  } catch {
-    raw = null;
-  }
-  const plan = repairPlan(raw, frames.length);
+  const plan = repairPlan(await ai.planDesign(input), frames.length);
 
   // 3. Apply it as one step.
   const errors = editor.run([

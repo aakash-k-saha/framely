@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, WandSparkles, GalleryHorizontal, Play, Film, Square } from 'lucide-react-native';
+import { BringToFront, ChevronDown, Download, ImagePlus, RotateCw, Sparkles, Type, X, ChevronLeft, Copy, Images, Palette, Ratio, Redo2, Replace, SendToBack, Trash2, Undo2, Wand, GalleryHorizontal, Play, Film, Square } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -12,7 +12,6 @@ import { Pill } from './components/Pill';
 import { PressableScale } from './components/PressableScale';
 import { Sheet } from './components/Sheet';
 import { ColourCard, Dock, ToolGrid, type DockAction } from './EditorParts';
-import { nextSamplePhoto } from './samples';
 import { UndoToast } from './DesignActions';
 import { CarouselSheet } from './CarouselSheet';
 import { gatherDump } from './DumpSheet';
@@ -20,8 +19,10 @@ import { SlideStrip } from './SlideStrip';
 import { ExportSheet } from './ExportSheet';
 import { RevealSheet } from './RevealSheet';
 import { MagicProgress } from './MagicProgress';
+import { aiErrorFor } from './aiError';
+import { ErrorNotice } from './ErrorNotice';
+import type { ApiError } from '../data/errors';
 import { FillSheet } from './FillSheet';
-import { keepPhoto } from './persist/storage';
 import { RotateDial } from './RotateDial';
 import { TextSheet } from './TextSheet';
 import { SizePicker } from './SizePicker';
@@ -63,12 +64,24 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
   // "Make it for me": a progress card over the canvas while it works, then a toast with Undo.
   const [magicStep, setMagicStep] = useState<string | null>(null);
   const [magicToast, setMagicToast] = useState<string | null>(null);
+  // The AI couldn't run for Make it for me: its error card, over the canvas (PRD 5.10, 8).
+  const [aiError, setAiError] = useState<ApiError | null>(null);
   const photoCount = project.frames.filter((f) => f.photo && !f.text).length;
   const runMagic = async () => {
     if (magicStep) return;
     setColour(false); setDial(false); editor.select(null);
     setMagicStep('Getting started');
-    const res = await makeItForMe(editor, ai, { onProgress: setMagicStep });
+    setAiError(null);
+    let res: Awaited<ReturnType<typeof makeItForMe>>;
+    try {
+      res = await makeItForMe(editor, ai, { onProgress: setMagicStep });
+    } catch (e) {
+      setMagicStep(null);
+      const error = aiErrorFor(e);
+      if (error) setAiError(error);
+      else setMagicToast(`Make it for me stopped: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
     setMagicStep(null);
     setMagicToast(res.ok ? `Arranged ${photoCount} photos${res.plan?.caption ? ' · caption on Export' : ''}` : res.summary);
   };
@@ -124,7 +137,7 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
   const pickPhoto = async (): Promise<Photo | null> => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
     const a = res.assets?.[0];
-    return !res.canceled && a ? keepPhoto({ uri: a.uri, width: a.width || 800, height: a.height || 1000 }) : null;
+    return !res.canceled && a ? { uri: a.uri, width: a.width || 800, height: a.height || 1000 } : null;
   };
 
   const addText = () => {
@@ -145,7 +158,6 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
     carousel ? { label: 'Slides', Icon: GalleryHorizontal, on: openSize } : { label: 'Size', Icon: Ratio, on: openSize },
     { label: 'Colour', Icon: Palette, on: () => setColour((c) => !c), active: colour },
   ];
-  const samplesTool: DockAction = { label: 'Samples', Icon: WandSparkles, on: () => addPhoto(nextSamplePhoto()) };
   const isText = !!selFrame?.text;
   const photoTools: DockAction[] = sel ? [
     isText
@@ -194,6 +206,12 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
           locked={revealMode} onLockedTap={() => (playing ? setPlaying(false) : exitReveal())} />
         {v3 && dial && selFrame && <RotateDial editor={editor} frame={selFrame} onDone={() => setDial(false)} />}
         {magicStep && <MagicProgress step={magicStep} />}
+        {aiError && (
+          <View style={[styles.aiError, { backgroundColor: t.card }, lift(t, 2)]}>
+            <ErrorNotice error={aiError} compact onRetry={() => void runMagic()} />
+            <Text onPress={() => setAiError(null)} accessibilityRole="button" style={[styles.aiErrorClose, { color: t.ink }]}>Close</Text>
+          </View>
+        )}
         {colour && !sel && <ColourCard value={project.background} onPick={(c) => editor.run([{ type: 'set_background', color: c }])} />}
       </View>
 
@@ -229,20 +247,18 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
           ] : [
             { label: 'Undo', Icon: Undo2, on: editor.undo, disabled: !canUndo },
             { label: 'Redo', Icon: Redo2, on: editor.redo, disabled: !canRedo },
-            samplesTool,
             { label: 'Make it', Icon: Wand, on: runMagic, disabled: photoCount < MAGIC_MIN || !!magicStep, active: !!magicStep },
             { label: 'Play', Icon: Play, on: () => playReveal(), disabled: carousel || project.frames.length === 0 },
           ],
         ]} />
       ) : (
       <View style={{ paddingBottom: Math.max(insets.bottom, 12) + 2, paddingTop: 2 }}>
-        <Dock mode={sel ? 'photo' : 'canvas'} actions={sel ? photoTools : [...canvasTools, samplesTool]} onAsk={() => { setColour(false); setChat(true); }} />
+        <Dock mode={sel ? 'photo' : 'canvas'} actions={sel ? photoTools : canvasTools} onAsk={() => { setColour(false); setChat(true); }} />
       </View>
       )}
 
       <TextSheet editor={editor} frame={selFrame} open={textOpen && !!selFrame?.text} onClose={() => setTextOpen(false)} bottomInset={insets.bottom} />
       <FillSheet open={!!fillId} onClose={() => setFillId(null)} bottomInset={insets.bottom}
-        onPick={(p) => { if (fillId) editor.run([{ type: 'set_photo', id: fillId, photo: p }]); setFillId(null); }}
         onLibrary={async () => { const id = fillId; const p = await pickPhoto(); if (p && id) editor.run([{ type: 'set_photo', id, photo: p }]); setFillId(null); }} />
       <UndoToast text={magicToast} bottom={Math.max(insets.bottom, 12) + 150 + (carousel ? 44 : 0)} undoLabel="Undo Make it for me"
         onUndo={() => { editor.undo(); setMagicToast(null); }} />
@@ -263,6 +279,8 @@ export function EditorScreen({ editor, ai, onBack, insets, autoMagic, onAutoMagi
 }
 
 const styles = StyleSheet.create({
+  aiError: { position: 'absolute', left: 16, right: 16, bottom: 16, borderRadius: 20, padding: 16 },
+  aiErrorClose: { ...font.bold, fontSize: 14, alignSelf: 'flex-end' },
   root: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
   titleBox: { flex: 1, alignItems: 'center' },

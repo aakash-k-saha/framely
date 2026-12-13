@@ -10,9 +10,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.aakashksaha.framely",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false,
-        "UIFileSharingEnabled": true,
-        "LSSupportsOpeningDocumentsInPlace": true
+        "ITSAppUsesNonExemptEncryption": false
       },
       "associatedDomains": [
         "applinks:framely.app"

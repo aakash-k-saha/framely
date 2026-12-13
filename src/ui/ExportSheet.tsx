@@ -139,19 +139,17 @@ export function ExportSheet({ project, open, onClose, bottomInset, onReveal }: {
           </PressableScale>
         </View>
       )}
-      {!project.sample && (
-        <View style={styles.linkRow}>
-          <PressableScale onPress={shareLayout} pressedScale={0.96} accessibilityRole="button" accessibilityLabel="Share layout as a link" style={styles.linkBtn}>
-            <Link2 size={15} color={t.muted} strokeWidth={2.4} />
-            <Text style={[styles.linkText, { color: t.muted }]}>{linkCopied ? 'Layout link copied' : 'Share layout as a link'}</Text>
+      <View style={styles.linkRow}>
+        <PressableScale onPress={shareLayout} pressedScale={0.96} accessibilityRole="button" accessibilityLabel="Share layout as a link" style={styles.linkBtn}>
+          <Link2 size={15} color={t.muted} strokeWidth={2.4} />
+          <Text style={[styles.linkText, { color: t.muted }]}>{linkCopied ? 'Layout link copied' : 'Share layout as a link'}</Text>
+        </PressableScale>
+        {linkCopied && (
+          <PressableScale onPress={() => { onClose(); openLayoutUrl(layoutLink(project)); }} accessibilityRole="button" accessibilityLabel="Open the link as a friend would" style={styles.linkBtn}>
+            <Text style={[styles.linkText, { color: t.accent }]}>Open it</Text>
           </PressableScale>
-          {linkCopied && (
-            <PressableScale onPress={() => { onClose(); openLayoutUrl(layoutLink(project)); }} accessibilityRole="button" accessibilityLabel="Open the link as a friend would" style={styles.linkBtn}>
-              <Text style={[styles.linkText, { color: t.accent }]}>Open it</Text>
-            </PressableScale>
-          )}
-        </View>
-      )}
+        )}
+      </View>
     </Sheet>
   );
 }

@@ -6,13 +6,11 @@ import { pickModelFiles, type ModelFiles } from './modelFiles';
 const toPath = (uri: string) => decodeURI(uri.replace(/^file:\/\//, ''));
 
 /**
- * Where model files can be (PRD section 7):
- * 1. Documents/models: shown in the Files app and Finder (file sharing is on), so a model can be
- *    copied onto the phone for testing without rebuilding the app.
- * 2. The app bundle's models folder: what a release build ships with (plugins/withBundledModels.js).
+ * The model files ship in the app bundle's models folder (plugins/withBundledModels.js, PRD 7).
+ * That is the only place they are read from.
  */
 export async function findModelFiles(): Promise<ModelFiles | null> {
-  const folders = [new Directory(Paths.document, 'models'), new Directory(Paths.bundle, 'models')].map((d) => {
+  const folders = [new Directory(Paths.bundle, 'models')].map((d) => {
     try {
       if (!d.exists) return { dir: toPath(d.uri), files: [] };
       const files = d.list().filter((x): x is File => x instanceof File).map((f) => f.name);

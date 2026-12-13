@@ -3,7 +3,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import type { AiService, Caption, ChatReply, Editor } from '../core';
+import type { ApiError } from '../data/errors';
+import { aiErrorFor } from './aiError';
 import { PressableScale } from './components/PressableScale';
+import { ErrorNotice } from './ErrorNotice';
 import { Sheet } from './components/Sheet';
 import { font, radius, springs, useTheme } from './theme';
 
@@ -13,6 +16,9 @@ interface Msg {
   text: string;
   caption?: Caption;
   added?: boolean;
+  /** The AI couldn't run: shown as the error card, with Try again resending this message. */
+  error?: ApiError;
+  retry?: string;
 }
 
 const SUGGESTIONS = ['Make it a 3-photo grid', 'Write a caption for these photos', 'Make a photo dump from my weekend', 'Move the greenhouse photo to the top left', 'Make frame 1 bigger', 'Rotate it 10 degrees', 'Swap frame 1 and 2', 'Make it a story', 'Duplicate this photo'];
@@ -54,7 +60,8 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset, onAction }: 
         if (problem) setLog((l) => [...l, { id: seq.current++, from: 'ai', text: problem }]);
       }
     } catch (e) {
-      setLog((l) => [...l, { id: seq.current++, from: 'ai', text: `Something went wrong: ${String(e)}` }]);
+      const error = aiErrorFor(e);
+      setLog((l) => [...l, error ? { id: seq.current++, from: 'ai', text: '', error, retry: msg } : { id: seq.current++, from: 'ai', text: `Something went wrong: ${String(e)}` }]);
     } finally {
       setBusy(false);
     }
@@ -80,7 +87,7 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset, onAction }: 
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: t.ink }]}>Assistant</Text>
           <View style={styles.statusRow}>
-            <View style={[styles.statusDot, { backgroundColor: status.state === 'ready' ? '#2FB463' : status.state === 'loading' ? t.accent : t.muted }]} />
+            <View style={[styles.statusDot, { backgroundColor: status.state === 'ready' ? '#2FB463' : status.state === 'loading' ? t.accent : status.state === 'missing' || status.state === 'error' ? t.danger : t.muted }]} />
             <Text style={[styles.sub, { color: t.muted }]} numberOfLines={1} accessibilityLabel={`Assistant status: ${status.detail}`}>{status.detail}</Text>
           </View>
         </View>
@@ -93,7 +100,8 @@ export function ChatSheet({ editor, ai, open, onClose, bottomInset, onAction }: 
         {log.map((m) => (
           <Animated.View key={m.id} entering={FadeInUp.springify().damping(springs.soft.damping).stiffness(springs.soft.stiffness)}
             style={[styles.bubble, m.from === 'you' ? [styles.you, { backgroundColor: t.primary }] : [styles.ai, { backgroundColor: t.well }]]}>
-            <Text style={[styles.msg, { color: m.from === 'you' ? t.onPrimary : t.ink }]}>{m.text}</Text>
+            {m.error ? <ErrorNotice error={m.error} compact onRetry={m.retry ? () => void send(m.retry) : undefined} />
+              : <Text style={[styles.msg, { color: m.from === 'you' ? t.onPrimary : t.ink }]}>{m.text}</Text>}
             {m.caption && (
               <PressableScale onPress={() => addCaption(m)} disabled={m.added} pressedScale={0.95} haptic="medium" accessibilityRole="button"
                 accessibilityLabel={m.added ? 'Caption added' : 'Add caption to design'} style={[styles.addCap, { backgroundColor: m.added ? t.card : t.accent }]}>

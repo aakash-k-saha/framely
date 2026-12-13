@@ -1,8 +1,8 @@
 import type { AiService, CanvasSnapshot, DesignPlan, DesignPlanInput } from '../../core';
 
 /**
- * A rule-based stand-in for the model. It understands a few common phrasings so the
- * chat works in the web preview and in tests, without loading a model.
+ * A rule-based stand-in for the model, for tests and the eval only (PRD 7.5). The app never
+ * uses it: when the model can't run, the app shows the AI error.
  */
 type Snap = CanvasSnapshot['frames'][number];
 
@@ -212,7 +212,7 @@ export function mockParse(message: string, s: CanvasSnapshot): { commands: unkno
 }
 
 // One object, so useSyncExternalStore sees a stable value.
-const PREVIEW_STATUS = { state: 'preview', detail: 'Preview: simple built-in rules, no model' } as const;
+const PREVIEW_STATUS = { state: 'ready', detail: 'Mock assistant (tests only)' } as const;
 
 export function createMockAiService(latencyMs = 0): AiService {
   return {

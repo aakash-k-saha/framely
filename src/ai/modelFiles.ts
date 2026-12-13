@@ -6,8 +6,7 @@ export interface ModelFiles {
 }
 
 /**
- * Picks the model files from the folders the app can see, in order: the folder the user can
- * copy files into (Documents/models, for testing a model without a rebuild), then the app bundle.
+ * Picks the model files from the given folders (the app only passes its bundle's models folder).
  * The configured names win; otherwise any language-model .gguf and any mmproj .gguf will do,
  * so a file downloaded under a slightly different name still loads.
  */

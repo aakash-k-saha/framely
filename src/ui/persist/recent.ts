@@ -1,13 +1,9 @@
 import { Asset, AssetField, MediaSubtype, MediaType, Query, requestPermissionsAsync } from 'expo-media-library';
 import { pickForDump, type Photo, type TimedPhoto } from '../../core';
-import { keepPhoto } from './storage';
-
-/** On the phone the dump reads the person's own library. */
-export const DUMP_FROM_SAMPLES = false;
 
 /**
  * Photos taken between two times, from the library (read access, asked once), screenshots
- * left out. Picks up to `max` spread over the time, then copies those into the app.
+ * left out. Picks up to `max` spread over the time. They are uploaded when the design saves.
  */
 export async function photosForDump(from: number, to: number, max: number): Promise<Photo[]> {
   const perm = await requestPermissionsAsync(false, ['photo']);
@@ -25,7 +21,7 @@ export async function photosForDump(from: number, to: number, max: number): Prom
   for (const a of picked) {
     try {
       const uri = await new Asset(a.id).getUri();
-      out.push(await keepPhoto({ uri, width: a.width ?? 1000, height: a.height ?? 1000 }));
+      out.push({ uri, width: a.width ?? 1000, height: a.height ?? 1000 });
     } catch {
       /* an iCloud-only photo that cannot be fetched offline is skipped */
     }

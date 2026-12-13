@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('llama.rn', () => ({ initLlama: vi.fn() }));
 
-import { createEditor, isCaptionRequest, newProject, startPhotoAnalysis, toSnapshot, validateCommands, type AiService } from '../../core';
+import { AiUnavailableError, createEditor, isCaptionRequest, makeItForMe, newProject, startPhotoAnalysis, toSnapshot, validateCommands, type AiService } from '../../core';
 import { MODEL_CONFIG } from '../config';
 import { pickModelFiles } from '../modelFiles';
 import { extractJson, toCaption, toCommandResult, toPhotoDescription } from '../parse';
@@ -36,7 +36,7 @@ function service(ctx: ReturnType<typeof fakeContext> | Error, files: typeof FILE
     if (ctx instanceof Error) throw ctx;
     return ctx as any;
   });
-  const ai = createLlamaAiService(cfg, { findFiles: async () => files, prepareImage: async (u) => `/small/${u}`, fallback: createMockAiService(), init });
+  const ai = createLlamaAiService(cfg, { findFiles: async () => files, prepareImage: async (u) => `/small/${u}`, init });
   return { ai, init };
 }
 
@@ -90,15 +90,9 @@ describe('command schema for constrained decoding', () => {
 
 describe('finding model files', () => {
   const names = { modelFile: 'models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf', visionProjectorFile: 'models/mmproj-Qwen3-VL-2B-Instruct-F16.gguf' };
-  it('prefers the configured names and the Documents folder', () => {
-    const r = pickModelFiles(
-      [
-        { dir: '/docs/models', files: ['Qwen3-VL-2B-Instruct-Q4_K_M.gguf'] },
-        { dir: '/app/models/', files: ['Qwen3-VL-2B-Instruct-Q4_K_M.gguf', 'mmproj-Qwen3-VL-2B-Instruct-F16.gguf'] },
-      ],
-      names,
-    );
-    expect(r).toEqual({ model: '/docs/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf', visionProjector: '/app/models/mmproj-Qwen3-VL-2B-Instruct-F16.gguf' });
+  it('prefers the configured names', () => {
+    const r = pickModelFiles([{ dir: '/app/models/', files: ['a.gguf', 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf', 'mmproj-a.gguf', 'mmproj-Qwen3-VL-2B-Instruct-F16.gguf'] }], names);
+    expect(r).toEqual({ model: '/app/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf', visionProjector: '/app/models/mmproj-Qwen3-VL-2B-Instruct-F16.gguf' });
   });
   it('accepts other file names, and works without a projector', () => {
     expect(pickModelFiles([{ dir: '/d', files: ['notes.txt', 'mmproj-x.gguf', 'Qwen3VL-2B-Q4.gguf'] }], names)).toEqual({ model: '/d/Qwen3VL-2B-Q4.gguf', visionProjector: '/d/mmproj-x.gguf' });
@@ -123,24 +117,43 @@ describe('on-device provider (llama.rn stubbed)', () => {
     expect(p.response_format.json_schema.schema.properties.commands.items.anyOf.length).toBeGreaterThan(5);
   });
 
-  it('falls back to the built-in rules when no model is installed, and says so', async () => {
+  it('shows the AI error when no model is installed, and never answers with built-in rules', async () => {
     const { ai, init } = service(fakeContext([]), null);
     const ed = twoPhotos();
-    const reply = await ed.chat(ai, 'swap frame 1 and 2');
+    const err = await ed.chat(ai, 'swap frame 1 and 2').catch((e) => e);
+    expect(err).toBeInstanceOf(AiUnavailableError);
+    expect(err.code).toBe('AI_MODEL_MISSING');
     expect(init).not.toHaveBeenCalled();
-    expect(ai.status()).toEqual({ state: 'missing', detail: expect.stringMatching(/not installed/) });
-    expect(reply).toMatch(/swap/i);
-    expect(ed.getState().history.past.length).toBe(2);
+    expect(ai.status().state).toBe('missing');
+    expect(ed.getState().history.past.length).toBe(1);
   });
 
-  it('falls back when the model fails to load, and looks again after dispose', async () => {
+  it('shows the AI error when the model fails to load, and tries again on the next request', async () => {
     const { ai, init } = service(new Error('out of memory'));
-    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'hi' });
+    const ask = () => ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'hi' });
+    await expect(ask()).rejects.toMatchObject({ code: 'AI_MODEL_LOAD_FAILED', reason: expect.stringContaining('out of memory') });
     expect(ai.status().state).toBe('error');
-    await ai.parseCommands({ snapshot: toSnapshot(newProject()), message: 'hi' });
-    expect(init).toHaveBeenCalledTimes(1);
+    await expect(ask()).rejects.toMatchObject({ code: 'AI_MODEL_LOAD_FAILED' });
+    expect(init).toHaveBeenCalledTimes(2);
     await ai.dispose();
     expect(ai.status().state).toBe('idle');
+  });
+
+  it('Make it for me shows the AI error instead of a layout from built-in rules', async () => {
+    const { ai } = service(fakeContext([]), null);
+    const ed = twoPhotos();
+    const before = ed.project;
+    await expect(makeItForMe(ed, ai)).rejects.toMatchObject({ code: 'AI_MODEL_MISSING' });
+    expect(ed.project).toBe(before);
+  });
+
+  it('stops background photo reading when the model is missing', async () => {
+    const { ai } = service(fakeContext([]), null);
+    const errors: unknown[] = [];
+    const stop = startPhotoAnalysis(twoPhotos(), ai, (e) => errors.push(e));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(errors).toHaveLength(1);
+    stop();
   });
 
   it('runs one request at a time', async () => {
@@ -178,10 +191,17 @@ describe('on-device provider (llama.rn stubbed)', () => {
     expect(ctx.releaseMultimodal).toHaveBeenCalled();
   });
 
-  it('writes captions from stored notes when the projector will not load', async () => {
+  it('shows the AI error when the projector will not load, instead of writing from notes', async () => {
     const ctx = fakeContext(['{"caption":"Salt air.","hashtags":["beach"]}'], { visionOk: false });
     const { ai } = service(ctx);
-    const c = await ai.writeCaption({ photoUris: ['a.jpg'], prompt: 'fun', notes: ['A beach at sunset'] });
+    await expect(ai.writeCaption({ photoUris: ['a.jpg'], prompt: 'fun', notes: ['A beach at sunset'] })).rejects.toMatchObject({ code: 'AI_MODEL_LOAD_FAILED' });
+    expect(ctx.calls).toHaveLength(0);
+  });
+
+  it('writes a caption from stored notes when there are no photos to read', async () => {
+    const ctx = fakeContext(['{"caption":"Salt air.","hashtags":["beach"]}']);
+    const { ai } = service(ctx);
+    const c = await ai.writeCaption({ photoUris: [], prompt: 'fun', notes: ['A beach at sunset'] });
     expect(c).toEqual({ caption: 'Salt air.', hashtags: ['#beach'] });
     expect(ctx.calls[0].messages[0].content).toContain('A beach at sunset');
   });

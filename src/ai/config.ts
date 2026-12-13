@@ -3,8 +3,6 @@
  * Changing the model, quantization or context size is an edit here only.
  */
 export interface ModelConfig {
-  /** Which provider to use. 'mock' runs without a model (web preview, tests, UI work). */
-  provider: 'llama' | 'mock';
   /** Display name. */
   name: string;
   /** GGUF language model file, bundled with the app. */
@@ -30,7 +28,6 @@ export interface ModelConfig {
 }
 
 export const MODEL_CONFIG: ModelConfig = {
-  provider: 'llama',
   name: 'Qwen3-VL 2B Instruct (Q4_K_M)',
   modelFile: 'models/Qwen3VL-2B-Instruct-Q4_K_M.gguf',
   visionProjectorFile: 'models/mmproj-Qwen3VL-2B-Instruct-F16.gguf',

@@ -17,6 +17,49 @@ Entry format:
 
 ---
 
+## 2026-12-13 14:15 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Milestone 4 (PRD 13): remove on-phone storage, sample photos and designs, the second model folder,
+and the mock AI fallback, so the app works only through the API and shows the AI error when the model can't run.
+**Changes:**
+- `src/ai/providers/llama.ts`, `src/ai/index.ts`: no fallback. A missing model throws `AiUnavailableError`
+  (`AI_MODEL_MISSING`), a failed load throws `AI_MODEL_LOAD_FAILED` and is tried again on the next request; a
+  missing or failed vision projector is the same error, not an empty description or a caption from notes.
+- `src/core/ai.ts`: `AiUnavailableError`, `isAiUnavailable`; the `preview` state is gone. `src/core/magic.ts`:
+  Make it for me throws the AI error instead of laying out with built-in rules (PRD 5.10). `src/core/analyzer.ts`:
+  background photo reading stops at the AI error instead of failing once per photo.
+- `src/ui/aiError.ts` (new), `src/ui/ChatSheet.tsx`, `src/ui/EditorScreen.tsx`: the AI error is the shared error
+  card (Try again, Details with the reason), in chat and over the canvas for Make it for me; the chat header dot
+  turns red.
+- `src/ai/index.web.ts`: the web preview (development only, D-8) answers every AI call with `AI_MODEL_MISSING`;
+  the mock is no longer used by the app. `src/ai/providers/mock.ts`: tests and the eval only.
+- `src/ai/device.ts`, `src/ai/modelFiles.ts`, `src/ai/config.ts`, `plugins/withBundledModels.js`: the model is read
+  from the app bundle only (Documents/models removed); `provider: 'mock'` setting removed.
+- `app.json`: `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` removed (they only existed so a model
+  could be copied in with Finder). Needs a new native build.
+- `src/ui/persist/storage.ts` / `.web.ts` deleted (designs.json, prefs.json, the photos folder, `keepPhoto`);
+  `src/ui/prefs.ts` (new) holds the `Prefs` type. Picked photos go straight to upload from the picker's file.
+- `src/data/oldFiles.ts` / `.web.ts` (new), `App.tsx`: at start, deletes Documents/framely and Documents/models
+  (web: the old local-storage keys) that older builds left.
+- `src/ui/designs.ts` deleted (sample designs). `src/ui/samples.ts`: only artwork for screens now (no
+  descriptions, no `nextSamplePhoto`, no `relinkSamples`). `Photo.sample` and `Project.sample` removed
+  (`src/core/types.ts`, `HomeV3.tsx`, `ExportSheet.tsx`).
+- `src/ui/MagicPicker.tsx`: no sample row; chosen photos are listed and a second trip to Photos adds to them.
+  `src/ui/FillSheet.tsx`: no sample row. `src/ui/EditorScreen.tsx`: the Samples tool is gone.
+  `src/ui/persist/recent.web.ts`, `DumpSheet.tsx`: the web preview says it has no photo library instead of
+  making a dump from samples.
+- `src/ai/__tests__/ai.test.ts`: tests for the AI error (missing, failed load and retry, Make it for me, photo
+  reading, projector) replace the fallback tests.
+- `README.md`, `docs/PRD.md` (milestone 4 status).
+**Commit:** see git log (this entry is in the same commit)
+**Notes:** Checked: 92 app tests, typecheck, no new lint errors (the 20 known ones are FR-045). Web preview: an old
+local-storage design list was deleted at restart; with two photos, Make it for me showed "AI isn't available" with
+`AI_MODEL_MISSING` in Details, and chat showed the same card. Not changed yet (milestone 6, "no hidden errors"):
+the dump caption and the monthly recap still drop their errors quietly. The sample pictures remain as screen
+artwork until milestone 5 serves it as content.
+**For other agents:** builder: this needs a fresh native build (`npx expo prebuild --platform ios --clean`, then
+run on the iPhone) because `app.json` changed. Please check on the iPhone with the model bundled: chat and Make it
+for me work; and in a build without `./models`, both show "AI isn't available". Record it in a new entry.
+
 ## 2026-12-13 13:57 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
 **Request:** Milestone 3, the app half: designs and photos only through the API, photo cache, live sync, and
 Download my data (moved here from milestone 2).

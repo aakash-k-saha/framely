@@ -5,7 +5,7 @@ Instagram canvas editor for iPhone, with an on-device AI assistant. The app is m
 ## Layout
 
 - `src/core`: the "backend": project model, commands, validation, executor, undo. Knows only the `AiService` interface.
-- `src/ai`: the AI service. Model settings in `src/ai/config.ts`; providers in `src/ai/providers/` (`llama.ts` on device, `mock.ts` for web and tests).
+- `src/ai`: the AI service. Model settings in `src/ai/config.ts`; providers in `src/ai/providers/` (`llama.ts` is the only one the app uses; `mock.ts` is for tests and the eval only).
 - `src/ui`, `App.tsx`: Skia canvas, gestures, toolbar and chat.
 - `api/`: the Framely API (Node.js, Fastify, Postgres, S3 storage).
 - `shared/`: schemas, error codes and header names used by both the app and the API.
@@ -15,9 +15,9 @@ Instagram canvas editor for iPhone, with an on-device AI assistant. The app is m
 
 ```bash
 npm install
-npm test             # unit tests for core and the mock assistant
+npm test             # unit tests for core, the AI service and the data layer
 npm run typecheck
-npm run web:build    # web preview in dist/ (uses the mock assistant)
+npm run web:build    # web preview in dist/ (development only; AI features show the AI error there)
 npx expo start       # dev server; the iPhone needs a development build (EAS), not Expo Go
 ```
 
@@ -78,8 +78,10 @@ instead of the app), and the llama.rn memory entitlements. EAS cloud builds are 
   whether a Personal Team accepts them.
 
 A free Apple ID's install expires after 7 days: connect the phone and run the build again (app data is kept).
-The AI model is optional: without `./models` the app uses its built-in rules, and a model can be copied into the
-app's Documents/models folder with Finder later, with no rebuild.
+The AI model ships inside the app: run `scripts/get-models.sh` before building. A build without `./models` still
+runs, but every AI feature shows "AI isn't available" (AI_MODEL_MISSING); there are no built-in rules and no
+other folder the app reads a model from. The app keeps nothing in its Documents folder: designs, photos and
+settings live on the server, and files an older build left there are deleted at start.
 
 ```bash
 npm install

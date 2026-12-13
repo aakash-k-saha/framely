@@ -16,8 +16,6 @@ export interface Photo {
   /** Filled in by the AI service's photo analysis (PRD 5.6). */
   description?: string;
   tags?: string[];
-  /** Set for the app's built-in sample photos, so a saved design can find them again after an update. */
-  sample?: string;
 }
 
 /** Text styles. The UI maps each font id to a bundled font file. */
@@ -57,8 +55,6 @@ export interface Project {
   width: number;
   height: number;
   background: string;
-  /** True for the sample designs shipped with the app. */
-  sample?: boolean;
   /** The Instagram post text for this design (from the assistant), shown on Export to copy. */
   post?: PostText;
   /** For a carousel: how many slides the canvas spans, side by side (2 to 10). */

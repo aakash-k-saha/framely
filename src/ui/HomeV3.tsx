@@ -340,7 +340,7 @@ export function HomeV3({ designs, onOpen, onCreate, onCreateFrom, onRename, onDu
         onMake={(ps) => { setDumpPick(false); onDump(ps, 'photo dump'); }} />
       <MagicPicker open={magicOpen} onClose={() => setMagicOpen(false)} onMake={(ps) => { setMagicOpen(false); onMagic(ps); }} bottomInset={insets.bottom} />
 
-      <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} onShareLayout={actionsFor?.sample ? undefined : onShareLayout} bottomInset={insets.bottom} />
+      <DesignActionsSheet design={actionsFor} onClose={() => setActionsId(null)} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} onShareLayout={onShareLayout} bottomInset={insets.bottom} />
 
       <Sheet open={newOpen} onClose={() => setNewOpen(false)} bottomInset={insets.bottom}>
         <Text style={[type.title, { color: t.ink }]}>New design</Text>

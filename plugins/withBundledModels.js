@@ -3,8 +3,8 @@
  *
  * Copies every .gguf file in ./models into the Xcode project as a "models" folder
  * reference, so it ends up at <App>.app/models/ and src/ai/device.ts finds it.
- * With no .gguf files in ./models the plugin does nothing, and the app falls back to
- * Documents/models (copy files there with Finder) or to the simple built-in rules.
+ * With no .gguf files in ./models the plugin does nothing, and every AI feature in that build
+ * shows the AI_MODEL_MISSING error. There is no other place the app looks and no built-in rules.
  *
  * The model files are large (about 2 GB) and are not in git: run scripts/get-models.sh.
  */

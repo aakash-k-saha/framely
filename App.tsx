@@ -16,7 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAiService } from './src/ai';
 import { RECAP_DAYS, RECAP_MAX, recapDue, recapFor, recapFormat, recapProject, resizeRecap, layoutLink, applyCommands, captionDump, createEditor, dumpCommands, dumpName, duplicateProject, newCarousel, newProject, projectWithPhotos, type Editor, type Photo, type Project } from './src/core';
-import type { Prefs } from './src/ui/persist/storage';
+import type { Prefs } from './src/ui/prefs';
 import { fetchDesign, knownVersion, loadDesigns, markDeleted, syncDesigns } from './src/data/designs';
 import { watchChanges } from './src/data/changes';
 import { loadAccount, updateSettings, useAccount } from './src/data/account';
@@ -39,6 +39,7 @@ import { shareLayoutLink } from './src/ui/persist/shareLink';
 import { scheduleRecapReminder, syncReminders } from './src/ui/persist/notify';
 import { photosForDump } from './src/ui/persist/recent';
 import { RecapCard } from './src/ui/RecapCard';
+import { removeOldFiles } from './src/data/oldFiles';
 import { themeFor, ThemeContext, VariantContext, type ThemeMode, type Variant } from './src/ui/theme';
 
 // Keep the splash up until fonts and settings are loaded, so the first frame is the real screen.
@@ -50,7 +51,7 @@ export default function App() {
   const system = useColorScheme();
   // Settings come from the server with the account (PRD 5.1, D-10).
   const account = useAccount();
-  useEffect(() => { void loadAccount(); }, []);
+  useEffect(() => { removeOldFiles(); void loadAccount(); }, []);
   const [settingsError, setSettingsError] = useState<ApiError | null>(null);
   const settings = account.status === 'signedIn' ? account.settings : null;
   const prefs: Prefs | null = settings ? {

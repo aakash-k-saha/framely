@@ -1,5 +1,5 @@
 import { initLlama, type LlamaContext } from 'llama.rn';
-import type { AiService, AiStatus, Caption, DesignPlan, PhotoDescription } from '../../core';
+import { AiUnavailableError, type AiService, type AiStatus, type Caption, type DesignPlan, type PhotoDescription } from '../../core';
 import type { ModelConfig } from '../config';
 import type { ModelFiles } from '../modelFiles';
 import { toCaption, toCommandResult, toPhotoDescription, toPlan } from '../parse';
@@ -10,8 +10,6 @@ export interface LlamaDeps {
   findFiles(): Promise<ModelFiles | null>;
   /** Scales a photo down to cfg.imageMaxSide and returns a local file path the model can read. */
   prepareImage(uri: string): Promise<string>;
-  /** Used when the model is missing or fails to load, so chat still works. */
-  fallback: AiService;
   /** For tests. */
   init?: typeof initLlama;
 }
@@ -23,7 +21,9 @@ export interface LlamaDeps {
  * - One request at a time: the model has a single context.
  * - The vision projector loads only when a photo is read, and is freed after a short idle time.
  * - Every reply is parsed leniently (see parse.ts); a bad reply means no commands, never a crash.
- * - If the model files are missing or the model fails to load, requests go to the fallback.
+ * - If the model files are missing or the model fails to load, every request fails with
+ *   AiUnavailableError (AI_MODEL_MISSING or AI_MODEL_LOAD_FAILED). There are no built-in rules
+ *   behind it (PRD 5.10, 8). A failed load is tried again on the next request.
  */
 export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiService {
   const init = deps.init ?? initLlama;
@@ -45,14 +45,13 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
     return run;
   };
 
-  /** The loaded context, or null when the fallback should answer. */
-  async function context(): Promise<LlamaContext | null> {
+  /** The loaded context. Throws AiUnavailableError when the model is missing or will not load. */
+  async function context(): Promise<LlamaContext> {
     if (ctx) return ctx;
-    if (status.state === 'missing' || status.state === 'error') return null;
     if (files === undefined) files = await deps.findFiles();
     if (!files) {
-      setStatus({ state: 'missing', detail: 'Model not installed: using simple built-in rules' });
-      return null;
+      setStatus({ state: 'missing', detail: "AI isn't available: the model is missing" });
+      throw new AiUnavailableError('AI_MODEL_MISSING', `${cfg.modelFile} is not in the app`);
     }
     setStatus({ state: 'loading', detail: `Loading ${cfg.name}…` });
     try {
@@ -67,21 +66,24 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
       setStatus({ state: 'ready', detail: `${cfg.name} · on this phone` });
       return ctx;
     } catch (e) {
-      setStatus({ state: 'error', detail: `Model failed to load: using simple built-in rules (${String(e).slice(0, 80)})` });
-      return null;
+      setStatus({ state: 'error', detail: "AI isn't available right now: the model couldn't start" });
+      throw new AiUnavailableError('AI_MODEL_LOAD_FAILED', String(e).slice(0, 200));
     }
   }
 
-  async function withVision<T>(c: LlamaContext, fn: () => Promise<T>): Promise<T | null> {
-    if (!files?.visionProjector) return null;
+  /** Runs fn with the vision projector loaded. Throws AiUnavailableError when it is missing or will not load. */
+  async function withVision<T>(c: LlamaContext, fn: () => Promise<T>): Promise<T> {
+    if (!files?.visionProjector) throw new AiUnavailableError('AI_MODEL_MISSING', `${cfg.visionProjectorFile} is not in the app`);
     if (visionTimer) clearTimeout(visionTimer);
     if (!visionOn) {
+      let reason = 'initMultimodal returned false';
       try {
         visionOn = await c.initMultimodal({ path: files.visionProjector, use_gpu: true, image_max_tokens: cfg.imageMaxTokens });
-      } catch {
+      } catch (e) {
         visionOn = false;
+        reason = String(e).slice(0, 200);
       }
-      if (!visionOn) return null;
+      if (!visionOn) throw new AiUnavailableError('AI_MODEL_LOAD_FAILED', `Photo reading couldn't start: ${reason}`);
     }
     try {
       return await fn();
@@ -123,7 +125,6 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
     parseCommands: (input) =>
       serial(async () => {
         const c = await context();
-        if (!c) return deps.fallback.parseCommands(input);
         const text = await complete(c, {
           messages: [
             { role: 'system', content: commandPrompt(input.snapshot) },
@@ -139,7 +140,6 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
     describePhoto: (uri) =>
       serial(async (): Promise<PhotoDescription> => {
         const c = await context();
-        if (!c) return deps.fallback.describePhoto(uri);
         const path = await deps.prepareImage(uri);
         const text = await withVision(c, () =>
           complete(c, {
@@ -149,17 +149,16 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
             n_predict: 128,
           }),
         );
-        return text ? toPhotoDescription(text) : { description: '', tags: [] };
+        return toPhotoDescription(text);
       }),
 
     writeCaption: (input) =>
       serial(async (): Promise<Caption> => {
         const c = await context();
-        if (!c) return deps.fallback.writeCaption(input);
         const params = { response_format: { type: 'json_object' as const }, temperature: 0.7, n_predict: 200 };
-        // Read the photos themselves when the projector is available; otherwise write from the stored notes.
+        // Read the photos themselves; with no photos, write from the stored notes.
         const paths = await Promise.all(input.photoUris.slice(0, cfg.maxCaptionImages).map(deps.prepareImage));
-        const seen = paths.length
+        const text = paths.length
           ? await withVision(c, () =>
               complete(c, {
                 ...params,
@@ -168,15 +167,13 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
                 ],
               }),
             )
-          : null;
-        const text = seen ?? (await complete(c, { ...params, messages: [{ role: 'user', content: captionTextPrompt(input.prompt, input.notes ?? []) }] }));
+          : await complete(c, { ...params, messages: [{ role: 'user', content: captionTextPrompt(input.prompt, input.notes ?? []) }] });
         return toCaption(text);
       }),
 
     planDesign: (input) =>
       serial(async () => {
         const c = await context();
-        if (!c) return deps.fallback.planDesign(input);
         // Text only: the photos were described one by one beforehand, which keeps memory low.
         const text = await complete(c, {
           messages: [{ role: 'user', content: planPrompt(input) }],
@@ -193,8 +190,6 @@ export function createLlamaAiService(cfg: ModelConfig, deps: LlamaDeps): AiServi
         await ctx?.release();
         ctx = null;
         visionOn = false;
-        // Look for the files again next time: they may have been copied in meanwhile.
-        if (status.state === 'missing' || status.state === 'error') files = undefined;
         if (status.state !== 'idle') setStatus({ state: 'idle', detail: `${cfg.name} · loads on first use` });
       }),
   };

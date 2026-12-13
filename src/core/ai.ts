@@ -22,11 +22,28 @@ export interface Caption {
   hashtags: string[];
 }
 
+/**
+ * Thrown by every AI call when the model cannot run (PRD 8): the app shows this error and never
+ * answers with built-in rules instead. The UI turns the code into its error card.
+ */
+export class AiUnavailableError extends Error {
+  constructor(
+    readonly code: 'AI_MODEL_MISSING' | 'AI_MODEL_LOAD_FAILED',
+    /** The technical reason, for Details. */
+    readonly reason: string,
+  ) {
+    super(`${code}: ${reason}`);
+    this.name = 'AiUnavailableError';
+  }
+}
+
+export const isAiUnavailable = (e: unknown): e is AiUnavailableError => e instanceof AiUnavailableError;
+
 /** Where the AI stands, for the chat header. */
-export type AiState = 'preview' | 'idle' | 'loading' | 'ready' | 'missing' | 'error';
+export type AiState = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
 export interface AiStatus {
   state: AiState;
-  /** One short line for people, e.g. "Model not installed: using simple rules". */
+  /** One short line for people, e.g. "AI isn't available on this phone right now". */
   detail: string;
 }
 
@@ -53,13 +70,13 @@ export interface DesignPlan {
 export interface AiService {
   /** Human-readable name of the provider and model, for the UI. */
   readonly name: string;
-  /** Current state. Providers without a model report 'preview'. */
+  /** Current state. */
   status(): AiStatus;
   /** Called whenever status() changes. Returns an unsubscribe function. */
   onStatus(listener: () => void): () => void;
   parseCommands(input: { snapshot: CanvasSnapshot; message: string }): Promise<AiCommandResult>;
   describePhoto(uri: string): Promise<PhotoDescription>;
-  /** notes are the stored photo descriptions, used when the model cannot read images. */
+  /** notes are the stored photo descriptions, used when there are no photos to read. */
   writeCaption(input: { photoUris: string[]; prompt: string; notes?: string[] }): Promise<Caption>;
   /** "Make it for me": choose layout, order, caption and hashtags for a set of photos. */
   planDesign(input: DesignPlanInput): Promise<DesignPlan>;
