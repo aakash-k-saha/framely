@@ -8,6 +8,7 @@ import type { Db } from '../db/client';
 import { userSettings } from '../db/schema';
 import { timed } from '../timing';
 import { requestMeta } from './auth';
+import { requireAuth } from './requireAuth';
 
 type SettingsRow = typeof userSettings.$inferSelect;
 const toSettings = (s: SettingsRow): Settings => ({
@@ -24,14 +25,7 @@ const errors = { 400: ApiErrorBody, 401: ApiErrorBody, 404: ApiErrorBody };
 /** The signed-in person's account, settings and devices. Every route here needs an access token. */
 export function meRoutes(auth: AuthService, db: Db): FastifyPluginAsyncZod {
   return async (app) => {
-    app.decorateRequest('session', null as never);
-    app.decorateRequest('user', null as never);
-    app.addHook('onRequest', async (req) => {
-      const { user, session } = await auth.authenticate(req.headers.authorization);
-      req.userId = user.id;
-      req.user = user;
-      req.session = session;
-    });
+    requireAuth(app, auth);
 
     const loadSettings = async (userId: string) => {
       const [s] = await timed('db', () => db.insert(userSettings).values({ userId }).onConflictDoNothing().returning());

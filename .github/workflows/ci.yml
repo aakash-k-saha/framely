@@ -39,6 +39,7 @@ jobs:
           --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://framely:framely-local@localhost:5432/framely_test
+      TEST_S3_ENDPOINT: http://127.0.0.1:5482
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -46,6 +47,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      # Photo tests use a real S3 API: the same SeaweedFS as compose.yaml, on the port the tests expect.
+      - name: Start SeaweedFS
+        run: |
+          docker run -d --name storage -p 5482:8333 -v "$PWD/infra/storage/s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:4.57 server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=1024
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5482/healthz && exit 0; sleep 2; done
+          docker logs storage; exit 1
       - run: npx eslint api shared
       - run: npm run api:typecheck
       - run: npm run api:test

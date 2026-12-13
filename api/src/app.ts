@@ -8,6 +8,11 @@ import { HEADERS } from '@framely/shared';
 import type { AuthService } from './auth/service';
 import type { Check } from './checks';
 import type { Db } from './db/client';
+import type { DesignService } from './designs/service';
+import type { Events } from './events';
+import type { PhotoService } from './photos/service';
+import { designRoutes } from './routes/designs';
+import { photoRoutes } from './routes/photos';
 import { registerErrorHandling } from './errors';
 import { REDACT_PATHS, requestIdFrom, requestLogLine } from './logging';
 import { authRoutes } from './routes/auth';
@@ -22,6 +27,8 @@ export interface AppOptions {
   checks: Check[];
   /** Accounts and sign-in. Left out only by tests that exercise the framework alone. */
   accounts?: { auth: AuthService; db: Db };
+  /** Designs, photos and change events (milestone 3). */
+  content?: { designs: DesignService; photos: PhotoService; events: Events; eventsStreamMs?: number };
   /** Browser origins of the local web design preview; empty in production (config refuses otherwise). */
   webPreviewOrigins?: string[];
   /** Where log lines go; stdout unless a test passes its own stream. */
@@ -83,6 +90,10 @@ export async function buildApp(opts: AppOptions) {
   if (opts.accounts) {
     await app.register(authRoutes(opts.accounts.auth));
     await app.register(meRoutes(opts.accounts.auth, opts.accounts.db));
+    if (opts.content) {
+      await app.register(designRoutes(opts.accounts.auth, opts.content.designs, opts.content.events, { streamMs: opts.content.eventsStreamMs }));
+      await app.register(photoRoutes(opts.accounts.auth, opts.content.photos));
+    }
   }
   return app;
 }

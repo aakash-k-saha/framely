@@ -14,6 +14,8 @@ const Env = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   S3_ENDPOINT: z.url(),
+  /** The storage address the phone uses for signed upload and download links (the API may reach storage another way). */
+  S3_PUBLIC_ENDPOINT: z.url(),
   S3_REGION: z.string().min(1),
   S3_BUCKET: z.string().min(3),
   S3_ACCESS_KEY_ID: z.string().min(1),
@@ -42,7 +44,7 @@ export type Config = {
   logLevel: z.infer<typeof Env>['LOG_LEVEL'];
   version: string;
   databaseUrl: string;
-  s3: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string; forcePathStyle: boolean };
+  s3: { endpoint: string; publicEndpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string; forcePathStyle: boolean };
   authSecret: string;
   smtpUrl: string;
   mailFrom: string;
@@ -72,6 +74,7 @@ export function loadConfig(env: Record<string, string | undefined>, version: str
     databaseUrl: e.DATABASE_URL,
     s3: {
       endpoint: e.S3_ENDPOINT,
+      publicEndpoint: e.S3_PUBLIC_ENDPOINT,
       region: e.S3_REGION,
       bucket: e.S3_BUCKET,
       accessKeyId: e.S3_ACCESS_KEY_ID,

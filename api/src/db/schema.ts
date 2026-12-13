@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 const created = () => ts('created_at').notNull().defaultNow();
@@ -79,4 +79,75 @@ export const auditEvents = pgTable(
     createdAt: created(),
   },
   (t) => [index('audit_events_user_idx').on(t.userId, t.createdAt)],
+);
+
+/**
+ * A design (PRD 7.2). The frames are one JSON value, saved whole. `version` goes up by one with
+ * every save; a save names the version it started from, so two devices can't overwrite each
+ * other (DESIGN_CHANGED_ELSEWHERE). A deleted design keeps its row for 30 days so it can be restored.
+ */
+export const designs = pgTable(
+  'designs',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    background: text('background').notNull(),
+    slides: integer('slides'),
+    post: jsonb('post').$type<{ caption: string; hashtags: string[] } | null>(),
+    frames: jsonb('frames').$type<unknown[]>().notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: created(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [index('designs_owner_idx').on(t.ownerId, t.updatedAt)],
+);
+
+/**
+ * A photo's original as uploaded (PRD 7.3). Uploads go straight to storage; the API only signs
+ * them and records the result. Metadata, location included, stays in the stored original (D-7).
+ */
+export const photos = pgTable(
+  'photos',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['uploading', 'processing', 'ready', 'failed'] }).notNull().default('uploading'),
+    /** Where the original sits in the bucket: `<owner>/<photo>/original`. */
+    storageKey: text('storage_key').notNull(),
+    /** The S3 multipart upload, while it is open. */
+    uploadId: text('upload_id'),
+    /** What the phone said it is sending, checked against the stored bytes. */
+    declaredType: text('declared_type').notNull(),
+    declaredBytes: integer('declared_bytes').notNull(),
+    /** What the server found in the bytes. */
+    contentType: text('content_type'),
+    bytes: integer('bytes'),
+    width: integer('width'),
+    height: integer('height'),
+    failureCode: text('failure_code'),
+    createdAt: created(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [index('photos_owner_idx').on(t.ownerId, t.createdAt)],
+);
+
+/** The sizes the server makes of each photo: thumb 384, preview 1440, large 4096, and the original. */
+export const photoVariants = pgTable(
+  'photo_variants',
+  {
+    photoId: uuid('photo_id').notNull().references(() => photos.id, { onDelete: 'cascade' }),
+    size: text('size', { enum: ['thumb', 'preview', 'large', 'original'] }).notNull(),
+    storageKey: text('storage_key').notNull(),
+    contentType: text('content_type').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    bytes: integer('bytes').notNull(),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.photoId, t.size] })],
 );

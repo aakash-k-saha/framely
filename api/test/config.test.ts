@@ -7,6 +7,7 @@ const full = {
   LOG_LEVEL: 'info',
   DATABASE_URL: 'postgres://framely:pw@localhost:5432/framely',
   S3_ENDPOINT: 'http://localhost:8333',
+  S3_PUBLIC_ENDPOINT: 'http://localhost:8333',
   S3_REGION: 'ap-south-1',
   S3_BUCKET: 'framely-local',
   S3_ACCESS_KEY_ID: 'framely',

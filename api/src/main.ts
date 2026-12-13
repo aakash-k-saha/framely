@@ -5,7 +5,12 @@ import { createAuthService } from './auth/service';
 import { createDependencies } from './checks';
 import { ConfigError, loadConfig } from './config';
 import { createDb, runMigrations } from './db/client';
-import { startJobs } from './jobs';
+import pino from 'pino';
+import { createDesignService } from './designs/service';
+import { createEvents } from './events';
+import { createJobs } from './jobs';
+import { createPhotoService } from './photos/service';
+import { createStorage } from './storage';
 
 declare const API_VERSION: string | undefined;
 
@@ -29,13 +34,24 @@ async function main() {
     google: createGoogleVerifier(config.googleClientIds),
     secret: config.authSecret,
   });
-  const app = await buildApp({ version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks, accounts: { auth, db }, webPreviewOrigins: config.webPreviewOrigins });
-  const jobs = await startJobs(config.databaseUrl, auth, app.log);
+  const log = pino({ level: config.logLevel, base: { service: 'api', version: config.version } });
+  const jobs = await createJobs(config.databaseUrl, log);
+  const events = await createEvents(sql);
+  const storage = createStorage(config.s3);
+  const designs = createDesignService({ db, events });
+  const photos = createPhotoService({ db, storage, events, enqueue: jobs.enqueuePhoto });
+  const app = await buildApp({
+    version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks,
+    accounts: { auth, db }, content: { designs, photos, events }, webPreviewOrigins: config.webPreviewOrigins,
+  });
+  await jobs.work({ auth, designs, photos });
 
   const stop = async (signal: string) => {
     app.log.info({ kind: 'lifecycle', signal }, 'stopping');
     await app.close();
     await jobs.stop();
+    await events.close();
+    storage.destroy();
     await sql.end({ timeout: 5 });
     await deps.close();
     process.exit(0);

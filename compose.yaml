@@ -77,6 +77,8 @@ services:
       LOG_LEVEL: info
       DATABASE_URL: postgres://framely:framely-local@postgres:5432/framely
       S3_ENDPOINT: http://storage:8333
+      # The address in signed photo links. A simulator reaches localhost; for an iPhone set FRAMELY_PUBLIC_HOST=<mac>.local.
+      S3_PUBLIC_ENDPOINT: http://${FRAMELY_PUBLIC_HOST:-localhost}:5482
       S3_REGION: ap-south-1
       S3_BUCKET: framely-local
       S3_ACCESS_KEY_ID: framely

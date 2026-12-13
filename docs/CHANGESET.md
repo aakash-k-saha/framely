@@ -17,6 +17,51 @@ Entry format:
 
 ---
 
+## 2026-12-13 13:41 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: "lets move to next item": milestone 3, designs and photos on the server (PRD 7.2, 7.3, 13). This
+commit is the API half; the app moves onto it next.
+**Changes:**
+- `api/src/db/schema.ts`, `api/drizzle/0001_designs_photos.sql` (+ meta): tables `designs` (frames as JSON, `version`,
+  `deleted_at` for Recently deleted), `photos` (status uploading/processing/ready/failed, declared and detected type and
+  size), `photo_variants` (thumb, preview, large, original). Every row has `owner_id`.
+- `shared/src/designs.ts`, `shared/src/photos.ts` (new): schemas for designs (frames refer to photos by `photoId`, canvas
+  320 to 4096 px per slide, up to 10 slides, 200 frames) and the photo upload (8 MB parts, 256 MB per photo).
+- `api/src/designs/service.ts`, `api/src/routes/designs.ts` (new): `GET /designs` (`?deleted=true` for Recently
+  deleted), `GET/PUT/DELETE /designs/:id`, `POST /designs`, `POST /designs/:id/restore`. A save names `baseVersion`; if
+  another device saved first it gets 409 `DESIGN_CHANGED_ELSEWHERE` with `currentVersion` and nothing is overwritten. A
+  frame can only point at the owner's own photos. Deleted designs are removed for good after 30 days (daily job).
+- `api/src/photos/` (new): `process.ts` checks the type from the bytes (JPEG, PNG, HEIC), refuses over 120 MP, turns
+  photos upright, and makes thumb 384, preview 1440 and large 4096 JPEGs. HEIC is decoded with `heic-decode`
+  (libheif in WebAssembly) because sharp's prebuilt libvips has no HEVC decoder (checked: "Support for this
+  compression format has not been built in: HEVC"). `service.ts`: start an upload (S3 multipart), signed links per
+  part (15 min), list the parts already stored (resume), complete (checks every byte arrived), process (job), and
+  read a photo with signed links to each size (5 min).
+- `api/src/routes/photos.ts` (new): `POST /photos`, `POST|GET /photos/:id/parts`, `POST /photos/:id/complete`,
+  `GET /photos/:id`. Rate limit 600 calls per 15 min.
+- `api/src/events.ts`, `GET /events` (new): Server-Sent Events of `design.saved`, `design.deleted`, `photo.ready`,
+  `photo.failed` for the signed-in account, through Postgres NOTIFY so any API server can serve them. A stream ends
+  after 15 minutes (the access token's life); the app reconnects with a fresh token.
+- `api/src/storage.ts` (new): the bucket. Signed links use `S3_PUBLIC_ENDPOINT`; checksums only when S3 requires them
+  (the SDK's default signs an empty-body checksum into part links, which storage then refuses with 400).
+- `api/src/jobs.ts`: now `createJobs`; queues `process-photo` (2 at a time, 2 retries) and `purge-deleted-designs`.
+- `api/src/routes/requireAuth.ts` (new), `api/src/routes/me.ts`: one shared sign-in check for routes.
+- `api/src/config.ts`, `api/.env.example`, `compose.yaml`: new required `S3_PUBLIC_ENDPOINT`. Compose uses
+  `http://${FRAMELY_PUBLIC_HOST:-localhost}:5482`; for an iPhone run `FRAMELY_PUBLIC_HOST=<mac>.local docker compose up -d`.
+- `api/package.json`, `package-lock.json`: `sharp`, `heic-decode`, `@aws-sdk/s3-request-presigner`.
+- `api/test/content.test.ts`, `api/test/process.test.ts` (new), `api/test/db.ts`, `api/vitest.config.ts`: 18 tests
+  (designs, conflicts, owner isolation, photo references, Recently deleted, multipart upload, resume, HEIC, EXIF
+  rotation, not-a-photo, pixel bomb, sync stream). Test files now run one at a time (they share one test database).
+  `api/test/fixtures/sample.heic`: a 1200 x 900 HEIC made here with `heif-enc` (x265).
+- `.github/workflows/ci.yml`: the API job starts SeaweedFS for the photo tests (`TEST_S3_ENDPOINT`).
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:** Checked here: API 52/52, typecheck, `eslint api shared`, build. In the Docker stack (Alpine image): a HEIC
+upload through signed part links became ready with all four sizes in 232 ms, and a design saved with it. Open: PRD 9
+asks for Postgres row-level security as well as the owner check in every query; queries are owner-checked now, RLS is
+added with the security work in milestone 7 (tracker FR-058). Photos not used by any design are not cleaned up yet.
+**For other agents:** none.
+
+---
+
 ## 2026-12-13 13:34 IST · Claude Code (Aakash's Mac), builder · main
 **Request:** Anchor: rerun FR-043 with no override after the 13:20 health-check fix, plus the accounts check
 (`POST /auth/email/start`). Change no code.

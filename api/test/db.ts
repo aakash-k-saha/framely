@@ -6,6 +6,11 @@ import { createAuthService } from '../src/auth/service';
 import { createDb, runMigrations } from '../src/db/client';
 import { okCheck } from './helpers';
 import { Writable } from 'node:stream';
+import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3';
+import { createDesignService } from '../src/designs/service';
+import { createEvents } from '../src/events';
+import { createPhotoService } from '../src/photos/service';
+import { createStorage } from '../src/storage';
 
 /**
  * Tests that need Postgres use TEST_DATABASE_URL (CI starts a Postgres service; locally point
@@ -14,15 +19,40 @@ import { Writable } from 'node:stream';
 export const TEST_DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://framely:framely-local@localhost:5432/framely_test';
 export const GOOGLE_CLIENT = 'test-client.apps.googleusercontent.com';
 
+/** Photo tests use a real S3 API: the Compose SeaweedFS by default (CI starts one too), bucket framely-test. */
+export const TEST_S3 = {
+  endpoint: process.env.TEST_S3_ENDPOINT ?? 'http://localhost:5482',
+  publicEndpoint: process.env.TEST_S3_ENDPOINT ?? 'http://localhost:5482',
+  region: 'ap-south-1',
+  bucket: 'framely-test',
+  accessKeyId: 'framely',
+  secretAccessKey: 'framely-local-secret',
+  forcePathStyle: true,
+};
+let bucketReady = false;
+
 let migrated = false;
 
-export async function accountsApp(opts: { now?: () => Date; googleClientIds?: string[] } = {}) {
+export async function accountsApp(opts: { now?: () => Date; googleClientIds?: string[]; eventsStreamMs?: number } = {}) {
   if (!migrated) {
     await runMigrations(TEST_DB_URL);
     migrated = true;
   }
   const { db, sql } = createDb(TEST_DB_URL);
-  await sql`truncate users, sessions, email_codes, user_settings, audit_events cascade`;
+  await sql`truncate users, sessions, email_codes, user_settings, audit_events, designs, photos, photo_variants cascade`;
+  if (!bucketReady) {
+    const s3 = new S3Client({ endpoint: TEST_S3.endpoint, region: TEST_S3.region, forcePathStyle: true, credentials: { accessKeyId: TEST_S3.accessKeyId, secretAccessKey: TEST_S3.secretAccessKey } });
+    await s3.send(new CreateBucketCommand({ Bucket: TEST_S3.bucket })).catch((e: { name?: string }) => {
+      if (e.name !== 'BucketAlreadyOwnedByYou' && e.name !== 'BucketAlreadyExists') throw e;
+    });
+    s3.destroy();
+    bucketReady = true;
+  }
+  const events = await createEvents(sql);
+  const storage = createStorage(TEST_S3);
+  const queued: string[] = [];
+  const designs = createDesignService({ db, events, now: opts.now });
+  const photos = createPhotoService({ db, storage, events, enqueue: async (id) => void queued.push(id), now: opts.now });
   const mails: Mail[] = [];
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
@@ -35,7 +65,7 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
   });
   const lines: Record<string, unknown>[] = [];
   const logStream = new Writable({ write(c, _e, cb) { for (const l of String(c).split('\n')) if (l.trim()) lines.push(JSON.parse(l)); cb(); } });
-  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, logStream });
+  const app = await buildApp({ version: '1.0.0', env: 'test', logLevel: 'info', checks: [okCheck('database')], accounts: { auth, db }, content: { designs, photos, events, eventsStreamMs: opts.eventsStreamMs }, logStream });
 
   /** A Google ID token signed by the test key, as Google would sign one. */
   const googleToken = (claims: { sub: string; email: string; email_verified?: boolean; aud?: string }) =>
@@ -63,6 +93,11 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
     db,
     sql,
     auth,
+    designs,
+    photos,
+    events,
+    storage,
+    queued,
     mails,
     lines,
     googleToken,
@@ -71,6 +106,8 @@ export async function accountsApp(opts: { now?: () => Date; googleClientIds?: st
     bearer: (token: string) => ({ authorization: `Bearer ${token}` }),
     async close() {
       await app.close();
+      await events.close();
+      storage.destroy();
       await sql.end({ timeout: 5 });
     },
   };
