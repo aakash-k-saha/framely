@@ -1,0 +1,53 @@
+// Collects the JSON log lines of containers labelled framely.logs (the API, later the worker)
+// and ships them to Loki in batches. The API never waits on this.
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "framely" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_framely_logs"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_framely_logs"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "framely" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.framely.output
+  forward_to = [loki.process.framely.receiver]
+}
+
+loki.process "framely" {
+  // Only low-variety fields become labels; everything else stays searchable in the line.
+  stage.json {
+    expressions = { log_group = "logGroup", kind = "kind", level = "level" }
+  }
+  stage.template {
+    source   = "level"
+    template = "{{ if eq .Value \"60\" }}fatal{{ else if eq .Value \"50\" }}error{{ else if eq .Value \"40\" }}warn{{ else if eq .Value \"30\" }}info{{ else if eq .Value \"20\" }}debug{{ else }}trace{{ end }}"
+  }
+  // Lines without a logGroup (start-up, errors outside a request) count as "system".
+  stage.template {
+    source   = "log_group"
+    template = "{{ if .Value }}{{ .Value }}{{ else }}system{{ end }}"
+  }
+  stage.labels {
+    values = { log_group = "", kind = "", level = "" }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

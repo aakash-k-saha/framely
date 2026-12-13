@@ -1,12 +1,15 @@
 # Framely
 
-Offline Instagram canvas editor for iPhone, with an on-device AI assistant. See [docs/PRD.md](docs/PRD.md).
+Instagram canvas editor for iPhone, with an on-device AI assistant. The app is moving from on-phone storage to the Framely API (server is the one source of truth); see [docs/PRD.md](docs/PRD.md).
 
 ## Layout
 
 - `src/core`: the "backend": project model, commands, validation, executor, undo. Knows only the `AiService` interface.
 - `src/ai`: the AI service. Model settings in `src/ai/config.ts`; providers in `src/ai/providers/` (`llama.ts` on device, `mock.ts` for web and tests).
 - `src/ui`, `App.tsx`: Skia canvas, gestures, toolbar and chat.
+- `api/`: the Framely API (Node.js, Fastify, Postgres, S3 storage).
+- `shared/`: schemas, error codes and header names used by both the app and the API.
+- `infra/`: config for the local stack (storage, logging, Grafana). `compose.yaml` runs it.
 
 ## Commands
 
@@ -17,6 +20,29 @@ npm run typecheck
 npm run web:build    # web preview in dist/ (uses the mock assistant)
 npx expo start       # dev server; the iPhone needs a development build (EAS), not Expo Go
 ```
+
+## Backend: local stack
+
+Needs Docker Desktop. From the repo root:
+
+```bash
+docker compose up -d --build     # Postgres, SeaweedFS (S3), Mailpit, Loki, Alloy, Grafana and the API
+curl localhost:8080/ready        # {"status":"ready", ...} once the database and storage answer
+docker compose down              # stop (data is kept in Docker volumes; add -v to wipe it)
+```
+
+| What | Where |
+| --- | --- |
+| API | http://localhost:8080 (docs at http://localhost:8080/docs) |
+| Logs | Grafana at http://localhost:3000, Explore, Loki, query `{service="api"}` |
+| Sign-in emails | Mailpit at http://localhost:8025 |
+| Photo storage (S3) | http://localhost:8333, bucket `framely-local` |
+| Postgres | `localhost:5432`, database `framely`, user `framely` |
+
+The passwords and keys in `compose.yaml` are for this local stack only.
+
+API work without Docker for the API itself: `cp api/.env.example api/.env`, keep Postgres and storage running in Compose,
+stop the `api` container, then `npm run api:dev`. Checks: `npm run api:test`, `npm run api:typecheck`.
 
 ## Install on your own iPhone with a free Apple ID
 

@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "framely-local",
+      "credentials": [{ "accessKey": "framely", "secretKey": "framely-local-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

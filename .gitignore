@@ -50,3 +50,7 @@ models/*.gguf
 
 # Eval reports (regenerate with npm run eval)
 eval-results/
+
+# API build output and local settings
+api/dist/
+api/.env

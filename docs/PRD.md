@@ -135,20 +135,28 @@ Custom sizes between 320 and 4096 px are also allowed.
 ## 7. Technical approach
 
 ### 7.1 Overview
-| Area | Choice |
-|---|---|
-| App | React Native (Expo) + TypeScript |
-| Canvas and gestures | `react-native-skia`, Gesture Handler, Reanimated |
-| On-device AI | Qwen3-VL 2B Instruct, Q4_K_M, with its F16 vision projector, via `llama.rn`. Loaded from one location, with one exact file name and a checksum. |
-| API | Node + TypeScript service, JSON over HTTPS, request and response schemas shared with the app (section 12, D-4) |
-| Database | Managed Postgres with daily backups and point-in-time restore |
-| File storage | Private S3-compatible bucket, encrypted, reached only through signed URLs that expire after 5 minutes |
-| Image worker | Makes fixed photo sizes after each upload |
-| Error and crash reporting | A hosted service for the app and the API |
-| Environments | Built and tested locally first: the API, Postgres, an S3-compatible store and the log store run on one machine with Docker Compose, and the phone talks to it. Hosted `staging` and `prod` come later, each with its own database, bucket and keys; region planned as Mumbai. |
-| App updates without review | JavaScript changes ship as over-the-air updates (EAS Update). Only native code changes and the bundled AI model need an App Store release. |
-| Build | EAS Build or Xcode on a Mac |
-| Secure token storage | `expo-secure-store` (iOS Keychain) |
+| Area | Choice | Why |
+|---|---|---|
+| App | Expo SDK 58, React Native, TypeScript, Skia, Gesture Handler, Reanimated | Today's app; only the storage and data parts change |
+| App data layer | TanStack Query held in memory only, and a typed API client | Refetches when the app returns to the screen; nothing saved on the phone |
+| Shared rules | `shared/` package (`@framely/shared`): zod schemas, error codes, header names | Each object and error is defined once for the app and the API |
+| On-device AI | Qwen3-VL 2B Instruct, Q4_K_M, with its F16 vision projector, via `llama.rn`, bundled in the app (D-6). One location, one exact file name and a checksum. | |
+| API | `api/` package: Node.js 24 LTS, TypeScript, Fastify, zod type provider; OpenAPI docs generated from the schemas at `/docs` (not in production) | Same language as the app; fast; structured logging built in |
+| Database | PostgreSQL 18; Drizzle ORM with drizzle-kit SQL migrations | JSON columns for designs, row-level security, typed queries |
+| Background jobs | pg-boss (a job queue in Postgres) | Photo sizes and clean-ups without another service |
+| Photo storage | S3 API only. Local: SeaweedFS. Hosted: AWS S3 in Mumbai (decided at deploy) | One API from laptop to production. MinIO stopped publishing community images in 2025, so it is not used. |
+| Image processing | sharp (libvips) in the worker image, built with HEIC support | Fast resizing; iPhone photos are HEIC |
+| Sign-in | Email one-time code and Google (D-14); tokens checked on the server with `jose` | No passwords |
+| Sessions | 15-minute access tokens and rotating refresh tokens (stored hashed); `expo-secure-store` (iOS Keychain) on the phone | Every device can be signed out |
+| Email | Local: Mailpit catches every email. Hosted: Amazon SES or Resend (decided at deploy) | Sign-in codes tested without sending real email |
+| Sync between devices | Server-Sent Events (`GET /events`); Postgres LISTEN/NOTIFY between API servers | Changes appear on other devices without polling |
+| API logs | pino JSON lines on the API's output; Grafana Alloy ships them in batches to Grafana Loki; searched in Grafana. Config in `infra/logging/` | Every call logged without slowing the API; kept out of the main database |
+| Crash reporting | Sentry (hosted), `@sentry/react-native` and `@sentry/node`, personal data removed before sending | Same request id as the error screen |
+| App updates without review | EAS Update for JavaScript changes. Native code and the AI model need an App Store release. | |
+| Local stack | `compose.yaml` at the repo root: Postgres, SeaweedFS, Mailpit, Loki, Alloy, Grafana and the API (D-9) | Everything is built and tested before hosting is chosen |
+| Hosted | `staging` and `prod`, each with its own database, bucket and keys; region planned as Mumbai | Chosen after local testing |
+| Tests and CI | Vitest; GitHub Actions (`.github/workflows/ci.yml`): app typecheck and tests; API lint, typecheck, tests and build; gitleaks secret scan | Every push is checked |
+| Build | EAS Build or Xcode on a Mac | |
 
 ### 7.2 Data model
 Every table that holds user data has `owner_id`. Ids are UUIDs made by the server.
@@ -323,7 +331,7 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | D-13 | Same person on iPhone and Android | Not needed: both sign-in methods resolve to the account by verified email (D-14), so the same person reaches the same account on any phone. |
 
 ## 13. Milestones
-1. Foundations: local setup with Docker Compose (API, Postgres, S3-compatible store, log store), API skeleton, CI with lint, typecheck, tests and secret scan.
+1. Foundations (built 2026-12-13, Mac check pending): local stack with Docker Compose (API, Postgres, SeaweedFS, Mailpit, Loki, Alloy, Grafana), API skeleton (settings check, one log line per call, shared error shape, `/health`, `/ready`, `/docs`), CI with lint, typecheck, tests and secret scan.
 2. Accounts: required sign-in by email one-time code or Google, sessions, secure token storage, devices list, sign-out, account deletion, data export.
 3. Designs and photos on the server: API, original upload with resume, photo sizes, image cache, sync across devices, conflict handling, delete with restore and cleanup. The app reads and writes only through the API.
 4. Remove on-phone storage: `designs.json`, `prefs.json`, the `photos/` folder, sample photos and designs, the second model folder, and the mock AI fallback.

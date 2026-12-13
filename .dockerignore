@@ -1,0 +1,9 @@
+# Only what the API image needs; the app, assets and the 1.8 GB model stay out.
+*
+!package.json
+!package-lock.json
+!shared
+!api
+**/node_modules
+api/dist
+api/.env

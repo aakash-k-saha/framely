@@ -1,0 +1,66 @@
+import { randomUUID } from 'node:crypto';
+import Fastify, { LogController, type FastifyServerOptions } from 'fastify';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import { jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
+import { HEADERS } from '@framely/shared';
+import type { Check } from './checks';
+import { registerErrorHandling } from './errors';
+import { REDACT_PATHS, requestIdFrom, requestLogLine } from './logging';
+import { healthRoutes } from './routes/health';
+import { runWithTimings } from './timing';
+
+export interface AppOptions {
+  version: string;
+  env: 'development' | 'test' | 'production';
+  logLevel: string;
+  checks: Check[];
+  /** Where log lines go; stdout unless a test passes its own stream. */
+  logStream?: NodeJS.WritableStream;
+}
+
+export async function buildApp(opts: AppOptions) {
+  const logger: FastifyServerOptions['logger'] = {
+    level: opts.logLevel,
+    base: { service: 'api', version: opts.version },
+    redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+    ...(opts.logStream ? { stream: opts.logStream } : {}),
+  };
+  const app = Fastify({
+    logger,
+    // One line per request is written in onResponse below, with every field PRD 7.6 lists.
+    logController: new LogController({ disableRequestLogging: true }),
+    genReqId: (req) => requestIdFrom(req.headers[HEADERS.requestId], () => `req_${randomUUID()}`),
+    requestIdHeader: false,
+    bodyLimit: 1024 * 1024,
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  app.decorateRequest('userId', null);
+  app.decorateRequest('timings', null as never);
+  app.decorateReply('errorCode', null);
+
+  app.addHook('onRequest', (req, reply, done) => {
+    req.timings = { dbMs: 0, storageMs: 0 };
+    reply.header(HEADERS.requestId, req.id);
+    runWithTimings(req.timings, done);
+  });
+  app.addHook('onResponse', async (req, reply) => {
+    const line = requestLogLine(req, reply);
+    if (reply.statusCode >= 500) req.log.error(line, 'request');
+    else if (reply.statusCode >= 400) req.log.warn(line, 'request');
+    else req.log.info(line, 'request');
+  });
+
+  registerErrorHandling(app);
+
+  if (opts.env !== 'production') {
+    await app.register(swagger, { openapi: { info: { title: 'Framely API', version: opts.version } }, transform: jsonSchemaTransform });
+    await app.register(swaggerUi, { routePrefix: '/docs' });
+  }
+
+  await app.register(healthRoutes({ version: opts.version, startedAt: Date.now(), checks: opts.checks }));
+  return app;
+}

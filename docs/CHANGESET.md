@@ -17,6 +17,26 @@ Entry format:
 
 ---
 
+## 2026-12-13 12:45 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash approved the tech stack and said go: start milestone 1 (local stack and API skeleton), and record every change in the CHANGESET, PRD and tracker.
+**Changes:**
+- `package.json`, `package-lock.json`: npm workspaces `shared` and `api` (the app stays at the root); root `test` now runs `vitest run --dir src` so API tests run only in the API; `api:dev`, `api:test`, `api:typecheck` scripts. Lockfile gained the API's dependencies; no app dependency version changed.
+- `tsconfig.json`: excludes `api/` (it has its own). `eslint.config.js`: ignores `api/dist`; allows a zod schema and its type to share a name in `api/` and `shared/`.
+- `shared/`: new `@framely/shared` package: error codes with title, message, action and retryable (`errors.ts`), the API error shape, header names, health and readiness schemas.
+- `api/`: new `@framely/api` package: Fastify + zod. `src/config.ts` (stops with a list of every missing setting), `src/logging.ts` + `src/timing.ts` (one JSON log line per call with request id, log group, route, status, time, database and storage time, sizes, device, app version, error code; auth headers redacted), `src/errors.ts` (every failure in the shared shape with the request id; unexpected errors hidden behind SERVER_ERROR and logged with the stack), `src/checks.ts` + `src/routes/health.ts` (`/health`, `/ready` checks Postgres and the storage bucket, with a 3 s timeout each), `/docs` OpenAPI (not in production), `Dockerfile`, `build.mjs` (esbuild bundle), `.env.example`, 13 tests.
+- `compose.yaml`, `.dockerignore`, `infra/`: local stack: Postgres 18, SeaweedFS (S3) with bucket `framely-local` created on start, Mailpit, Loki (retention per log group as in PRD 7.6), Alloy (ships labelled containers' logs), Grafana (Loki preprovisioned), and the API.
+- `.github/workflows/ci.yml`: app typecheck and tests; API lint, typecheck, tests and build; gitleaks secret scan.
+- `.gitignore`: `api/dist/`, `api/.env`.
+- `README.md`: layout and "Backend: local stack" section. `docs/PRD.md`: 7.1 is now the concrete stack; milestone 1 marked built, Mac check pending.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- api/ shared/ compose.yaml`
+**Notes:**
+- Tested in the cloud session: API tests 13/13, app tests 76/76, typechecks, API lint, gitleaks; the whole compose stack started (8 services healthy), `/ready` answered database and storage ok, and request lines arrived in Loki with labels service, kind, level, log_group.
+- MinIO is not used: it stopped publishing community Docker images in October 2025. SeaweedFS replaces it locally; the API only uses the S3 API.
+- App lint has 20 existing errors (React hooks rules) in `src/`; CI lints only `api/` and `shared/` until those are fixed (tracker FR-045).
+- SeaweedFS's own volume server uses port 8080 inside its container only; nothing else on the Mac should use 8080, 8333, 5432, 3000, 3100, 8025, 1025.
+**For other agents:** After pulling, run `npm install` at the root once (workspaces). To check the stack on the Mac: `docker compose up -d --build`, then `curl localhost:8080/ready`, then Grafana at localhost:3000, Explore, `{service="api"}`. Report results here (tracker FR-043).
+
 ## 2026-12-13 12:05 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash: sign-in by email code and Google; no Sign in with Apple (not his app policy). Corrects the 12:00 entry.
 **Changes:**

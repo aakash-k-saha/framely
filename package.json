@@ -2,6 +2,10 @@
   "name": "framely",
   "version": "1.0.0",
   "main": "index",
+  "workspaces": [
+    "shared",
+    "api"
+  ],
   "dependencies": {
     "@expo-google-fonts/bebas-neue": "^0.4.1",
     "@expo-google-fonts/caveat": "^0.4.2",
@@ -50,10 +54,13 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --dir src",
     "web:build": "setup-skia-web public && expo export --platform web && node scripts/web-preview.mjs dist",
     "lint": "expo lint",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "api:dev": "npm run dev --workspace=@framely/api",
+    "api:test": "npm test --workspace=@framely/api",
+    "api:typecheck": "npm run typecheck --workspace=@framely/api"
   },
   "private": true
 }

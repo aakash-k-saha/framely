@@ -1,0 +1,43 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { ApiErrorBody, HealthResponse, ReadyResponse } from '@framely/shared';
+import { failingCheck, okCheck, testApp } from './helpers';
+
+let close: (() => Promise<unknown>) | null = null;
+afterEach(async () => { await close?.(); close = null; });
+
+describe('health and readiness', () => {
+  it('reports the API is up without touching dependencies', async () => {
+    const { app } = await testApp([failingCheck('database', 'down')]);
+    close = () => app.close();
+    const res = await app.inject({ method: 'GET', url: '/health' });
+    expect(res.statusCode).toBe(200);
+    const body = HealthResponse.parse(res.json());
+    expect(body.version).toBe('1.2.3');
+  });
+
+  it('is ready when every dependency answers', async () => {
+    const { app } = await testApp([okCheck('database'), okCheck('storage')]);
+    close = () => app.close();
+    const res = await app.inject({ method: 'GET', url: '/ready' });
+    expect(res.statusCode).toBe(200);
+    expect(ReadyResponse.parse(res.json()).checks.map((c) => c.name)).toEqual(['database', 'storage']);
+  });
+
+  it('answers 503 SERVICE_UNAVAILABLE naming the failed dependency and why', async () => {
+    const { app } = await testApp([okCheck('database'), failingCheck('storage', 'bucket "framely-local" does not exist')]);
+    close = () => app.close();
+    const res = await app.inject({ method: 'GET', url: '/ready' });
+    expect(res.statusCode).toBe(503);
+    const body = ApiErrorBody.parse(res.json());
+    expect(body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(body.error.retryable).toBe(true);
+    const checks = body.error.details?.checks as { name: string; ok: boolean; error?: string }[];
+    expect(checks.find((c) => c.name === 'storage')).toMatchObject({ ok: false, error: 'bucket "framely-local" does not exist' });
+  });
+
+  it('stops a check that hangs', async () => {
+    const { runChecks } = await import('../src/checks');
+    const [result] = await runChecks([{ name: 'slow', run: () => new Promise(() => {}) }], 50);
+    expect(result).toMatchObject({ name: 'slow', ok: false, error: 'no answer within 50 ms' });
+  });
+});

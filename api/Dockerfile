@@ -1,0 +1,27 @@
+# Built from the repo root (compose.yaml sets the context), because the API bundles ../shared.
+FROM node:24-alpine AS build
+WORKDIR /repo
+COPY package.json package-lock.json ./
+COPY shared/package.json shared/
+COPY api/package.json api/
+RUN npm ci --workspace=@framely/api --include-workspace-root=false --ignore-scripts
+COPY shared shared
+COPY api api
+RUN npm run build --workspace=@framely/api
+
+FROM node:24-alpine AS deps
+WORKDIR /repo
+COPY package.json package-lock.json ./
+COPY shared/package.json shared/
+COPY api/package.json api/
+RUN npm ci --workspace=@framely/api --include-workspace-root=false --ignore-scripts --omit=dev
+
+FROM node:24-alpine
+ENV NODE_ENV=production
+WORKDIR /srv
+COPY --from=deps /repo/node_modules ./node_modules
+COPY --from=build /repo/api/dist ./dist
+COPY api/package.json ./package.json
+USER node
+EXPOSE 8080
+CMD ["node", "--enable-source-maps", "dist/main.js"]
