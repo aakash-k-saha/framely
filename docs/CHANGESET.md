@@ -53,10 +53,10 @@ Crash reporting waits for Aakash's choice of Sentry.
   recap, dump caption, `photo.annotated`), `src/ui/EditorScreen.tsx` (Make it for me and dump caption errors in the
   error card with the right Try again), `src/ui/ChatSheet.tsx` (no more "Something went wrong: …" text),
   `src/ui/persist/notify.ts`, `src/ui/persist/recent.ts` (reported). `src/ui/aiError.ts`: `shownError`.
-- Tests: `src/ai/__tests__/ai.test.ts`, `src/data/__tests__/client.test.ts` (110 app tests).
+- Tests: `src/ai/__tests__/ai.test.ts`, `src/data/__tests__/client.test.ts` (106 app tests).
 - `docs/PRD.md` (milestone 6 status, section 8), `README.md` ("Errors, AI runs and photo readings").
 **Commit:** see git log (this entry is in the same commit)
-**Notes:** Checked: API 63 and app 110 tests, typecheck, `eslint api shared` clean, no new app lint errors (19, all
+**Notes:** Checked: API 63 and app 106 tests, typecheck, `eslint api shared` clean, no new app lint errors (19, all
 older). Docker: migration 0003 ran; web preview signed in, added a photo, and the background reading failed with
 AI_MODEL_MISSING (the web has no model): it was reported to `POST /client/errors` (204) and is in the API log with
 `logGroup: client`; chat still shows the AI error card. Correction to the 14:39 entry: it said this needs a new
