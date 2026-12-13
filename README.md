@@ -27,19 +27,19 @@ Needs Docker Desktop. From the repo root:
 
 ```bash
 docker compose up -d --build     # Postgres, SeaweedFS (S3), Mailpit, Loki, Alloy, Grafana and the API
-curl localhost:8080/ready        # {"status":"ready", ...} once the database and storage answer
+curl localhost:5480/ready        # {"status":"ready", ...} once the database and storage answer
 docker compose down              # stop (data is kept in Docker volumes; add -v to wipe it)
 ```
 
 | What | Where |
 | --- | --- |
-| API | http://localhost:8080 (docs at http://localhost:8080/docs) |
-| Logs | Grafana at http://localhost:3000, Explore, Loki, query `{service="api"}` |
-| Sign-in emails | Mailpit at http://localhost:8025 |
-| Photo storage (S3) | http://localhost:8333, bucket `framely-local` |
-| Postgres | `localhost:5432`, database `framely`, user `framely` |
+| API | http://localhost:5480 (docs at http://localhost:5480/docs) |
+| Logs | Grafana at http://localhost:5483, Explore, Loki, query `{service="api"}` |
+| Sign-in emails | Mailpit at http://localhost:5484 (SMTP on 5485) |
+| Photo storage (S3) | http://localhost:5482, bucket `framely-local` |
+| Postgres | `localhost:5481`, database `framely`, user `framely` |
 
-The passwords and keys in `compose.yaml` are for this local stack only.
+Every container, volume, network and image is named `framely-…` (for example `framely-postgres`, `framely-postgres-data`, `framely-net`), and host ports are 5480 to 5485, so the stack doesn't mix with other apps' containers. The passwords and keys in `compose.yaml` are for this local stack only.
 
 API work without Docker for the API itself: `cp api/.env.example api/.env`, keep Postgres and storage running in Compose,
 stop the `api` container, then `npm run api:dev`. Checks: `npm run api:test`, `npm run api:typecheck`.

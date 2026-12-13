@@ -1,18 +1,22 @@
 # Framely local stack (PRD 7.1, milestone 1). Everything runs on one machine:
 #   docker compose up -d --build
-# API http://localhost:8080 (docs at /docs) · Grafana logs http://localhost:3000
-# Mailpit http://localhost:8025 · S3 http://localhost:8333 · Postgres localhost:5432
+# Every container, volume, network and image is named framely-…, and host ports are in the
+# 548x range, so this stack doesn't clash with other apps' Postgres, Grafana and so on.
+# API http://localhost:5480 (docs at /docs) · Postgres localhost:5481 · S3 http://localhost:5482
+# Grafana (logs) http://localhost:5483 · Mailpit http://localhost:5484 (SMTP 5485)
+# Inside the stack, services reach each other by service name on their usual ports.
 # All passwords and keys here are for this local stack only.
 name: framely
 
 services:
   postgres:
+    container_name: framely-postgres
     image: postgres:18-alpine
     environment:
       POSTGRES_USER: framely
       POSTGRES_PASSWORD: framely-local
       POSTGRES_DB: framely
-    ports: ["5432:5432"]
+    ports: ["5481:5432"]
     volumes: [postgres-data:/var/lib/postgresql]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U framely -d framely"]
@@ -23,9 +27,10 @@ services:
   # S3-compatible photo storage. SeaweedFS is used because MinIO stopped publishing
   # community images in 2025. The API only speaks the S3 API, so hosted S3 is a settings change.
   storage:
+    container_name: framely-storage
     image: chrislusf/seaweedfs:4.57
     command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=1024
-    ports: ["8333:8333"]
+    ports: ["5482:8333"]
     volumes:
       - storage-data:/data
       - ./infra/storage/s3.json:/etc/seaweedfs/s3.json:ro
@@ -37,6 +42,7 @@ services:
 
   # Creates the photo bucket once storage is up, then exits.
   storage-init:
+    container_name: framely-storage-init
     image: amazon/aws-cli:2.43.7
     depends_on:
       storage: { condition: service_healthy }
@@ -51,10 +57,13 @@ services:
 
   # Catches sign-in code emails locally (milestone 2). Web inbox on port 8025.
   mailpit:
+    container_name: framely-mailpit
     image: axllent/mailpit:v1.35.0
-    ports: ["8025:8025", "1025:1025"]
+    ports: ["5484:8025", "5485:1025"]
 
   api:
+    container_name: framely-api
+    image: framely-api:local
     build:
       context: .
       dockerfile: api/Dockerfile
@@ -72,7 +81,7 @@ services:
       S3_ACCESS_KEY_ID: framely
       S3_SECRET_ACCESS_KEY: framely-local-secret
       S3_FORCE_PATH_STYLE: "true"
-    ports: ["8080:8080"]
+    ports: ["5480:8080"]
     labels:
       framely.logs: "api"
     healthcheck:
@@ -84,14 +93,15 @@ services:
   # Logs (PRD 7.6): the API writes JSON lines to its output; Alloy collects them and ships
   # them in batches to Loki; Grafana shows them. None of this is Framely code, only config.
   loki:
+    container_name: framely-loki
     image: grafana/loki:3.7.11
     command: -config.file=/etc/loki/loki.yaml
-    ports: ["3100:3100"]
     volumes:
       - ./infra/logging/loki.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
 
   alloy:
+    container_name: framely-alloy
     image: grafana/alloy:v1.22.1
     command: run --server.http.listen-addr=0.0.0.0:12345 /etc/alloy/config.alloy
     depends_on: [loki]
@@ -100,9 +110,10 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
   grafana:
+    container_name: framely-grafana
     image: grafana/grafana:13.4.0
     depends_on: [loki]
-    ports: ["3000:3000"]
+    ports: ["5483:3000"]
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
@@ -111,8 +122,16 @@ services:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana-data:/var/lib/grafana
 
+networks:
+  default:
+    name: framely-net
+
 volumes:
   postgres-data:
+    name: framely-postgres-data
   storage-data:
+    name: framely-storage-data
   loki-data:
+    name: framely-loki-data
   grafana-data:
+    name: framely-grafana-data

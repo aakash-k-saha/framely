@@ -17,6 +17,16 @@ Entry format:
 
 ---
 
+## 2026-12-13 13:10 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash: name the Docker services so they don't mix with other apps' containers of the same type.
+**Changes:**
+- `compose.yaml`: every container has a fixed `framely-` name (`framely-postgres`, `framely-storage`, `framely-storage-init`, `framely-mailpit`, `framely-api`, `framely-loki`, `framely-alloy`, `framely-grafana`); network `framely-net`; volumes `framely-postgres-data`, `framely-storage-data`, `framely-loki-data`, `framely-grafana-data`; the built API image is `framely-api:local`. Host ports moved to 5480 to 5485 so they don't clash with other stacks (API 5480, Postgres 5481, S3 5482, Grafana 5483, Mailpit 5484, SMTP 5485); Loki is no longer published to the host.
+- `README.md`: new ports and names.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- compose.yaml`
+**Notes:** Third-party images (postgres, chrislusf/seaweedfs, grafana/*, axllent/mailpit, amazon/aws-cli) keep their publishers' names in Docker Desktop's Images tab; renaming them would mean re-tagging or rebuilding them. Containers, volumes and the network carry the Framely name, and Docker Desktop's Containers tab groups them all under the `framely` project. If a stack from milestone 1 is running, `docker compose down` before pulling (old ports and names).
+**For other agents:** Milestone 1 Mac check (FR-043) now uses port 5480 for the API and 5483 for Grafana.
+
 ## 2026-12-13 12:45 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash approved the tech stack and said go: start milestone 1 (local stack and API skeleton), and record every change in the CHANGESET, PRD and tracker.
 **Changes:**
