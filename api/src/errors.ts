@@ -45,7 +45,10 @@ export function registerErrorHandling(app: FastifyInstance) {
     if ((err as FastifyError).code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' || (err as FastifyError).code === 'FST_ERR_CTP_EMPTY_JSON_BODY' || (err as FastifyError).statusCode === 400) {
       return send(reply, req, 'VALIDATION_FAILED', { reason: err.message });
     }
-    if ((err as FastifyError).statusCode === 429) return send(reply, req, 'RATE_LIMITED');
+    if ((err as FastifyError).statusCode === 429) {
+      const retryAfterSeconds = (err as { retryAfterSeconds?: number }).retryAfterSeconds;
+      return send(reply, req, 'RATE_LIMITED', retryAfterSeconds ? { retryAfterSeconds } : undefined);
+    }
     req.log.error({ kind: 'error', requestId: req.id, err }, 'unexpected error');
     return send(reply, req, 'SERVER_ERROR');
   });

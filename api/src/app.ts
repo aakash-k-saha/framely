@@ -4,10 +4,14 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { HEADERS } from '@framely/shared';
+import type { AuthService } from './auth/service';
 import type { Check } from './checks';
+import type { Db } from './db/client';
 import { registerErrorHandling } from './errors';
 import { REDACT_PATHS, requestIdFrom, requestLogLine } from './logging';
+import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { meRoutes } from './routes/me';
 import { runWithTimings } from './timing';
 
 export interface AppOptions {
@@ -15,6 +19,8 @@ export interface AppOptions {
   env: 'development' | 'test' | 'production';
   logLevel: string;
   checks: Check[];
+  /** Accounts and sign-in. Left out only by tests that exercise the framework alone. */
+  accounts?: { auth: AuthService; db: Db };
   /** Where log lines go; stdout unless a test passes its own stream. */
   logStream?: NodeJS.WritableStream;
 }
@@ -62,5 +68,9 @@ export async function buildApp(opts: AppOptions) {
   }
 
   await app.register(healthRoutes({ version: opts.version, startedAt: Date.now(), checks: opts.checks }));
+  if (opts.accounts) {
+    await app.register(authRoutes(opts.accounts.auth));
+    await app.register(meRoutes(opts.accounts.auth, opts.accounts.db));
+  }
   return app;
 }

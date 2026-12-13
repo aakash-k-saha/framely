@@ -1,6 +1,11 @@
 import { buildApp } from './app';
+import { createGoogleVerifier } from './auth/google';
+import { createSmtpMailer } from './auth/mailer';
+import { createAuthService } from './auth/service';
 import { createDependencies } from './checks';
 import { ConfigError, loadConfig } from './config';
+import { createDb, runMigrations } from './db/client';
+import { startJobs } from './jobs';
 
 declare const API_VERSION: string | undefined;
 
@@ -15,12 +20,23 @@ async function main() {
     }
     throw e;
   }
+  await runMigrations(config.databaseUrl);
   const deps = createDependencies(config);
-  const app = await buildApp({ version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks });
+  const { db, sql } = createDb(config.databaseUrl);
+  const auth = createAuthService({
+    db,
+    mailer: createSmtpMailer(config.smtpUrl, config.mailFrom),
+    google: createGoogleVerifier(config.googleClientIds),
+    secret: config.authSecret,
+  });
+  const app = await buildApp({ version: config.version, env: config.env, logLevel: config.logLevel, checks: deps.checks, accounts: { auth, db } });
+  const jobs = await startJobs(config.databaseUrl, auth, app.log);
 
   const stop = async (signal: string) => {
     app.log.info({ kind: 'lifecycle', signal }, 'stopping');
     await app.close();
+    await jobs.stop();
+    await sql.end({ timeout: 5 });
     await deps.close();
     process.exit(0);
   };
@@ -28,7 +44,7 @@ async function main() {
   process.on('SIGINT', () => void stop('SIGINT'));
 
   await app.listen({ port: config.port, host: config.host });
-  app.log.info({ kind: 'lifecycle', port: config.port, env: config.env }, 'listening');
+  app.log.info({ kind: 'lifecycle', port: config.port, env: config.env, googleSignIn: config.googleClientIds.length > 0 }, 'listening');
 }
 
 main().catch((e) => {

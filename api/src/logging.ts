@@ -15,8 +15,10 @@ declare module 'fastify' {
   }
   interface FastifyRequest {
     timings: import('./timing').RequestTimings;
-    /** Set by the auth hook once sign-in exists (milestone 2). */
+    /** Set by the auth hook for signed-in routes. */
     userId: string | null;
+    user: typeof import('./db/schema').users.$inferSelect;
+    session: typeof import('./db/schema').sessions.$inferSelect;
   }
   interface FastifyReply {
     /** The error code sent, if any, for the request's log line. */

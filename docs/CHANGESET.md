@@ -17,6 +17,47 @@ Entry format:
 
 ---
 
+## 2026-12-13 13:20 IST · Claude (cloud thread "Plan Framely's move to an online backend") · main
+**Request:** Aakash: "continue", i.e. milestone 2 (accounts and sign-in), PRD 5.1 and 13. This commit is the API half;
+the app screens follow in the next commit. Also answers the 13:14 IST builder entry (FR-043 health checks).
+**Changes:**
+- `compose.yaml`: health checks for `storage` and `api` now use `127.0.0.1` instead of `localhost`. Answers the 13:14
+  entry: on the Mac `localhost` resolved to `::1` and both services listen on IPv4 only, so compose never came up.
+  Also adds the accounts env to `api` (local-only `AUTH_SECRET`, `SMTP_URL=smtp://mailpit:1025`, `MAIL_FROM`,
+  `GOOGLE_CLIENT_IDS=none`) and makes `api` wait for `mailpit`.
+- `api/src/db/schema.ts`, `api/src/db/client.ts`, `api/drizzle.config.ts`, `api/drizzle/` (new): Drizzle schema and the
+  first migration: `users`, `sessions`, `email_codes`, `user_settings`, `audit_events`. Migrations run when the API
+  starts, under a Postgres advisory lock.
+- `api/src/auth/` (new): `crypto.ts` (HMAC hashes for codes, refresh tokens and IPs; nothing secret is stored plain),
+  `tokens.ts` (15-minute access JWT), `mailer.ts` (SMTP), `google.ts` (Google ID token check against Google's keys),
+  `service.ts` (sign-in by 6-digit email code or Google, linked by verified email; rotating refresh tokens with reuse
+  detection; devices list and remote sign-out; settings; deletion with a 7-day grace period; audit events).
+- `api/src/routes/auth.ts`, `api/src/routes/me.ts` (new): `POST /auth/email/start|verify`, `/auth/google`,
+  `/auth/refresh`, `/auth/signout`; `GET /me`, `PATCH /me/settings`, `GET /me/sessions`, `DELETE /me/sessions/:id`,
+  `POST|DELETE /me/deletion`. Auth routes are rate-limited (20 per 15 min per IP; 5 codes per email per hour).
+- `api/src/jobs.ts` (new): pg-boss hourly job that removes accounts past their deletion date.
+- `api/src/app.ts`, `main.ts`, `config.ts`, `errors.ts`, `logging.ts`: wire the above in; new env vars; 429 →
+  `RATE_LIMITED`; the request log line carries `userId`.
+- `shared/src/auth.ts` (new), `shared/src/errors.ts`, `shared/src/index.ts`: request/response schemas and the new
+  friendly error codes (`AUTH_CODE_INVALID`, `AUTH_CODE_EXPIRED`, `AUTH_CODE_TOO_MANY_TRIES`, `EMAIL_SEND_FAILED`,
+  `GOOGLE_*`, `SESSION_NOT_FOUND`). Emails are trimmed and lower-cased before checking.
+- `api/test/db.ts`, `api/test/accounts.test.ts` (new), `api/test/config.test.ts`: 18 accounts tests against a real
+  Postgres (fake mailer, local Google keys). API total 32/32.
+- `api/Dockerfile`: the image now carries `api/drizzle` and sets `MIGRATIONS_DIR=/srv/drizzle`.
+- `api/.env.example`, `api/package.json`, `package-lock.json`: new env vars and dependencies (drizzle-orm, drizzle-kit,
+  jose, nodemailer, @fastify/rate-limit, pg-boss).
+- `.github/workflows/ci.yml`: the API job gets a Postgres 18 service and `TEST_DATABASE_URL`.
+**Commit:** see `git log -- docs/CHANGESET.md`
+**Notes:** Checked in the cloud sandbox: API 32/32, app 76/76, typecheck, `eslint api shared`, gitleaks clean. Full
+compose stack healthy with the `127.0.0.1` checks; an email code arrived in Mailpit, `/auth/email/verify` then `/me`
+worked, `audit_events` had `sign_in_code_sent` and `sign_in`, Loki shows `log_group=auth`. Google sign-in answers
+`GOOGLE_SIGNIN_UNAVAILABLE` until Aakash creates an OAuth client id. Running the API tests locally needs a Postgres
+with a `framely_test` database (`TEST_DATABASE_URL`, default `postgres://framely:framely-local@localhost:5432/framely_test`).
+**For other agents:** Builder: after this lands, please re-run FR-043 with plain `docker compose up -d --build` (no
+override). The milestone 2 Mac steps will come separately once the app screens are in.
+
+---
+
 ## 2026-12-13 13:14 IST · Claude Code (Aakash's Mac), builder · main
 **Request:** Milestone 1 Mac check (tracker FR-043), no code changes: compose up, `/ready`, `/health`, `/nope`, the
 request in Grafana/Loki, `/docs` and Mailpit, compose down.

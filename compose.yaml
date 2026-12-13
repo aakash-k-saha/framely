@@ -35,7 +35,7 @@ services:
       - storage-data:/data
       - ./infra/storage/s3.json:/etc/seaweedfs/s3.json:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8333/healthz || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -70,6 +70,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       storage-init: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
     environment:
       NODE_ENV: development
       PORT: "8080"
@@ -81,11 +82,17 @@ services:
       S3_ACCESS_KEY_ID: framely
       S3_SECRET_ACCESS_KEY: framely-local-secret
       S3_FORCE_PATH_STYLE: "true"
+      # Accounts (milestone 2). Local-only values; the hosted API gets real ones from its secret store.
+      AUTH_SECRET: local-only-secret-change-me-0123456789abcdef
+      SMTP_URL: smtp://mailpit:1025
+      MAIL_FROM: Framely <no-reply@framely.local>
+      # "none" turns Google sign-in off until an OAuth client id exists (PRD 5.1).
+      GOOGLE_CLIENT_IDS: none
     ports: ["5480:8080"]
     labels:
       framely.logs: "api"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/health || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 20

@@ -19,6 +19,12 @@ const Env = z.object({
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_FORCE_PATH_STYLE: bool,
+  /** Signs access tokens and keys the hashes of codes, refresh tokens and IPs. At least 32 characters. */
+  AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }),
+  MAIL_FROM: z.string().min(3),
+  /** Comma-separated Google OAuth client ids allowed to sign in, or "none" to switch Google sign-in off. */
+  GOOGLE_CLIENT_IDS: z.string().min(1),
 });
 
 export type Config = {
@@ -29,6 +35,10 @@ export type Config = {
   version: string;
   databaseUrl: string;
   s3: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string; forcePathStyle: boolean };
+  authSecret: string;
+  smtpUrl: string;
+  mailFrom: string;
+  googleClientIds: string[];
 };
 
 export class ConfigError extends Error {
@@ -59,5 +69,9 @@ export function loadConfig(env: Record<string, string | undefined>, version: str
       secretAccessKey: e.S3_SECRET_ACCESS_KEY,
       forcePathStyle: e.S3_FORCE_PATH_STYLE,
     },
+    authSecret: e.AUTH_SECRET,
+    smtpUrl: e.SMTP_URL,
+    mailFrom: e.MAIL_FROM,
+    googleClientIds: e.GOOGLE_CLIENT_IDS.trim() === 'none' ? [] : e.GOOGLE_CLIENT_IDS.split(',').map((x) => x.trim()).filter(Boolean),
   };
 }

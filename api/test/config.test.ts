@@ -12,12 +12,17 @@ const full = {
   S3_ACCESS_KEY_ID: 'framely',
   S3_SECRET_ACCESS_KEY: 'secret',
   S3_FORCE_PATH_STYLE: 'true',
+  AUTH_SECRET: 'x'.repeat(32),
+  SMTP_URL: 'smtp://localhost:1025',
+  MAIL_FROM: 'Framely <no-reply@framely.local>',
+  GOOGLE_CLIENT_IDS: 'a.apps.googleusercontent.com, b.apps.googleusercontent.com',
 };
 
 describe('config', () => {
   it('reads every setting', () => {
     const c = loadConfig(full, '1.0.0');
-    expect(c).toMatchObject({ port: 8080, host: '0.0.0.0', s3: { bucket: 'framely-local', forcePathStyle: true } });
+    expect(c).toMatchObject({ port: 8080, host: '0.0.0.0', s3: { bucket: 'framely-local', forcePathStyle: true }, googleClientIds: ['a.apps.googleusercontent.com', 'b.apps.googleusercontent.com'] });
+    expect(loadConfig({ ...full, GOOGLE_CLIENT_IDS: 'none' }, '1').googleClientIds).toEqual([]);
   });
 
   it('refuses to start and names every missing or invalid setting', () => {
