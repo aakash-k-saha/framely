@@ -17,6 +17,14 @@ Entry format:
 
 ---
 
+## 2026-12-13 11:35 IST · Claude Code (cloud, project thread) · main
+**Request:** Aakash settled D-3 (original photo upload, server-made sizes), D-5 (log every API call as proposed) and D-7 (keep all photo data, location included).
+**Changes:**
+- `docs/PRD.md`: D-3, D-5, D-7 moved to settled; 7.3 and section 9 say location data is kept, owner-only, in the privacy policy, and absent from exports.
+- `docs/CHANGESET.md`: this entry.
+**Commit:** see `git log -- docs/PRD.md`
+**For other agents:** Still open: D-8 (web), D-11 to D-13 (Android). No code yet.
+
 ## 2026-12-13 02:25 IST · Claude Code (cloud, project thread) · main
 **Request:** Aakash: Android is in this version too; the app must work across iPhone and Android with the same account and data.
 **Changes:**

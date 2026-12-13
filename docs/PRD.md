@@ -1,6 +1,6 @@
 # PRD: Framely - Instagram Canvas Editor (v1, production)
 
-Status: Rewritten 2026-12-13 for the production app. Decisions D-1, D-2, D-4, D-6, D-9 and D-10 are settled; D-3, D-5, D-7, D-8 and the Android decisions D-11 to D-13 are open (section 12). No code changes start until they are answered.
+Status: Rewritten 2026-12-13 for the production app. Decisions D-1 to D-7, D-9 and D-10 are settled; D-8 and the Android decisions D-11 to D-13 are open (section 12). No code changes start until they are answered.
 
 ## 1. Overview
 Framely is a mobile app for iPhone and Android (React Native; reference devices: iPhone 14 Plus and a recent 8 GB Android phone) for creating Instagram posts, images and stories. Users edit on a canvas by touch, or by chatting with an on-device vision-language model that understands their photos, e.g. "move the beach photo to the left", "delete the blurry one", "write a caption for these photos".
@@ -182,7 +182,7 @@ Users are not limited in what they pick. The app uploads the photo file exactly 
 
 3. Export reads the smallest stored size that covers the frame at its size on the canvas, one photo at a time.
 4. Until the sizes are ready the frame shows progress; if processing fails, it shows the error with Retry.
-5. Location data in the file: see section 12, D-7.
+5. All photo metadata, location included, is kept in the stored original (D-7). It is never shown to anyone but the owner, and exported images are newly rendered, so they carry no location.
 
 The phone caches downloaded sizes by photo id and size, up to a fixed limit, oldest removed first. A size never changes, so a cached file is never out of date. The cache is cleared on sign-out. The phone never decodes a photo larger than the size the screen needs.
 
@@ -219,7 +219,7 @@ What each call records: request id, time, user id, device id, app version, metho
 
 How it is written, so it is not a bottleneck: the API writes each log line as structured JSON to its output and moves on; a separate log collector ships the lines in batches to a log store built for search (not the main Postgres database). Locally this runs in the same Docker Compose setup.
 
-Proposed detail and retention by kind of API (section 12, D-5):
+Detail and retention by kind of API (section 12, D-5):
 
 | API group | What is kept beyond the standard fields | Searchable | Then |
 | --- | --- | --- | --- |
@@ -266,7 +266,7 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 - Every query is limited to the signed-in owner, and the database enforces the same rule with row-level security.
 - Photos are stored under the owner's id in a private bucket and reached only through signed URLs that expire after 5 minutes.
 - Access tokens last 15 minutes; refresh tokens rotate and can be used once, and reuse ends that device's session. Tokens are kept only in the iOS Keychain or the Android Keystore.
-- Uploads are checked by file content and pixel count; location data is handled as decided in D-7.
+- Uploads are checked by file content and pixel count. Photo location data is kept (D-7), so it is treated as personal data: readable only by the owner, named in the privacy policy, and deleted with the photo.
 - Rate limits on sign-in, uploads and writes.
 - No secrets in the app or the repo; CI scans for them.
 - No staff reads user photos or designs. Production database access is limited to named people and logged.
@@ -303,14 +303,14 @@ Example codes: `NETWORK_OFFLINE`, `AUTH_EXPIRED`, `AUTH_REVOKED`, `DESIGN_NOT_FO
 | D-4 | Framely's own API on Postgres and S3-compatible storage. Not Supabase. |
 | D-6 | The AI model stays inside the app, so Framely installs and feels like one application. |
 | D-9 | Build and test everything locally first. Hosting is decided after that, planned in Mumbai. |
+| D-3 | Photos upload as the original with no limit for users; the server makes thumb, preview, large and original sizes (section 7.3). |
+| D-5 | Every API call is logged with the fields and retention in section 7.6, shipped in batches to a separate log store. |
+| D-7 | Photo metadata, including location, is kept as uploaded. |
 | D-10 | Everything comes through the API, templates included. Designs on the current test phones are not kept: the new build does not read the old on-phone files, and test phones reinstall the app. |
 
 ### Open
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| D-3 | Photo sizes | No limit for users: upload the original as picked, and the server makes thumb, preview and large sizes (section 7.3). Only a pixel-count check to reject broken files. |
-| D-5 | API log detail and retention | Every call logged with the fields and retention in section 7.6, shipped in batches to a separate log store. |
-| D-7 | Photo location data | Remove it from every stored size, including the original. |
 | D-11 | Android AI model file | Start with the same Q4_K_M file on the CPU and measure speed on the reference Android phone. Only if it is too slow, add a Q4_0 file for Android so Adreno GPUs can run it. |
 | D-12 | Android minimum | Android 10 or newer, arm64, 8 GB RAM, with lower-RAM phones excluded in the Play Console so nobody installs an app whose AI cannot run. |
 | D-13 | Same person, different sign-in on each phone | Let people link Apple, Google and email to one account in Settings, and match a new sign-in to an existing account only by a verified email. Apple's Hide My Email addresses will not match a Google email, so linking is done by the person. |
